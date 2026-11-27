@@ -2,7 +2,8 @@
   'use strict';
 
   const protocol = root.GeminiInlineUIProtocol;
-  if (!protocol) {
+  const S = root.GeminiInlineUISelectors;
+  if (!protocol || !S) {
     return;
   }
 
@@ -19,7 +20,8 @@
     table: 'Data Table',
     flow: 'Flow Pipeline',
     metrics: 'Metrics & KPIs',
-    quiz: 'Interactive Quiz'
+    quiz: 'Interactive Quiz',
+    schema: 'Relational Schema'
   };
 
   // Covers bridge load -> sandbox render, including cold CDN downloads (mermaid is ~3.5 MB).
@@ -27,8 +29,44 @@
   // A widget detached from the page for this long is assumed gone for good (e.g. chat switched).
   const DETACHED_PRUNE_MS = 60000;
 
+  // Styles for the widget iframe inside its shadow root (content.css can't reach in there).
+  const FRAME_SHADOW_CSS = [
+    ':host { display: block; }',
+    'iframe { width: 100%; min-height: 160px; height: 240px; border: 0; display: block; background: #0d0d12; transition: height 150ms ease; }',
+    ':host-context(html.giu-theme-light) iframe { background: #f9f9fb; }',
+    ':host-context(.giu-in-modal) { flex: 1; min-height: 0; display: flex; flex-direction: column; }',
+    ':host-context(.giu-in-modal) iframe { flex: 1; height: 100% !important; min-height: 100%; }'
+  ].join('\n');
+
   let instanceCounter = 0;
   const activeWidgets = new Map();
+  // What we attached to each Gemini code block (widget wrapper or manual-button bar).
+  // Gemini reuses code-block elements across chat switches and re-renders, keeping our
+  // data-* flags but dropping our sibling nodes, so flags alone can't say "already done".
+  const attachedUi = new WeakMap();
+
+  // True while the UI we attached to this block is still on the page and intact.
+  function hasLiveUi(blockRoot) {
+    const ui = attachedUi.get(blockRoot);
+    if (!ui || !ui.node.isConnected) {
+      return false;
+    }
+    return !ui.iframe || ui.iframe.isConnected || ui.canHeal();
+  }
+
+  // Clears stale flags so a block whose widget vanished can be mounted again.
+  function resetIfStale(blockRoot) {
+    if (hasLiveUi(blockRoot)) {
+      return false;
+    }
+    delete blockRoot.dataset.giuMounted;
+    delete blockRoot.dataset.giuManualAttached;
+    blockRoot.classList.remove('giu-hidden-code');
+    attachedUi.delete(blockRoot);
+    return true;
+  }
+  // Effective theme ('dark' | 'light') sent with every render; set by content.js via setTheme().
+  let currentTheme = 'dark';
   let messageListenerAttached = false;
   let activeModal = null;
 
@@ -38,8 +76,12 @@
   }
 
   function defaultBuildBridgeUrl(instanceId) {
-    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL) {
-      return chrome.runtime.getURL(`src/bridge/host.html?instanceId=${encodeURIComponent(instanceId)}`);
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id && chrome.runtime.getURL) {
+        return chrome.runtime.getURL(`src/bridge/host.html?instanceId=${encodeURIComponent(instanceId)}`);
+      }
+    } catch (_) {
+      // Orphaned after an extension reload; content.js stops mounting in that case.
     }
     return `../src/bridge/host.html?instanceId=${encodeURIComponent(instanceId)}&devLocalhost=1`;
   }
@@ -165,6 +207,7 @@
     activeModal = { overlay, placeholder, wrapper, onKeyDown };
   }
 
+  // Fallback when the sandbox can't supply the rendered document: saves the source.
   function downloadHtmlFile(format, code) {
     let content = code;
     if (format === 'svg') {
@@ -172,6 +215,10 @@
     } else if (format !== 'html') {
       content = `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#0d0d12;color:#ececf1;font-family:monospace;"><pre>${code.replace(/</g, '&lt;')}</pre></body></html>`;
     }
+    saveHtml(content, format);
+  }
+
+  function saveHtml(content, format) {
     const blob = new Blob([content], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -183,42 +230,114 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // dataUrl is validated by the protocol to be data:image/png;base64,...
+  function downloadPng(dataUrl, format) {
+    const bytes = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
+    const buf = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i += 1) {
+      buf[i] = bytes.charCodeAt(i);
+    }
+    const url = URL.createObjectURL(new Blob([buf], { type: 'image/png' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gemini-${format || 'ui'}-${Date.now()}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const streamingCards = new WeakMap();
+
   function setStreamingBadge(blockRoot, isStreaming, format) {
-    const existing = blockRoot.parentNode
-      ? blockRoot.parentNode.querySelector('.giu-streaming-pill[data-giu-for]')
-      : null;
+    const existing = streamingCards.get(blockRoot);
 
     if (!isStreaming) {
       if (existing && existing.parentNode) {
         existing.parentNode.removeChild(existing);
       }
+      streamingCards.delete(blockRoot);
+      if (blockRoot.dataset.giuMounted !== '1') {
+        blockRoot.classList.remove('giu-hidden-code');
+      }
       return;
     }
 
     if (existing) {
+      const badgeEl = existing.querySelector('.giu-badge');
+      if (badgeEl && format) {
+        badgeEl.textContent = FORMAT_LABELS[format] || 'Interactive UI';
+      }
       return;
     }
 
-    const pill = document.createElement('div');
-    pill.className = 'giu-streaming-pill';
-    pill.setAttribute('data-giu-for', format || 'html');
+    const card = document.createElement('div');
+    card.className = 'giu-loading-card';
+    card.setAttribute('data-giu-for', format || 'html');
+
+    const bar = document.createElement('div');
+    bar.className = 'giu-toolbar';
+
+    const left = document.createElement('div');
+    left.className = 'giu-toolbar-left';
 
     const dot = document.createElement('span');
     dot.className = 'giu-dot giu-dot-pulse';
 
-    const label = document.createElement('span');
-    label.textContent = 'Generating interactive UI...';
+    const badge = document.createElement('span');
+    badge.className = 'giu-badge';
+    badge.textContent = FORMAT_LABELS[format] || 'Interactive UI';
 
-    pill.appendChild(dot);
-    pill.appendChild(label);
+    const status = document.createElement('span');
+    status.className = 'giu-status-text';
+    status.textContent = 'Generating & rendering...';
+
+    left.appendChild(dot);
+    left.appendChild(badge);
+    left.appendChild(status);
+
+    const right = document.createElement('div');
+    right.className = 'giu-toolbar-right';
+
+    const peekBtn = document.createElement('button');
+    peekBtn.type = 'button';
+    peekBtn.className = 'giu-btn';
+    peekBtn.textContent = 'Show Code';
+    peekBtn.addEventListener('click', () => {
+      const hidden = blockRoot.classList.toggle('giu-hidden-code');
+      peekBtn.textContent = hidden ? 'Show Code' : 'Hide Code';
+    });
+    right.appendChild(peekBtn);
+
+    bar.appendChild(left);
+    bar.appendChild(right);
+
+    const body = document.createElement('div');
+    body.className = 'giu-loading-body';
+
+    for (let i = 0; i < 3; i += 1) {
+      const skel = document.createElement('div');
+      skel.className = i === 0 ? 'giu-skel giu-skel-lg' : i === 1 ? 'giu-skel giu-skel-md' : 'giu-skel giu-skel-sm';
+      body.appendChild(skel);
+    }
+
+    const caption = document.createElement('div');
+    caption.className = 'giu-loading-caption';
+    caption.textContent = 'Preparing interactive view while Gemini streams...';
+    body.appendChild(caption);
+
+    card.appendChild(bar);
+    card.appendChild(body);
 
     if (blockRoot.parentNode) {
-      blockRoot.parentNode.insertBefore(pill, blockRoot);
+      blockRoot.parentNode.insertBefore(card, blockRoot);
+      blockRoot.classList.add('giu-hidden-code');
+      streamingCards.set(blockRoot, card);
     }
   }
 
   function attachManualButton(blockRoot, onTrigger) {
-    if (blockRoot.dataset.giuManualAttached === '1') {
+    if (blockRoot.dataset.giuManualAttached === '1' && !resetIfStale(blockRoot)) {
       return;
     }
     blockRoot.dataset.giuManualAttached = '1';
@@ -233,20 +352,22 @@
       onTrigger();
     });
 
-    const header = blockRoot.querySelector('.code-block-decoration, .header');
+    const header = blockRoot.querySelector(S.CODE_HEADER);
     if (header) {
       header.appendChild(btn);
+      attachedUi.set(blockRoot, { node: btn, iframe: null, canHeal: () => false });
     } else if (blockRoot.parentNode) {
       const bar = document.createElement('div');
       bar.className = 'giu-manual-bar';
       bar.appendChild(btn);
       blockRoot.parentNode.insertBefore(bar, blockRoot);
+      attachedUi.set(blockRoot, { node: bar, iframe: null, canHeal: () => false });
     }
   }
 
   function mountWidget(options) {
     const { blockRoot, format, code, buildBridgeUrl } = options;
-    if (!blockRoot || blockRoot.dataset.giuMounted === '1') {
+    if (!blockRoot || (blockRoot.dataset.giuMounted === '1' && !resetIfStale(blockRoot))) {
       return null;
     }
     blockRoot.dataset.giuMounted = '1';
@@ -306,6 +427,13 @@
     right.appendChild(toggleBtn);
     right.appendChild(reloadBtn);
     right.appendChild(fullscreenBtn);
+    const pngBtn = document.createElement('button');
+    pngBtn.type = 'button';
+    pngBtn.className = 'giu-btn';
+    pngBtn.textContent = 'PNG';
+    pngBtn.title = 'Save the rendered widget as an image';
+
+    right.appendChild(pngBtn);
     right.appendChild(downloadBtn);
 
     toolbar.appendChild(left);
@@ -322,7 +450,14 @@
     showRawBtn.className = 'giu-btn giu-btn-danger';
     showRawBtn.textContent = 'Show Raw Code';
 
+    const fixBtn = document.createElement('button');
+    fixBtn.type = 'button';
+    fixBtn.className = 'giu-btn';
+    fixBtn.textContent = 'Fix with Gemini';
+    fixBtn.title = 'Put a fix request in the Gemini message box (you review and send it)';
+
     errorBanner.appendChild(errorMsgEl);
+    errorBanner.appendChild(fixBtn);
     errorBanner.appendChild(showRawBtn);
 
     const viewport = document.createElement('div');
@@ -334,7 +469,14 @@
     iframe.setAttribute('loading', 'lazy');
     iframe.src = bridgeUrl;
 
-    viewport.appendChild(iframe);
+    // The frame lives in a closed shadow root: something on gemini.google.com strips iframes
+    // it finds in the page (observed live: every widget frame removed at once, the widget
+    // itself left in place). Document-wide queries and tree walkers can't see into it.
+    const frameRoot = viewport.attachShadow({ mode: 'closed' });
+    const frameStyle = document.createElement('style');
+    frameStyle.textContent = FRAME_SHADOW_CSS;
+    frameRoot.appendChild(frameStyle);
+    frameRoot.appendChild(iframe);
     wrapper.appendChild(toolbar);
     wrapper.appendChild(errorBanner);
     wrapper.appendChild(viewport);
@@ -347,6 +489,9 @@
     let showingCode = false;
     let loadTimeout = null;
     let bridgeReady = false;
+    let renderedTheme = null;
+    const progressStore = root.GeminiInlineProgressStore;
+    const progressKey = progressStore ? progressStore.widgetKey(format, code) : null;
 
     function setShowingCode(show) {
       showingCode = show;
@@ -377,11 +522,16 @@
         clearTimeout(loadTimeout);
       }
       loadTimeout = setTimeout(() => {
+        // Background tabs throttle and defer rendering; don't blame the widget for that.
+        if (document.hidden) {
+          resetLoadTimeout();
+          return;
+        }
         showError(`Render timed out after ${RENDER_TIMEOUT_MS / 1000} seconds.`);
       }, RENDER_TIMEOUT_MS);
     }
 
-    function sendPayload() {
+    async function sendPayload() {
       if (!iframe.contentWindow) {
         return;
       }
@@ -390,31 +540,45 @@
       statusText.textContent = 'Rendering...';
       resetLoadTimeout();
 
+      renderedTheme = currentTheme;
+      // Always read fresh progress so Reload and theme switches resume where the user was.
+      const savedState = progressKey ? await progressStore.load(progressKey) : null;
+      if (!iframe.contentWindow) {
+        return;
+      }
       const msg = createMessage(MESSAGE_TYPES.RENDER_PAYLOAD, {
         instanceId,
         format,
         code,
-        theme: 'dark'
+        theme: renderedTheme,
+        savedState
       });
       iframe.contentWindow.postMessage(msg, '*');
     }
 
     toggleBtn.addEventListener('click', () => setShowingCode(!showingCode));
     showRawBtn.addEventListener('click', () => setShowingCode(true));
+    fixBtn.addEventListener('click', async () => {
+      const request = buildFixRequest(format, code, errorMsgEl.textContent);
+      const chips = root.GeminiInlineUIChips;
+      if (chips && chips.insertIntoComposer && chips.insertIntoComposer(request)) {
+        fixBtn.textContent = 'Added to message box';
+      } else {
+        try {
+          await navigator.clipboard.writeText(request);
+          fixBtn.textContent = 'Copied fix request';
+        } catch (_) {
+          fixBtn.textContent = 'Could not reach message box';
+        }
+      }
+      setTimeout(() => {
+        fixBtn.textContent = 'Fix with Gemini';
+      }, 2500);
+    });
     reloadBtn.addEventListener('click', () => {
       setShowingCode(false);
-      if (bridgeReady && iframe.contentWindow) {
-        errorBanner.classList.add('giu-hidden');
-        statusDot.className = 'giu-dot giu-dot-loading';
-        statusText.textContent = 'Reloading...';
-        resetLoadTimeout();
-        iframe.contentWindow.postMessage(
-          createMessage(MESSAGE_TYPES.RELOAD, { instanceId }),
-          '*'
-        );
-      } else {
-        sendPayload();
-      }
+      // A full re-send (not RELOAD) so the widget gets its latest saved progress.
+      sendPayload();
     });
     fullscreenBtn.addEventListener('click', () => {
       if (showingCode) {
@@ -422,13 +586,57 @@
       }
       openFullscreenModal(wrapper, FORMAT_LABELS[format] || 'Interactive UI');
     });
-    downloadBtn.addEventListener('click', () => downloadHtmlFile(format, code));
+    // Saves the rendered widget (same template and theme as on screen). Falls back to the
+    // source code if the widget never loaded or the sandbox doesn't answer.
+    let htmlExportTimer = null;
+    downloadBtn.addEventListener('click', () => {
+      if (!bridgeReady || !iframe.contentWindow || htmlExportTimer) {
+        if (!htmlExportTimer) downloadHtmlFile(format, code);
+        return;
+      }
+      htmlExportTimer = setTimeout(() => {
+        htmlExportTimer = null;
+        downloadHtmlFile(format, code);
+      }, 3000);
+      iframe.contentWindow.postMessage(createMessage(MESSAGE_TYPES.EXPORT_HTML, { instanceId }), '*');
+    });
+
+    let exportTimer = null;
+    function finishExport(label) {
+      if (exportTimer) {
+        clearTimeout(exportTimer);
+        exportTimer = null;
+      }
+      pngBtn.disabled = false;
+      pngBtn.textContent = label;
+      setTimeout(() => {
+        pngBtn.textContent = 'PNG';
+      }, 2500);
+    }
+    pngBtn.addEventListener('click', () => {
+      if (!bridgeReady || !iframe.contentWindow || pngBtn.disabled) {
+        return;
+      }
+      if (showingCode) {
+        setShowingCode(false);
+      }
+      pngBtn.disabled = true;
+      pngBtn.textContent = 'Exporting…';
+      exportTimer = setTimeout(() => finishExport('Export timed out'), 20000);
+      iframe.contentWindow.postMessage(createMessage(MESSAGE_TYPES.EXPORT_PNG, { instanceId }), '*');
+    });
 
     const widgetRecord = {
       instanceId,
       iframe,
       wrapper,
       detachedSince: null,
+      // Re-renders with the current theme if this widget was drawn with another one.
+      refreshTheme() {
+        if (bridgeReady && renderedTheme !== currentTheme) {
+          sendPayload();
+        }
+      },
       dispose() {
         if (loadTimeout) {
           clearTimeout(loadTimeout);
@@ -441,6 +649,34 @@
           sendPayload();
           return;
         }
+        if (msg.type === MESSAGE_TYPES.EXPORT_HTML_RESULT) {
+          if (!htmlExportTimer) {
+            return; // stale or unrequested
+          }
+          clearTimeout(htmlExportTimer);
+          htmlExportTimer = null;
+          saveHtml(msg.html, format);
+          return;
+        }
+        if (msg.type === MESSAGE_TYPES.EXPORT_RESULT) {
+          if (!pngBtn.disabled) {
+            return; // stale or unrequested
+          }
+          if (msg.error) {
+            finishExport('Export failed');
+            console.warn('[Gemini Inline UI] PNG export failed:', msg.error);
+            return;
+          }
+          downloadPng(msg.dataUrl, format);
+          finishExport('Saved');
+          return;
+        }
+        if (msg.type === MESSAGE_TYPES.STATE_SAVE) {
+          if (progressKey) {
+            progressStore.save(progressKey, msg.state);
+          }
+          return;
+        }
         if (msg.type === MESSAGE_TYPES.RESIZE) {
           iframe.style.height = `${msg.height}px`;
           return;
@@ -450,6 +686,7 @@
             clearTimeout(loadTimeout);
             loadTimeout = null;
           }
+          iframe.classList.add('giu-ready');
           // A slow render can succeed after the timeout already showed an error.
           errorBanner.classList.add('giu-hidden');
           statusDot.className = 'giu-dot giu-dot-ok';
@@ -463,8 +700,40 @@
       }
     };
 
+    // Something on gemini.google.com (Gemini's own re-rendering or another extension)
+    // can strip the iframe out of an otherwise intact widget. Put it back, with a budget
+    // so we never fight a remover in a tight loop.
+    const healTimes = [];
+    const HEAL_LIMIT = 3;
+    const HEAL_WINDOW_MS = 60000;
+    function canHeal() {
+      const now = Date.now();
+      while (healTimes.length && now - healTimes[0] > HEAL_WINDOW_MS) healTimes.shift();
+      return healTimes.length < HEAL_LIMIT;
+    }
+    // Removals while the tab was hidden shouldn't use up the budget for when the user is looking.
+    widgetRecord.resetHealBudget = function resetHealBudget() {
+      healTimes.length = 0;
+    };
+    widgetRecord.heal = function heal() {
+      if (!wrapper.isConnected || iframe.isConnected) {
+        return;
+      }
+      if (!canHeal()) {
+        statusDot.className = 'giu-dot giu-dot-error';
+        statusText.textContent = 'Removed by the page';
+        return;
+      }
+      healTimes.push(Date.now());
+      bridgeReady = false;
+      statusDot.className = 'giu-dot giu-dot-loading';
+      statusText.textContent = 'Reconnecting…';
+      frameRoot.appendChild(iframe); // re-inserting reloads the bridge, which re-sends BRIDGE_READY
+    };
+
     pruneDetachedWidgets();
     activeWidgets.set(instanceId, widgetRecord);
+    attachedUi.set(blockRoot, { node: wrapper, iframe, canHeal });
 
     // The iframe is lazy-loaded, so off-screen widgets may not load for a long time.
     // Start the render timeout only once the bridge page has actually loaded.
@@ -502,7 +771,45 @@
     }
   }
 
+  // Text for the "Fix with Gemini" button. Quotes the start of the block so Gemini can tell
+  // which of several widgets in the conversation is meant. Never sent automatically.
+  function buildFixRequest(format, code, errorText) {
+    const label = FORMAT_LABELS[format] || 'interactive UI';
+    const firstLine = String(code || '').trim().split('\n').find((l) => l.trim()) || '';
+    const snippet = firstLine.length > 80 ? `${firstLine.slice(0, 80)}…` : firstLine;
+    return (
+      `The ${label} (\`${format}\` code block) you generated failed to render: ${errorText || 'unknown error'}.` +
+      (snippet ? ` It starts with: ${snippet}` : '') +
+      ` Please reply with only a corrected \`${format}\` code block that fixes this error.`
+    );
+  }
+
+  // Restores iframes stripped out of widgets that are still on the page.
+  // resetBudget: the tab just became visible, so give every widget a fresh set of retries.
+  function healWidgets(resetBudget) {
+    activeWidgets.forEach((widget) => {
+      if (resetBudget && widget.resetHealBudget) widget.resetHealBudget();
+      if (widget.heal) widget.heal();
+    });
+  }
+
+  // Applies the page theme to the widget chrome (content.css) and re-renders widgets
+  // that were drawn in the other theme.
+  function setTheme(theme) {
+    const next = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.classList.toggle('giu-theme-light', next === 'light');
+    if (next === currentTheme) {
+      return;
+    }
+    currentTheme = next;
+    activeWidgets.forEach((widget) => widget.refreshTheme());
+  }
+
   root.GeminiInlineUIMount = {
+    setTheme,
+    buildFixRequest,
+    hasLiveUi,
+    healWidgets,
     mountWidget,
     attachManualButton,
     attachTableEnhancer,

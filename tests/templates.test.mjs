@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const P = require('../src/shared/protocol.js');
+globalThis.GeminiInlineUIProtocol = P;
+// Same load order as sandbox.html: base.js first, then every format file.
+const TEMPLATE_DIR = new URL('../src/sandbox/templates/', import.meta.url);
+require(fileURLToPath(new URL('base.js', TEMPLATE_DIR)));
+for (const f of readdirSync(TEMPLATE_DIR).filter((n) => n.endsWith('.js') && n !== 'base.js')) {
+  require(fileURLToPath(new URL(f, TEMPLATE_DIR)));
+}
+const T = globalThis.GeminiInlineTemplates;
+
+function parsed(fn, value, key = 'spec') {
+  const res = fn(typeof value === 'string' ? value : JSON.stringify(value));
+  assert.ok(res.ok, res.error);
+  return res[key];
+}
+
+// One representative document per format, built exactly the way sandbox.js builds them.
+const DOCS = {
+  flashcards: () => T.buildFlashcardsHtml(parsed(P.parseFlashcards, [{ front: 'Q', back: 'A' }], 'cards')),
+  markmap: () => T.buildMarkmapHtml('# Root\n## A\n## B'),
+  mermaid: () => T.buildMermaidHtml('graph TD; A-->B'),
+  svg: () => T.buildSvgHtml('<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>'),
+  chart: () => T.buildChartHtml(parsed(P.parseChartSpec, { type: 'bar', labels: ['a', 'b'], datasets: [{ label: 'x', data: [1, 2] }] })),
+  graph: () => T.buildGraphHtml(parsed(P.parseGraphSpec, { nodes: [{ id: 'a' }, { id: 'b' }], links: [{ source: 'a', target: 'b' }] })),
+  table: () => T.buildTableHtml(parsed(P.parseTableSpec, { columns: ['name', 'score'], rows: [['a', '1.5'], ['b', '2']] })),
+  flow: () => T.buildFlowHtml(parsed(P.parseFlowSpec, { title: 't', steps: ['a', { loop: 'x', items: ['b'] }] })),
+  metrics: () => T.buildMetricsHtml(parsed(P.parseMetricsSpec, { kpis: [{ label: 'k', value: '1' }], bars: [{ label: 'b', value: 1, max: 2 }] })),
+  quiz: () => T.buildQuizHtml(parsed(P.parseQuizSpec, [{ q: '2+2?', options: ['3', '4'], answer: 1 }])),
+  schema: () => T.buildSchemaHtml(parsed(P.parseSchemaSpec, {
+    title: 'GTFS',
+    tables: [
+      { id: 'trips', name: 'trips.txt', fields: [{ name: 'trip_id', key: 'PK' }] },
+      { id: 'stop_times', name: 'stop_times.txt', fields: [{ name: 'trip_id', key: 'FK' }] }
+    ],
+    links: [{ from: 'trips.trip_id', to: 'stop_times.trip_id' }]
+  }))
+};
+
+function inlineScripts(html) {
+  return [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
+}
+
+for (const [format, build] of Object.entries(DOCS)) {
+  test(`template ${format}: every inline <script> is valid JavaScript`, () => {
+    const html = build();
+    assert.match(html, /<!DOCTYPE html>/i);
+    for (const code of inlineScripts(html)) {
+      // Catches escapes lost inside template literals (e.g. "\d" turning into "d" mid-regex
+      // is not a syntax error, but "\n" inside a string literal is).
+      assert.doesNotThrow(() => new vm.Script(code), `${format} script failed to parse`);
+    }
+  });
+}
+
+test('template table: numeric-column regex keeps its backslashes', () => {
+  assert.ok(DOCS.table().includes('(-?\\d+(?:\\.\\d+)?)'));
+});
+
+test('template quiz: whitespace-normalizing regex keeps its backslash', () => {
+  assert.ok(DOCS.quiz().includes('.replace(/\\s+/g'));
+});
+
+test('sandbox.html loads every template file', () => {
+  const html = readFileSync(new URL('../src/sandbox/sandbox.html', import.meta.url), 'utf8');
+  for (const f of readdirSync(TEMPLATE_DIR).filter((n) => n.endsWith('.js'))) {
+    assert.ok(html.includes(`templates/${f}`), `sandbox.html is missing templates/${f}`);
+  }
+});

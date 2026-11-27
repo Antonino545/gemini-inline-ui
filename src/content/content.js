@@ -5,17 +5,115 @@
   const detectorMod = globalThis.GeminiInlineUIDetector;
   const mountMod = globalThis.GeminiInlineUIMount;
   const chipsMod = globalThis.GeminiInlineUIChips;
+  const S = globalThis.GeminiInlineUISelectors;
 
-  if (!protocol || !detectorMod || !mountMod) {
+  if (!protocol || !detectorMod || !mountMod || !S) {
     return;
   }
+
+  // The service worker re-injects all scripts into open tabs after an extension reload; a
+  // tab that was loading at that moment can receive them twice in this same world.
+  if (globalThis.__giuContentStarted) {
+    return;
+  }
+  globalThis.__giuContentStarted = true;
+
+  // UI left behind by a previous copy of the extension (before a reload/update). Its event
+  // handlers are dead, so remove it and clear our flags: this copy mounts everything again.
+  const STALE_UI = '.giu-widget, .giu-streaming-pill, .giu-manual-bar, .giu-manual-render-btn, .giu-modal-overlay, .giu-modal-placeholder, #giu-prompt-chips-bar';
+  const GIU_FLAGS = ['giuDone', 'giuMounted', 'giuManualAttached', 'giuTableAttached'];
+  function removeStaleUi() {
+    document.querySelectorAll(STALE_UI).forEach((el) => el.remove());
+    document.querySelectorAll('[data-giu-done], [data-giu-mounted], [data-giu-manual-attached], [data-giu-table-attached], .giu-hidden-code').forEach((el) => {
+      GIU_FLAGS.forEach((f) => delete el.dataset[f]);
+      el.classList.remove('giu-hidden-code');
+    });
+  }
+  removeStaleUi();
 
   const { DEFAULT_SETTINGS } = protocol;
   let currentSettings = Object.assign({}, DEFAULT_SETTINGS);
   let scanTimer = null;
+  const observers = [];
+  let stopped = false;
+
+  const storeMod = globalThis.GeminiInlineProgressStore;
+  function extensionState() {
+    return storeMod && storeMod.extensionState ? storeMod.extensionState() : 'none';
+  }
+
+  // After the extension is reloaded or updated, this copy keeps running in already-open
+  // tabs but can no longer use chrome.* ("Extension context invalidated"). The tab needs a
+  // refresh to get the new copy; until then this one stops reacting to the page.
+  function stopIfOrphaned() {
+    if (stopped || extensionState() !== 'dead') {
+      return stopped;
+    }
+    stopped = true;
+    observers.forEach((o) => o.disconnect());
+    if (scanTimer) {
+      clearTimeout(scanTimer);
+      scanTimer = null;
+    }
+    return true;
+  }
+
+  function saveSetting(key, value) {
+    if (extensionState() !== 'alive') return;
+    try {
+      chrome.storage.local.set({ [key]: value }).catch(() => {});
+    } catch (_) {
+      // context invalidated
+    }
+  }
+  let selectorWarningShown = false;
+
+  // Early warning that Gemini changed its markup: code is on the page but none of our
+  // response-container selectors match, so streaming detection and tables will misbehave.
+  function checkSelectorHealth() {
+    if (selectorWarningShown || !document.querySelector('pre')) {
+      return;
+    }
+    if (!document.querySelector(S.MODEL_RESPONSE)) {
+      selectorWarningShown = true;
+      console.warn(
+        '[Gemini Inline UI] Code blocks found but no Gemini response containers matched. ' +
+          'Selectors in src/content/selectors.js are probably outdated.'
+      );
+    }
+  }
+
+  function relativeLuminance(cssColor) {
+    const m = String(cssColor).match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    const [r, g, b, a] = m[1].split(',').map((v) => parseFloat(v));
+    if (a === 0) return null; // transparent: tells us nothing
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  }
+
+  // Gemini's own mode: explicit theme classes first, then the painted background,
+  // then the OS preference.
+  function detectGeminiTheme() {
+    const body = document.body;
+    if (body.classList.contains('dark-theme')) return 'dark';
+    if (body.classList.contains('light-theme')) return 'light';
+    for (const el of [body, document.documentElement]) {
+      const lum = relativeLuminance(getComputedStyle(el).backgroundColor);
+      if (lum !== null) return lum < 0.5 ? 'dark' : 'light';
+    }
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+
+  function effectiveTheme() {
+    const pref = currentSettings.theme;
+    return pref === 'light' || pref === 'dark' ? pref : detectGeminiTheme();
+  }
 
   function applySettingsToDom() {
     document.documentElement.classList.toggle('giu-wider-chat', Boolean(currentSettings.widerChat));
+    if (mountMod.setTheme) {
+      mountMod.setTheme(effectiveTheme());
+    }
     if (chipsMod) {
       chipsMod.syncPromptChips(
         Boolean(currentSettings.showPromptChips),
@@ -23,9 +121,7 @@
         () => {
           const next = !currentSettings.autoUiPrompt;
           currentSettings.autoUiPrompt = next;
-          if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-            chrome.storage.local.set({ autoUiPrompt: next });
-          }
+          saveSetting('autoUiPrompt', next);
           applySettingsToDom();
         }
       );
@@ -33,12 +129,14 @@
   }
 
   function loadSettings(callback) {
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+    if (extensionState() === 'alive' && chrome.storage && chrome.storage.local) {
       chrome.storage.local.get(DEFAULT_SETTINGS, (stored) => {
         currentSettings = Object.assign({}, DEFAULT_SETTINGS, stored || {});
         applySettingsToDom();
         if (callback) callback();
       });
+    } else if (extensionState() === 'dead') {
+      return;
     } else {
       applySettingsToDom();
       if (callback) callback();
@@ -47,6 +145,7 @@
 
   const detector = detectorMod.createDetector({
     getSettings: () => currentSettings,
+    isUiAlive: (blockRoot) => (mountMod.hasLiveUi ? mountMod.hasLiveUi(blockRoot) : true),
     onStreamingState(blockRoot, isStreaming, format) {
       mountMod.setStreamingBadge(blockRoot, isStreaming, format);
     },
@@ -79,26 +178,50 @@
     }
   });
 
+  const OWN_UI_SELECTOR =
+    '.giu-widget, .giu-streaming-pill, .giu-manual-bar, .giu-modal-overlay, #giu-prompt-chips-bar, .giu-chips-bar';
+
+  function isGeminiMutation(record) {
+    // Our frames being stripped out of a widget must trigger a scan so they get healed.
+    for (let i = 0; i < record.removedNodes.length; i += 1) {
+      if (record.removedNodes[i].nodeName === 'IFRAME') return true;
+    }
+    const node = record.target.nodeType === Node.ELEMENT_NODE ? record.target : record.target.parentElement;
+    return !node || !node.closest(OWN_UI_SELECTOR);
+  }
+
   function scheduleScan() {
+    if (stopIfOrphaned()) {
+      return;
+    }
     if (scanTimer) {
       clearTimeout(scanTimer);
     }
     scanTimer = setTimeout(() => {
       scanTimer = null;
       applySettingsToDom();
+      if (mountMod.healWidgets) {
+        mountMod.healWidgets();
+      }
       detector.scan();
+      checkSelectorHealth();
       if (mountMod.pruneDetachedWidgets) {
         mountMod.pruneDetachedWidgets();
       }
     }, 150);
   }
 
-  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
+  if (extensionState() === 'alive' && chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, areaName) => {
       if (areaName !== 'local') {
         return;
       }
-      Object.keys(changes).forEach((key) => {
+      // Storage also holds widget progress; only real settings should touch currentSettings.
+      const settingKeys = Object.keys(changes).filter((key) => key in DEFAULT_SETTINGS);
+      if (settingKeys.length === 0) {
+        return;
+      }
+      settingKeys.forEach((key) => {
         currentSettings[key] = changes[key].newValue;
       });
       applySettingsToDom();
@@ -111,13 +234,43 @@
       chipsMod.installAutoRouter(() => currentSettings);
     }
     detector.scan();
-    const observer = new MutationObserver(() => {
-      scheduleScan();
+    const observer = new MutationObserver((records) => {
+      // Our own widgets update their status text and size constantly; those changes can
+      // never reveal a new Gemini code block, so they should not trigger a full rescan.
+      if (records.some(isGeminiMutation)) {
+        scheduleScan();
+      }
     });
     observer.observe(document.body, {
       childList: true,
       subtree: true,
       characterData: true
+    });
+    observers.push(observer);
+
+    // Gemini switches light/dark by changing classes/styles on <body>/<html>, which the
+    // subtree observer above does not report; the OS preference can change too.
+    const themeObserver = new MutationObserver(() => {
+      if (!stopIfOrphaned()) applySettingsToDom();
+    });
+    observers.push(themeObserver);
+    themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme'] });
+    if (window.matchMedia) {
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applySettingsToDom());
+    }
+
+    // Chrome doesn't keep widget frames alive while the tab is hidden (background tab,
+    // minimized or covered window): they can vanish before the user ever sees them.
+    // When the tab is shown again, put frames back and re-mount anything missing.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || stopIfOrphaned()) {
+        return;
+      }
+      if (mountMod.healWidgets) {
+        mountMod.healWidgets(true);
+      }
+      scheduleScan();
     });
   });
 })();

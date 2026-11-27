@@ -27,6 +27,14 @@
           chrome.storage.local.set({ [key]: el.checked });
         });
       });
+
+      const themeSelect = document.getElementById('opt-theme');
+      if (themeSelect) {
+        themeSelect.value = merged.theme || 'auto';
+        themeSelect.addEventListener('change', () => {
+          chrome.storage.local.set({ theme: themeSelect.value });
+        });
+      }
     });
   }
 

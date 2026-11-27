@@ -77,18 +77,21 @@
     <div class="harness-controls">
       <div>
         <strong>Mock Gemini Streaming Harness</strong>
-        <div style="font-size:12px;color:#9ca3af;">Simulates token-by-token streaming + Stop button for all 5 test payloads.</div>
+        <div style="font-size:12px;color:#9ca3af;">Simulates token-by-token streaming + Stop button for all test payloads.</div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
-        <button id="stream-btn" type="button">Simulate Streaming All 5 Payloads</button>
+        <button id="stream-btn" type="button">Simulate Streaming All Payloads</button>
         <button id="stop-btn" type="button" aria-label="Stop generating" style="display:none;background:#dc2626;">Stop</button>
       </div>
     </div>
 
     <div class="chat-stream" id="chat-stream"></div>
 
+    <script src="../src/shared/lenient-json.js"></script>
     <script src="../src/shared/protocol.js"></script>
+    <script src="../src/content/selectors.js"></script>
     <script src="../src/content/detector.js"></script>
+    <script src="../src/content/progress-store.js"></script>
     <script src="../src/content/ui-mount.js"></script>
     <script src="./test-payloads.js"></script>
     <script>

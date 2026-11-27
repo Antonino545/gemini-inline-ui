@@ -1,0 +1,246 @@
+// Regression tests built from real Gemini output (all labelled "Code snippet").
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const P = require('../src/shared/protocol.js');
+const S = P.DEFAULT_SETTINGS;
+
+test('Mermaid flowchart in a "Code snippet" block is detected', () => {
+  const code = 'flowchart LR\n    subgraph Light["Light reactions"]\n        H2O --> O2\n    end';
+  assert.deepEqual(P.classifyCodeBlock('Code', code, S), { format: 'mermaid', mode: 'auto-render' });
+  assert.equal(P.classifyCodeBlock('Code', 'sequenceDiagram\n  A->>B: hi', S).format, 'mermaid');
+  assert.equal(P.classifyCodeBlock('Code', 'graph is a word in this sentence', S).mode, 'ignore');
+});
+
+test('Markdown pipe table in a "Code snippet" block becomes a table widget', () => {
+  const md = '| Pathway | Enzyme | Loss (%) |\n| :--- | :--- | :--- |\n| **C3** | RuBisCO | 25 |\n| **C4** | PEP carboxylase | 2 |';
+  assert.deepEqual(P.classifyCodeBlock('Code', md, S), { format: 'table', mode: 'auto-render' });
+  const res = P.parseTableSpec(md);
+  assert.ok(res.ok);
+  assert.deepEqual(res.spec.columns, ['Pathway', 'Enzyme', 'Loss (%)']);
+  assert.deepEqual(res.spec.rows[0], ['C3', 'RuBisCO', '25']);
+});
+
+test('quiz: index-based true/false and short answers given as options + index', () => {
+  const quiz = [
+    { type: 'mcq', q: 'Where?', options: ['Stroma', 'Thylakoid'], answer: 1 },
+    { type: 'truefalse', q: 'Is it?', answer: 1, options: ['True', 'False'] },
+    { type: 'short', q: 'Enzyme?', answer: 0, options: ['RuBisCO', 'rubisco'] }
+  ];
+  const res = P.parseQuizSpec(JSON.stringify(quiz));
+  assert.ok(res.ok, res.error);
+  assert.equal(res.spec.questions[1].answer, 1); // "False"
+  assert.equal(res.spec.questions[2].answer, 'RuBisCO');
+  assert.ok(res.spec.questions[2].accept.includes('rubisco'));
+  assert.ok(!res.spec.questions[2].accept.includes('0'));
+});
+
+test('quiz: string true/false, MCQ answer as option text, and type aliases', () => {
+  const quiz = [
+    { type: 'true_false', q: 'A?', answer: 'False' },
+    { type: 'multiple-choice', q: 'B?', options: ['x', 'y'], answer: 'y' }
+  ];
+  const res = P.parseQuizSpec(JSON.stringify(quiz));
+  assert.ok(res.ok, res.error);
+  assert.equal(res.spec.questions[0].answer, 1);
+  assert.equal(res.spec.questions[1].answer, 1);
+});
+
+// ---- Lenient JSON + key aliases ----
+const L = require('../src/shared/lenient-json.js');
+
+test('loose JSON: fences, trailing commas, comments, smart/single quotes, bare keys, Python literals', () => {
+  const messy = "```json\n{\n  // a comment\n  type: 'bar',\n  “title”: “Sales”,\n  ok: True,\n  none: None,\n  datasets: [{label: 'A', data: [1, 2,],},],\n}\n```";
+  const v = L.parseLooseJson(messy);
+  assert.equal(v.type, 'bar');
+  assert.equal(v.title, 'Sales');
+  assert.equal(v.ok, true);
+  assert.equal(v.none, null);
+  assert.deepEqual(v.datasets[0].data, [1, 2]);
+});
+
+test('loose JSON: prose around the payload and a leading language line', () => {
+  assert.deepEqual(L.parseLooseJson('Here is the quiz:\n[{"q":"x","answer":true}]\nGood luck!'), [{ q: 'x', answer: true }]);
+  assert.deepEqual(L.parseLooseJson('json\n{"a": 1}'), { a: 1 });
+  assert.equal(L.parseLooseJson("{'it\\'s': 'fine'}")["it's"], 'fine');
+});
+
+test('quiz aliases: question/choices/correctAnswer, letter answers, option objects, wrapper key', () => {
+  const quiz = { quiz: { questions: [
+    { question: 'Pick B', choices: ['a', 'b', 'c'], correctAnswer: 'B', rationale: 'because' },
+    { prompt: 'Which?', options: [{ text: 'x' }, { text: 'y', correct: true }] },
+    { Question: 'Sky is blue', type: 'True/False', correct: 'True' },
+    { question: 'Both', choices: ['p', 'q', 'r'], correct: [0, 2] }
+  ] } };
+  const res = P.parseQuizSpec(JSON.stringify(quiz));
+  assert.ok(res.ok, res.error);
+  const [a, b, c, d] = res.spec.questions;
+  assert.equal(a.answer, 1);
+  assert.equal(a.explanation, 'because');
+  assert.deepEqual(b.options, ['x', 'y']);
+  assert.equal(b.answer, 1);
+  assert.equal(c.kind, 'truefalse');
+  assert.equal(c.answer, 0);
+  assert.equal(d.kind, 'multi');
+  assert.deepEqual(d.answers, [0, 2]);
+});
+
+test('flashcards aliases: term/definition, {term: definition} map, [front, back] pairs', () => {
+  assert.equal(P.parseFlashcards(JSON.stringify([{ term: 'ATP', definition: 'energy' }])).cards[0].back, 'energy');
+  assert.equal(P.parseFlashcards(JSON.stringify({ ATP: 'energy', NADPH: 'reducer' })).cards.length, 2);
+  assert.equal(P.parseFlashcards(JSON.stringify({ cards: [['Q1', 'A1']] })).cards[0].front, 'Q1');
+});
+
+test('chart aliases: series/values, flat data, [{label, value}] points, {A: n} map, type aliases, "45%" numbers', () => {
+  const series = P.parseChartSpec(JSON.stringify({ type: 'column', categories: ['a', 'b'], series: [{ name: 'S', values: ['45%', '1,200'] }] }));
+  assert.ok(series.ok, series.error);
+  assert.equal(series.spec.type, 'bar');
+  assert.deepEqual(series.spec.datasets[0].data, [45, 1200]);
+  assert.deepEqual(series.spec.labels, ['a', 'b']);
+  const points = P.parseChartSpec(JSON.stringify({ type: 'donut', data: [{ label: 'x', value: 3 }, { label: 'y', value: 5 }] }));
+  assert.ok(points.ok, points.error);
+  assert.equal(points.spec.type, 'doughnut');
+  assert.deepEqual(points.spec.labels, ['x', 'y']);
+  const map = P.parseChartSpec(JSON.stringify({ type: 'pie', data: { A: 10, B: 20 } }));
+  assert.ok(map.ok, map.error);
+  assert.deepEqual(map.spec.datasets[0].data, [10, 20]);
+});
+
+test('table aliases: headers + row objects, header row inside rows', () => {
+  const objs = P.parseTableSpec(JSON.stringify({ title: 't', rows: [{ Plant: 'C3', Loss: 25 }, { Plant: 'C4', Loss: 2 }] }));
+  assert.ok(objs.ok, objs.error);
+  assert.deepEqual(objs.spec.columns, ['Plant', 'Loss']);
+  assert.deepEqual(objs.spec.rows[1], ['C4', '2']);
+  const hdr = P.parseTableSpec(JSON.stringify({ headers: [{ label: 'A' }, { label: 'B' }], data: [[1, 2]] }));
+  assert.deepEqual(hdr.spec.columns, ['A', 'B']);
+});
+
+test('flow, metrics and graph aliases', () => {
+  const flow = P.parseFlowSpec(JSON.stringify({ stages: [{ name: 'Start', description: 'go' }, { repeat: 'x3', substeps: ['a', 'b'] }] }));
+  assert.ok(flow.ok, flow.error);
+  assert.equal(flow.spec.steps[0].title, 'Start');
+  assert.equal(flow.spec.steps[1].kind, 'loop');
+  const metrics = P.parseMetricsSpec(JSON.stringify({ stats: [{ name: 'Yield', value: 42 }], progress: [{ name: 'Done', percent: '72%' }] }));
+  assert.ok(metrics.ok, metrics.error);
+  assert.equal(metrics.spec.kpis[0].label, 'Yield');
+  assert.equal(metrics.spec.bars[0].value, 72);
+  assert.equal(metrics.spec.bars[0].max, 100, 'percent-like values without max scale to 100');
+  const graph = P.parseGraphSpec(JSON.stringify({ nodes: ['A', 'B'], links: [{ from: 'A', to: 'B' }] }));
+  assert.ok(graph.ok, graph.error);
+  assert.equal(graph.spec.edges[0].source, 'A');
+});
+
+test('classifier recognises aliased near-JSON in "Code snippet" blocks', () => {
+  const cases = {
+    quiz: "[{question: 'x?', choices: ['a','b'], correctAnswer: 'A'},]",
+    flashcards: '[{"term":"ATP","definition":"energy"}]',
+    chart: '{"type":"line","series":[{"name":"s","values":[1,2]}]}',
+    table: '{"headers":["a","b"],"rows":[[1,2]]}',
+    metrics: '{"stats":[{"name":"k","value":1}]}',
+    graph: '{"nodes":["A","B"],"links":[["A","B"]]}'
+  };
+  for (const [format, code] of Object.entries(cases)) {
+    assert.equal(P.classifyCodeBlock('Code', code, S).format, format, code);
+  }
+  assert.equal(P.classifyCodeBlock('Code', 'const x = { a: 1 };', S).mode, 'ignore');
+});
+
+// ---- Plain-text fallbacks (real Gemini output from the notebook test) ----
+const GEMINI_FLOW = 'load (campaigns.csv, 200 rows)\n  -> clean (none performed; negative visits/sales left intact)\n  -> transform (none performed; no grouping/encoding/scaling)\n  -> model/plots (summary stats, Pearson corr, scatter plot, regional mean bar chart)\n  -> results (naive recommendation to double ad spend)\n';
+const GEMINI_QUIZ = 'Q1: Why is "ad spend correlates strongly with sales (r = 0.908), so we should double the budget" a risky conclusion?\nA) Correlation does not prove causation.\nB) A correlation of 0.908 means zero relationship.\nC) Pearson correlation cannot be computed on 200 rows.\nAnswer: A\n\nQ2: What data-quality anomaly appears in both tables?\nA) Missing values in every column.\nB) Negative values in visits and sales.\nAnswer: B\nExplanation: min visits is -64.\n\nQ3: Correlation proves causation.\nAnswer: False';
+
+test('text pipeline with arrows becomes a flow widget', () => {
+  assert.equal(P.classifyCodeBlock('Code', GEMINI_FLOW, S).format, 'flow');
+  const res = P.parseFlowSpec(GEMINI_FLOW);
+  assert.ok(res.ok, res.error);
+  assert.equal(res.spec.steps.length, 5);
+  assert.deepEqual(res.spec.steps[0], { kind: 'step', title: 'Load', desc: 'campaigns.csv, 200 rows' });
+  assert.equal(P.parseFlowSpec('a → b → c').spec.steps.length, 3);
+});
+
+test('code with -> is not mistaken for a pipeline', () => {
+  assert.equal(P.classifyCodeBlock('Code', 'auto x = p->next;\nwhile (x) { x = x->next; }\nreturn x->val;', S).mode, 'ignore');
+  assert.equal(P.classifyCodeBlock('Code', 'fn main() -> i32 {\n    0\n}', S).mode, 'ignore');
+});
+
+test('text quiz (Q1 / A) / Answer:) becomes an interactive quiz', () => {
+  assert.equal(P.classifyCodeBlock('Code', GEMINI_QUIZ, S).format, 'quiz');
+  const res = P.parseQuizSpec(GEMINI_QUIZ);
+  assert.ok(res.ok, res.error);
+  const [q1, q2, q3] = res.spec.questions;
+  assert.equal(q1.kind, 'mcq');
+  assert.equal(q1.answer, 0);
+  assert.equal(q1.options.length, 3);
+  assert.equal(q2.answer, 1);
+  assert.equal(q2.explanation, 'min visits is -64.');
+  assert.equal(q3.kind, 'truefalse');
+  assert.equal(q3.answer, 1);
+});
+
+test('numbered lists without answers are not quizzes', () => {
+  assert.equal(P.classifyCodeBlock('Code', '1. Install deps\n2. Run the tests\n3. Deploy', S).mode, 'ignore');
+});
+
+test('auto-UI: "scheme/diagram of how X works" asks for a diagram; data topics get schema + flowchart', () => {
+  const gtfs = P.detectIntentDirective('do a scheme of how work the gtfs');
+  assert.match(gtfs, /`schema` JSON block/);
+  assert.match(gtfs, /`mermaid` flowchart/);
+  assert.match(P.detectIntentDirective('make a diagram of how GTFS works'), /`schema`/);
+  const plain = P.detectIntentDirective('draw a diagram of how a heat pump works');
+  assert.match(plain, /`mermaid` flowchart/);
+  assert.doesNotMatch(plain, /`schema`/);
+  assert.match(P.detectIntentDirective('fai un diagramma del ciclo di Krebs'), /`mermaid`/);
+});
+
+test('auto-UI: "notebook" alone (Gemini Notebooks sources) is not treated as a Jupyter notebook', () => {
+  assert.doesNotMatch(String(P.detectIntentDirective('summarize the main ideas in this notebook')), /data-analysis notebook/);
+  assert.match(P.detectIntentDirective('explain my pandas notebook'), /data-analysis notebook/);
+});
+
+// ---- Cases collected from real chats (GTFS / Torino notebook pages) ----
+
+test('flow JSON steps written as "1. Title: description" are split into title + description', () => {
+  const flow = JSON.stringify({ title: 'GTFS Data Lifecycle', steps: [
+    '1. Agency Export: Transit operator compiles static timetables, stops, and fares into a gtfs.zip archive',
+    '2. Ingestion & Validation: Consumer parses CSVs, checks relational IDs',
+    'Step 3 — Publication — feed is published to trip planners',
+    'Load libraries, configure paths, and set constants (Rome timezone, 7–20h daytime window)',
+    'Plain step without description'
+  ] });
+  const res = P.parseFlowSpec(flow);
+  assert.ok(res.ok, res.error);
+  const [a, b, c, d, e] = res.spec.steps;
+  assert.deepEqual(a, { kind: 'step', title: 'Agency Export', desc: 'Transit operator compiles static timetables, stops, and fares into a gtfs.zip archive' });
+  assert.equal(b.title, 'Ingestion & Validation');
+  assert.equal(c.title, 'Publication');
+  assert.equal(d.title, 'Load libraries, configure paths, and set constants');
+  assert.equal(d.desc, 'Rome timezone, 7–20h daytime window');
+  assert.equal(e.title, 'Plain step without description');
+});
+
+test('auto-UI: "visual stuff" requests ask for an inline visual, not Canvas', () => {
+  const d = P.detectIntentDirective('do some visual stuff for make me understand better');
+  assert.match(d, /`html` code block/);
+  assert.match(d, /NOT in Canvas/);
+  assert.match(P.detectIntentDirective('fammi capire meglio con qualcosa di visivo'), /`html` code block/);
+  assert.match(P.detectIntentDirective('how it works the routing in this feed?'), /`html` code block/);
+});
+
+test('auto-UI: Gantt/timeline requests (incl. misspellings) ask for a mermaid gantt', () => {
+  for (const t of ['estrai le informazioni dal ghanchart', 'make a gantt chart of the project', 'show the project timeline', 'fai il cronoprogramma']) {
+    assert.match(P.detectIntentDirective(t), /`mermaid` code block with a `gantt` chart/, t);
+  }
+});
+
+test('auto-UI: the real GTFS requests route to schema + inline flowchart', () => {
+  const d = P.detectIntentDirective('do some scheme or visual stuff for make me understand better the gtfs');
+  assert.match(d, /`schema` JSON block/);
+  assert.match(d, /NOT in Canvas/);
+});
+
+test('mermaid gantt in a "Code snippet" block is detected', () => {
+  const g = 'gantt\n  dateFormat YYYY-MM-DD\n  section Design\n  Spec :a1, 2026-01-01, 10d';
+  assert.equal(P.classifyCodeBlock('Code', g, S).format, 'mermaid');
+});

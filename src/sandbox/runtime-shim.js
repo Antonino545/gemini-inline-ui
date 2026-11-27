@@ -1,8 +1,22 @@
 (function (root) {
   'use strict';
 
-  function getShimScript(instanceId) {
+  // JSON that is safe to place inside an inline <script> (no "</script>" breakout).
+  function scriptSafeJson(value) {
+    return JSON.stringify(value === undefined ? null : value)
+      .replace(/</g, '\\u003c')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
+  }
+
+  // Loaded on demand inside the widget when the user exports a PNG. Pinned + SRI like the
+  // template libraries; bump both together (see CLAUDE.md for the hash command).
+  const HTML_TO_IMAGE_URL = 'https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js';
+  const HTML_TO_IMAGE_SRI = 'sha384-Tha/42qsYmpYmQ07pX+nJzkKumO0BzKJxK/uzVc7xyBQxVCUgQBhQIG8L7vXK+9C';
+
+  function getShimScript(instanceId, savedState) {
     const safeId = JSON.stringify(String(instanceId || ''));
+    const safeState = scriptSafeJson(savedState || null);
     return `<script>
 (function () {
   var INSTANCE_ID = ${safeId};
@@ -28,6 +42,20 @@
     } catch (_) {}
   }
 
+  // Persistence API for widgets: read giuState.initial on start, call giuState.save(obj)
+  // whenever progress changes. Saves are debounced and stored by the extension per widget.
+  var saveTimer = null;
+  window.giuState = {
+    initial: ${safeState},
+    save: function (state) {
+      if (!state || typeof state !== 'object') return;
+      var snapshot;
+      try { snapshot = JSON.parse(JSON.stringify(state)); } catch (_) { return; }
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(function () { post({ type: 'STATE_SAVE', state: snapshot }); }, 300);
+    }
+  };
+
   function measureHeight() {
     var docEl = document.documentElement;
     var body = document.body;
@@ -37,6 +65,17 @@
       body ? body.scrollHeight : 0,
       body ? body.offsetHeight : 0
     );
+    if (body && body.children && body.children.length > 0) {
+      for (var i = 0; i < body.children.length; i += 1) {
+        var child = body.children[i];
+        if (child && child.getBoundingClientRect) {
+          var rect = child.getBoundingClientRect();
+          if (rect && Number.isFinite(rect.bottom)) {
+            h = Math.max(h, Math.ceil(rect.bottom) + 16);
+          }
+        }
+      }
+    }
     if (!Number.isFinite(h) || h <= 0) {
       h = 160;
     }
@@ -99,7 +138,19 @@
   window.addEventListener('load', function () {
     scheduleResize();
     setTimeout(sendRenderOk, 30);
+    setTimeout(scheduleResize, 250);
+    setTimeout(scheduleResize, 800);
   });
+  if (typeof MutationObserver !== 'undefined') {
+    var mo = new MutationObserver(scheduleResize);
+    if (document.body) {
+      mo.observe(document.body, { childList: true, subtree: true });
+    } else {
+      document.addEventListener('DOMContentLoaded', function () {
+        if (document.body) mo.observe(document.body, { childList: true, subtree: true });
+      });
+    }
+  }
   window.addEventListener('transitionend', scheduleResize);
   window.addEventListener('animationend', scheduleResize);
 
@@ -111,6 +162,168 @@
     scheduleResize();
     setTimeout(sendRenderOk, 30);
   }
+
+  // PNG export of the whole widget, requested by the page toolbar.
+  // html-to-image drops <canvas> content (Chart.js charts came out empty), so each canvas is
+  // swapped for an <img> of its current pixels for the duration of the snapshot.
+  function freezeCanvases() {
+    var swaps = [];
+    Array.prototype.forEach.call(document.querySelectorAll('canvas'), function (canvas) {
+      var url;
+      try { url = canvas.toDataURL('image/png'); } catch (_) { return; }
+      var rect = canvas.getBoundingClientRect();
+      var img = document.createElement('img');
+      img.src = url;
+      img.className = canvas.className;
+      img.style.cssText = canvas.style.cssText;
+      img.style.width = rect.width + 'px';
+      img.style.height = rect.height + 'px';
+      img.style.display = getComputedStyle(canvas).display;
+      canvas.parentNode.insertBefore(img, canvas);
+      var prevDisplay = canvas.style.display;
+      canvas.style.display = 'none';
+      swaps.push(function () { img.remove(); canvas.style.display = prevDisplay; });
+    });
+    return function restore() { swaps.forEach(function (fn) { fn(); }); };
+  }
+
+  function isVisible(el) {
+    if (!el) return false;
+    var cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    var r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+
+  function findExportTarget() {
+    var selectors = [
+      '[data-giu-export-target]',
+      '#sc-world',
+      '#graph-svg',
+      '#mindmap',
+      '#radial-svg',
+      '#cards-view',
+      '#columns-view',
+      '#explorer-view',
+      '#stage svg',
+      '#oi-chart',
+      '#tbl-chart',
+      '#tbl-wrap',
+      '#flow-root',
+      '#m-root'
+    ];
+    for (var i = 0; i < selectors.length; i += 1) {
+      var el = document.querySelector(selectors[i]);
+      if (isVisible(el)) return el;
+    }
+    return document.body;
+  }
+
+  function prepareTargetSnapshot(target) {
+    var restores = [];
+    Array.prototype.forEach.call(target.querySelectorAll('svg path, svg line, svg polyline, svg circle, svg rect'), function (el) {
+      var cs = getComputedStyle(el);
+      if (!el.getAttribute('fill') && cs.fill) {
+        var prevF = el.getAttribute('fill');
+        el.setAttribute('fill', cs.fill);
+        restores.push(function () { if (prevF === null) el.removeAttribute('fill'); else el.setAttribute('fill', prevF); });
+      }
+      if (!el.getAttribute('stroke') && cs.stroke && cs.stroke !== 'none') {
+        var prevS = el.getAttribute('stroke');
+        el.setAttribute('stroke', cs.stroke);
+        restores.push(function () { if (prevS === null) el.removeAttribute('stroke'); else el.setAttribute('stroke', prevS); });
+      }
+    });
+
+    if (target.style && target.style.transform) {
+      var prevTransform = target.style.transform;
+      target.style.transform = 'none';
+      restores.push(function () { target.style.transform = prevTransform; });
+    }
+
+    Array.prototype.forEach.call(target.querySelectorAll('*'), function (el) {
+      if (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2) {
+        var cs = getComputedStyle(el);
+        if (cs.overflowX === 'auto' || cs.overflowX === 'scroll' || cs.overflowY === 'auto' || cs.overflowY === 'scroll') {
+          var prevCss = el.style.cssText;
+          el.style.overflow = 'visible';
+          el.style.maxHeight = 'none';
+          el.style.maxWidth = 'none';
+          if (el.scrollWidth > el.clientWidth) el.style.width = el.scrollWidth + 'px';
+          if (el.scrollHeight > el.clientHeight) el.style.height = el.scrollHeight + 'px';
+          restores.push(function () { el.style.cssText = prevCss; });
+        }
+      }
+    });
+
+    var rect = target.getBoundingClientRect();
+    var width = Math.max(target.scrollWidth || 0, Math.ceil(rect.width));
+    var height = Math.max(target.scrollHeight || 0, Math.ceil(rect.height));
+
+    return {
+      width: Math.max(1, width),
+      height: Math.max(1, height),
+      restore: function () {
+        for (var i = restores.length - 1; i >= 0; i -= 1) restores[i]();
+      }
+    };
+  }
+
+  function snapshot() {
+    var target = findExportTarget();
+    var body = document.body;
+    var bg = getComputedStyle(target).backgroundColor;
+    if (!bg || bg === 'rgba(0, 0, 0, 0)') bg = getComputedStyle(body).backgroundColor;
+    if (!bg || bg === 'rgba(0, 0, 0, 0)') bg = getComputedStyle(document.documentElement).backgroundColor;
+    var finalBg = bg && bg !== 'rgba(0, 0, 0, 0)' ? bg : '#0d0d12';
+
+    if (target.tagName === 'CANVAS') {
+      try {
+        var out = document.createElement('canvas');
+        out.width = target.width;
+        out.height = target.height;
+        var ctx = out.getContext('2d');
+        ctx.fillStyle = finalBg;
+        ctx.fillRect(0, 0, out.width, out.height);
+        ctx.drawImage(target, 0, 0);
+        return Promise.resolve(out.toDataURL('image/png'));
+      } catch (_) {}
+    }
+
+    var restoreCanvases = freezeCanvases();
+    var prep = prepareTargetSnapshot(target);
+    return window.htmlToImage.toPng(target, {
+      pixelRatio: 2,
+      backgroundColor: finalBg,
+      width: prep.width,
+      height: prep.height
+    }).then(
+      function (url) { prep.restore(); restoreCanvases(); return url; },
+      function (err) { prep.restore(); restoreCanvases(); throw err; }
+    );
+  }
+
+  function exportPng() {
+    function run() {
+      snapshot()
+        .then(function (dataUrl) { post({ type: 'EXPORT_RESULT', dataUrl: dataUrl }); })
+        .catch(function (err) { post({ type: 'EXPORT_RESULT', error: String((err && err.message) || err || 'Export failed') }); });
+    }
+    if (window.htmlToImage) return run();
+    var s = document.createElement('script');
+    s.src = ${JSON.stringify(HTML_TO_IMAGE_URL)};
+    s.integrity = ${JSON.stringify(HTML_TO_IMAGE_SRI)};
+    s.crossOrigin = 'anonymous';
+    s.onload = run;
+    s.onerror = function () { post({ type: 'EXPORT_RESULT', error: 'Could not load the image exporter (offline or blocked).' }); };
+    document.head.appendChild(s);
+  }
+
+  window.addEventListener('message', function (event) {
+    var d = event.data;
+    if (event.source !== window.parent || !d || d.channel !== CHANNEL || d.instanceId !== INSTANCE_ID) return;
+    if (d.type === 'EXPORT_PNG') exportPng();
+  });
 })();
 </script>`;
   }
@@ -136,7 +349,36 @@
     return `${shim}\n${html}`;
   }
 
+  // Locks a built-in template document down with a <meta> CSP (it narrows the sandbox page's
+  // policy, never widens it). Only our own inline scripts run (they get the nonce) plus the
+  // exact CDN files the template references; nothing can fetch, post forms or load frames.
+  // Data from Gemini is embedded in these documents, so markup smuggled into that data
+  // (inline handlers, <script> tags) cannot execute.
+  function applyStrictPolicy(html, nonce) {
+    const cdnScripts = new Set([HTML_TO_IMAGE_URL]);
+    html.replace(/<script\s[^>]*\bsrc="(https:\/\/[^"]+)"/gi, (m, url) => {
+      cdnScripts.add(url);
+      return m;
+    });
+    const policy = [
+      "default-src 'none'",
+      `script-src 'nonce-${nonce}' ${Array.from(cdnScripts).join(' ')}`,
+      "style-src 'unsafe-inline'",
+      'img-src data: blob:',
+      'font-src data:',
+      'connect-src data: blob:',
+      "base-uri 'none'",
+      "form-action 'none'"
+    ].join('; ');
+    const meta = `<meta http-equiv="Content-Security-Policy" content="${policy}">`;
+    // Nonce every inline script; CDN scripts are allowed by their exact URL instead.
+    const nonced = html.replace(/<script>/gi, `<script nonce="${nonce}">`);
+    // The meta tag must precede every script it governs, so it goes first in <head>.
+    return nonced.replace(HEAD_OPEN_RE, (match) => `${match}\n${meta}`);
+  }
+
   root.GeminiInlineRuntimeShim = {
+    applyStrictPolicy,
     getShimScript,
     insertIntoFullDocument
   };

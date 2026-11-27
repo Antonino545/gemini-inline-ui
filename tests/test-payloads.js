@@ -159,6 +159,43 @@
 <script>
   throw new Error('test crash');
 </script>`
+    },
+    {
+      name: '8. Quiz (MCQ + True/False + Short Answer)',
+      lang: 'quiz',
+      code: `[
+  {"q": "Which layer has a null origin?", "options": ["Content script", "Bridge", "Sandbox"], "answer": 2, "explanation": "MV3 sandbox pages run with an opaque origin."},
+  {"q": "Trusted Types forbid innerHTML in the content script.", "answer": true},
+  {"q": "Name the API used to persist widget progress.", "answer": "chrome.storage.local"}
+]`
+    },
+    {
+      name: '9. Data Table (numeric columns)',
+      lang: 'table',
+      code: `{"title": "Bundle sizes", "columns": ["Library", "KB", "Load ms"], "rows": [["mermaid", "3489", "420"], ["markmap", "862", "130"], ["chart.js", "205", "45"], ["d3", "274", "60"]]}`
+    },
+    {
+      name: '10. Flow Pipeline',
+      lang: 'flow',
+      code: `{"title": "Render pipeline", "steps": ["Detect code block", "Wait for stream end", {"loop": "For each widget", "items": ["Build template", "Apply theme", "Inject shim + CSP"]}, "Mount iframe"]}`
+    },
+    {
+      name: '11. Metrics',
+      lang: 'metrics',
+      code: `{"kpis": [{"label": "Tests", "value": "48", "sub": "all passing"}, {"label": "Formats", "value": "11"}], "bars": [{"label": "Coverage", "value": 72, "max": 100, "color": "#34d399"}, {"label": "Lint", "value": 100, "max": 100}]}`
+    },
+    {
+      name: '12. Mermaid Diagram',
+      lang: 'mermaid',
+      code: `graph TD
+  A[Gemini response] --> B{Code block?}
+  B -->|yes| C[Sandbox widget]
+  B -->|no| D[Leave as is]`
+    },
+    {
+      name: '13. SVG with an embedded script (must be blocked)',
+      lang: 'svg',
+      code: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60"><rect width="200" height="60" rx="10" fill="#161622" stroke="#8b5cf6"/><text x="100" y="36" fill="#ececf1" text-anchor="middle" font-size="16">SVG widget</text><script>document.title = 'SVG-SCRIPT-RAN';</script></svg>`
     }
   ];
 
