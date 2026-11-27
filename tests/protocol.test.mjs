@@ -340,6 +340,16 @@ test('classifyCodeBlock: detects metrics/chart/table/flow/flashcards even when G
     format: 'quiz',
     mode: 'auto-render'
   });
+
+  const markmapMd = `# gtfs.zip (Static Schedule)
+## Network Topology
+- **agency.txt** — Operator name
+- **routes.txt** — Transit lines
+- **stops.txt** — Coordinates`;
+  assert.deepEqual(classifyCodeBlock('Code', markmapMd, DEFAULT_SETTINGS), {
+    format: 'markmap',
+    mode: 'auto-render'
+  });
 });
 
 test('parseQuizSpec: validates mcq, truefalse, multi, and short question types', () => {
