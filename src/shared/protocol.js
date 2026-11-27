@@ -1097,13 +1097,24 @@
   }
 
   // Diagram requests, and words that say the subject is data (files, tables, feeds).
-  const DIAGRAM_RE = /\b(schemes?|schematic|schemat\w*|diagrams?|diagramm\w*|architecture|architettura|workflow|flowchart|flow chart|blueprint)\b/i;
-  const GANTT_RE = /\b(gh?antt?(\s*charts?)?|gh?an\s*charts?|timeline|cronoprogramma|cronologia|roadmap|milestones?|tempistiche)\b/i;
+  const DIAGRAM_RE = /\b(schemes?|schematic|schemat\w*|diagrams?|diagramm\w*|architecture|architettura|workflow|flowchart|flow chart|blueprint|dependency|dependencies|dipendenz\w*)\b/i;
+  const GANTT_RE = /\b(gh?antt?(\s*charts?)?|gh?an\s*charts?|timeline|piano di progetto|cronoprogramma|cronologia|roadmap|milestones?|tempistiche|sprint|pianificazion\w*|schedule|scheduling)\b/i;
   // "visual stuff", "visualizza", "make me understand"…
-  const VISUAL_RE = /\b(visual\w*|visiv\w*|grafica|illustra\w*|infographic\w*|infografica|make me understand|farmi capire|fammi capire)\b/i;
+  const VISUAL_RE = /\b(visual\w*|visiv\w*|grafica|illustra\w*|infographic\w*|infografica|make me understand|farmi capire|fammi capire|mostrami|show me|rappresenta\w*|render\w*)\b/i;
   // "how it works", "how work the …", "how X works"
   const HOW_WORKS_RE = /\bhow\b[^.?!\n]{0,40}\bwork(s|ing)?\b/i;
   const DATA_CONTEXT_RE = /\b(gtfs|database|db|sql|tables?|tabell\w*|files?|csv|dataset|data model|fields?|campi|keys?|chiav\w*|feed|json|api)\b/i;
+
+  // Chart-like: "grafico", "chart", "graph", "plot", "andamento", "trend", "statistics", "statistiche"
+  const CHART_RE = /\b(grafico|grafici|chart|charts?|andamento|torta|pie|plot|curva|bode|istogramma|histogram|bar chart|line chart|scatter|trend|statistics|statistiche|dati numerici|numeric data|percentuale|percentuali|percentage|distribuzion\w*|distribution)\b/i;
+  // Table/compare: "tabella", "confronta", "compare", "vs", "differences", "pros and cons", "pro e contro"
+  const TABLE_RE = /\b(tabella|tabelle|confronta|confronto|differenz\w*|compare|comparison|table|vs\.?|versus|pro e contro|pros and cons|lato a lato|side by side|breakdown|riepilogo|summary table)\b/i;
+  // Metrics/KPI: "kpi", "metriche", "metrics", "punteggi", "score", "dashboard", "obiettivi"
+  const METRICS_RE = /\b(kpi|metriche|metrics|punteggi|score|scores|dashboard|obiettivi|goals?|targets?|progress|performance|indicatori)\b/i;
+  // Flow/pipeline: explicit step-by-step procedures, instructions, recipes, sequences
+  const FLOW_RE = /\b(steps?|passi|procedura|procedure|step-by-step|recipe|ricetta|istruzioni|instructions|sequenza|sequence|walk(?: |-)?me through)\b/i;
+  // Explain/visual: "spiega", "explain", "how does", "come funziona", "passo passo", "fammi vedere"
+  const EXPLAIN_RE = /\b(spiega|spiegami|come funziona|passo passo|flusso|processo|ciclo|explain|how does|how do|pipeline|teorema|theorem|fammi vedere|show how|step by step|step-by-step|walk(?: |-)?me through|dimostrami|demonstrate)\b/i;
 
   function detectIntentDirective(userText) {
     if (typeof userText !== 'string') {
@@ -1133,16 +1144,16 @@
       return 'Do NOT generate an image. This is a data-analysis notebook: start with a `flow` code block of the pipeline, explain each plot and key output table in plain language (use a compact `table` or `chart` JSON block when it helps), and flag questionable steps.';
     }
 
-    if (/\b(quiz|verifica|testami|domande|exam|questions)\b/i.test(lower)) {
+    if (/\b(quiz|verifica|testami|domande a risposta|exam|test me|question me|esercitami|esercitazione|mettimi alla prova)\b/i.test(lower)) {
       return 'Do NOT generate an image. Output an interactive `quiz` JSON block: [{"type":"mcq|truefalse|multi|short","q":"...","options":[...],"answer":0,"explanation":"..."}].';
     }
-    if (/\b(flashcard|flashcards|flash card|ripassa|memorizza)\b/i.test(lower)) {
+    if (/\b(flashcard|flashcards|flash card|flash cards|ripassa|ripasso|memorizza|memorizzare|study cards?|schede di studio)\b/i.test(lower)) {
       return 'Do NOT generate an image. Output a `flashcards` JSON array: [{"front":"...","back":"...","tag":"..."}].';
     }
-    if (/\b(mappa mentale|mind map|mindmap)\b/i.test(lower)) {
+    if (/\b(mappa mentale|mind map|mindmap|mind-map|concept map|mappa concettuale)\b/i.test(lower)) {
       return 'Do NOT generate an image. Output a `markmap` code block with a hierarchical Markdown list.';
     }
-    if (/\b(connection|connections|connected|link|links|colleg\w*|relazion\w*|er diagram|erd|foreign key|chiave esterna|pk|fk|schema|struttura)\b/i.test(lower)) {
+    if (/\b(connection|connections|connected|link|links|colleg\w*|relazion\w*|er diagram|erd|foreign key|chiave esterna|pk|fk|schema|struttura|entity|entit\w*|table structure|struttura tabelle|data model|modello dati)\b/i.test(lower)) {
       return 'Do NOT generate an image. Output a compact `schema` JSON block showing all files/tables and their PK/FK connections: {"title":"...","focus":"...","tables":[{"id":"...","name":"...","tag":"REQ|OPT","fields":[{"name":"...","key":"PK|FK"}]}],"links":[{"from":"table.field","to":"table.field","label":"..."}]}.';
     }
     // Schedules and plans, including common misspellings ("ghant", "gant chart").
@@ -1157,17 +1168,20 @@
       }
       return 'Do NOT generate an image. Output a `mermaid` flowchart (flowchart TD or LR, short node labels, subgraphs for the main stages) showing how it works, inline in this chat (NOT in Canvas or a separate document), then explain each step briefly.';
     }
-    if (/\b(grafico|grafici|chart|andamento|torta|pie|plot|curva|bode)\b/i.test(lower)) {
+    if (CHART_RE.test(lower)) {
       return 'Do NOT generate an image. Output a compact `chart` JSON block inline: {"type":"pie|bar|line|area","title":"...","labels":[...],"datasets":[{"label":"...","data":[...]}]}.';
     }
-    if (/\b(tabella|confronta|confronto|differenze|compare|table|vs)\b/i.test(lower)) {
+    if (TABLE_RE.test(lower)) {
       return 'Do NOT generate an image. Output a compact `table` JSON block: {"title":"...","columns":[...],"rows":[[...]]}.';
     }
-    if (/\b(kpi|metriche|metrics|punteggi|score)\b/i.test(lower)) {
+    if (METRICS_RE.test(lower)) {
       return 'Do NOT generate an image. Output a compact `metrics` JSON block: {"kpis":[{"label":"...","value":"...","sub":"..."}],"bars":[{"label":"...","value":0.95,"max":1}]}.';
     }
+    if (FLOW_RE.test(lower)) {
+      return 'Do NOT generate an image. Output a compact `flow` JSON block inline: {"title":"...","steps":["...","..."]} — use nested {"loop":"...","items":["..."]} for repeated steps.';
+    }
     if (
-      /\b(spiega|spiegami|come funziona|passo passo|flusso|processo|ciclo|explain|how does|pipeline|teorema|theorem)\b/i.test(lower) ||
+      EXPLAIN_RE.test(lower) ||
       VISUAL_RE.test(lower) ||
       HOW_WORKS_RE.test(lower)
     ) {
