@@ -801,7 +801,7 @@
       return 'Do NOT generate an image. Output a compact `metrics` JSON block: {"kpis":[{"label":"...","value":"...","sub":"..."}],"bars":[{"label":"...","value":0.95,"max":1}]}.';
     }
     if (/\b(spiega|spiegami|come funziona|passo passo|flusso|processo|ciclo|explain|how does|pipeline|teorema|theorem)\b/i.test(lower)) {
-      return 'Do NOT generate an image. Structure the explanation in sections: where helpful, place a compact `chart` ({"type":"line","title":"...","labels":[...],"datasets":[{"label":"...","data":[...]}]}) to plot functions/trends or a `flow` ({"title","steps":[...]}) for step-by-step logic inline in its section, and optionally finish with a 2-question `quiz` JSON block.';
+      return 'Do NOT generate an image. Structure the explanation in sections and include a single self-contained `html` code block starting with <!-- gemini-ui --> (dark #0d0d12 background, #16161f cards, interactive Canvas/SVG visual or slider simulator, no alert/localStorage) inline in the visual section.';
     }
 
     return null;

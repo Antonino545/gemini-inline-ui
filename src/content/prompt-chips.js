@@ -3,6 +3,11 @@
 
   const CHIPS = [
     {
+      label: 'Visual Scheme',
+      directive:
+        'Do NOT generate an image. Output a self-contained html code block starting with <!-- gemini-ui --> (dark #0d0d12, interactive Canvas/SVG or slider simulator, no alert/localStorage).'
+    },
+    {
       label: 'Chart',
       directive:
         'Do NOT generate an image. Output a compact `chart` JSON block inline: {"type":"line|bar|pie|area","title":"...","labels":[...],"datasets":[{"label":"...","data":[...]}]}.'
