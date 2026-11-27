@@ -95,7 +95,7 @@
   const DEFAULT_SETTINGS = Object.freeze({
     autoRender: true,
     autoRenderMermaid: true,
-    widerChat: true,
+    widerChat: false,
     showPromptChips: true,
     autoUiPrompt: true,
     // 'auto' follows Gemini's own light/dark mode; 'dark' / 'light' force one.

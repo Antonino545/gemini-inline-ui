@@ -306,66 +306,12 @@
   color: #6ee7b7;
 }
 
-/* The main 708px constraint lives inside a @scope (.md-content) rule that targets direct
-   children. Override it here, plus the matching sibling rules on user-query / response chrome.
-   Input area (.input-area-container / .lm-input-redesign) is intentionally left untouched. */
-
-html.giu-wider-chat .enable-extended-and-xl-grid .md-content > *,
-html.giu-wider-chat .enable-extended-and-xl-grid .markdown.md-content > * {
-  max-width: min(1120px, calc(100% - 80px)) !important;
-  margin-inline: auto !important;
-}
-
-/* Code blocks get a slightly wider override in Gemini's own CSS (740px); match the increase. */
-html.giu-wider-chat .enable-extended-and-xl-grid .md-content > :has(code-block),
-html.giu-wider-chat .enable-extended-and-xl-grid .md-content > code-block {
-  max-width: min(1120px, calc(100% - 80px)) !important;
-  margin-inline: auto !important;
-}
-
-/* User query bubble, response header/footer, disclaimers — all also capped at 708px. */
-html.giu-wider-chat .enable-extended-and-xl-grid .conversation-container user-query,
-html.giu-wider-chat .enable-extended-and-xl-grid .response-container .response-container-header,
-html.giu-wider-chat .enable-extended-and-xl-grid .response-container .response-container-footer,
-html.giu-wider-chat .enable-extended-and-xl-grid .response-footer,
-html.giu-wider-chat .enable-extended-and-xl-grid model-response-disclaimers {
-  max-width: min(1120px, calc(100% - 80px)) !important;
-  margin-inline: auto !important;
-}
-
-/* Non-XL-grid fallback (older Gemini layouts): conversation-container itself is capped. */
 html.giu-wider-chat .conversation-container,
 html.giu-wider-chat .chat-history,
+html.giu-wider-chat main .ql-editor,
 html.giu-wider-chat [class*="conversation"] {
-  --gemini-chat-max-width: min(1120px, calc(100% - 80px));
-  max-width: min(1120px, calc(100% - 80px)) !important;
-  margin-inline: auto !important;
-}
-
-/* ---- Wider-chat: GIU widget fills the available wider column ---- */
-
-/* The widget and loading card are siblings of code-block inside .md-content.
-   When wider-chat is active, let the code-block container itself stretch, and
-   let our widget fill 100% of whatever width the parent allows. */
-html.giu-wider-chat .giu-widget,
-html.giu-wider-chat .giu-loading-card {
-  width: 100%;
-  box-sizing: border-box;
-}
-
-/* When code-block is a direct child of .md-content, Gemini's @scope rule caps it
-   at 708px. Override so our widget (a next-sibling) also gets the full width. */
-html.giu-wider-chat .enable-extended-and-xl-grid .md-content > code-block {
-  max-width: min(1120px, calc(100% - 80px)) !important;
-  width: 100% !important;
-}
-
-/* The widget wrapper div inserted by ui-mount right after code-block should not
-   be capped either — it's also a direct child of .md-content. */
-html.giu-wider-chat .enable-extended-and-xl-grid .md-content > div:has(.giu-widget),
-html.giu-wider-chat .enable-extended-and-xl-grid .md-content > div:has(.giu-loading-card) {
-  max-width: min(1120px, calc(100% - 80px)) !important;
-  width: 100% !important;
+  --gemini-chat-max-width: 1080px;
+  max-width: 1080px !important;
 }
 
 
