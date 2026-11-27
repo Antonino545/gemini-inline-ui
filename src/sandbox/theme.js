@@ -1,0 +1,116 @@
+// Light theme for the built-in widget templates.
+//
+// Templates are authored dark-first with literal hex colours (in CSS and in chart/mermaid
+// config). Instead of maintaining a second palette in every template, toLight() remaps each
+// colour by role: dark surfaces become light surfaces, light text becomes dark text, pastel
+// accents deepen and saturated accents darken slightly so they keep contrast on white.
+(function (root) {
+  'use strict';
+
+  function clamp01(x) {
+    return Math.min(1, Math.max(0, x));
+  }
+
+  function hexToRgb(hex) {
+    let h = hex.slice(1);
+    if (h.length === 3) {
+      h = h.split('').map((c) => c + c).join('');
+    }
+    const n = parseInt(h, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    if (max === min) {
+      return [0, 0, l];
+    }
+    const d = max - min;
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h;
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    return [h / 6, s, l];
+  }
+
+  function hslToHex(h, s, l) {
+    function hue2rgb(p, q, t) {
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    }
+    let r, g, b;
+    if (s === 0) {
+      r = g = b = l;
+    } else {
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      const p = 2 * l - q;
+      r = hue2rgb(p, q, h + 1 / 3);
+      g = hue2rgb(p, q, h);
+      b = hue2rgb(p, q, h - 1 / 3);
+    }
+    return '#' + [r, g, b].map((v) => Math.round(clamp01(v) * 255).toString(16).padStart(2, '0')).join('');
+  }
+
+  // Maps one dark-theme colour to its light-theme counterpart.
+  function lightColor(hex) {
+    const [h, s, l] = rgbToHsl(...hexToRgb(hex));
+    if (l >= 0.98 || l <= 0.02) {
+      // Pure white/black are text-on-accent and shadows; they work in both themes.
+      return hex;
+    }
+    if (l <= 0.32) {
+      // Page, card, border and track colours: flip lightness, keep the hint of hue.
+      return hslToHex(h, Math.min(s, 0.35), Math.min(0.99, 1.04 - l));
+    }
+    if (s < 0.35) {
+      // Neutral text: light text becomes dark text, muted grey stays muted.
+      return hslToHex(h, s, clamp01(1.02 - l));
+    }
+    if (l >= 0.7 || (l >= 0.62 && s < 0.8)) {
+      // Pastel accent (badge text, highlights): deepen so it reads on white.
+      return hslToHex(h, Math.min(s, 0.75), 0.4);
+    }
+    // Saturated accent (purple, green, cyan...): slightly darker for contrast.
+    return hslToHex(h, s, Math.max(0.3, l - 0.12));
+  }
+
+  const HEX_RE = /#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g;
+  const RGBA_RE = /rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/g;
+
+  function toLight(html) {
+    return String(html)
+      .replace(HEX_RE, (hex) => lightColor(hex))
+      .replace(RGBA_RE, (m, r, g, b, a) => {
+        r = Number(r); g = Number(g); b = Number(b); a = Number(a);
+        if (r > 230 && g > 230 && b > 230) {
+          return `rgba(0, 0, 0, ${a})`; // white veils -> dark veils
+        }
+        if (r < 40 && g < 40 && b < 40) {
+          return `rgba(${r}, ${g}, ${b}, ${Math.round(a * 0.4 * 100) / 100})`; // softer shadows
+        }
+        const [hh, ss, ll] = rgbToHsl(r, g, b);
+        if (ll <= 0.32) {
+          const [lr, lg, lb] = hexToRgb(lightColor(hslToHex(hh, ss, ll)));
+          return `rgba(${lr}, ${lg}, ${lb}, ${a})`;
+        }
+        return m; // tinted accents stay as they are
+      })
+      .replace(/theme:\s*'dark'/g, "theme: 'default'")
+      .replace(/(darkMode"?\s*:\s*)true/g, '$1false')
+      .replace(/color-scheme:\s*dark/g, 'color-scheme: light');
+  }
+
+  function applyTheme(html, theme) {
+    return theme === 'light' ? toLight(html) : html;
+  }
+
+  root.GeminiInlineTheme = { applyTheme, lightColor, toLight };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

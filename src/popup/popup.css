@@ -61,6 +61,15 @@ body {
   cursor: pointer;
 }
 
+.toggle-row select {
+  background: #1b1b29;
+  color: #d7d7e6;
+  border: 1px solid #2b2638;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+
 .toggle-row input[type="checkbox"] {
   accent-color: #8b5cf6;
   width: 16px;

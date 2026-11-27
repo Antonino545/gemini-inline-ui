@@ -61,7 +61,9 @@
       const msg = check.value;
       if (
         msg.type !== MESSAGE_TYPES.RENDER_PAYLOAD &&
-        msg.type !== MESSAGE_TYPES.RELOAD
+        msg.type !== MESSAGE_TYPES.RELOAD &&
+        msg.type !== MESSAGE_TYPES.EXPORT_PNG &&
+        msg.type !== MESSAGE_TYPES.EXPORT_HTML
       ) {
         return;
       }
@@ -91,7 +93,10 @@
       if (
         msg.type === MESSAGE_TYPES.RESIZE ||
         msg.type === MESSAGE_TYPES.RENDER_OK ||
-        msg.type === MESSAGE_TYPES.RENDER_ERROR
+        msg.type === MESSAGE_TYPES.RENDER_ERROR ||
+        msg.type === MESSAGE_TYPES.STATE_SAVE ||
+        msg.type === MESSAGE_TYPES.EXPORT_RESULT ||
+        msg.type === MESSAGE_TYPES.EXPORT_HTML_RESULT
       ) {
         postToParent(msg);
       }

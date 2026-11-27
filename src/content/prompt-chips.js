@@ -1,6 +1,11 @@
 (function (root) {
   'use strict';
 
+  const S = root.GeminiInlineUISelectors;
+  if (!S) {
+    return;
+  }
+
   const CHIPS = [
     {
       label: 'Visual Scheme',
@@ -27,15 +32,14 @@
   const BAR_ID = 'giu-prompt-chips-bar';
 
   function findComposerInput() {
-    return document.querySelector(
-      'rich-textarea [contenteditable="true"], div[contenteditable="true"][role="textbox"], textarea'
-    );
+    return document.querySelector(S.COMPOSER_INPUT);
   }
 
+  // Appends text to Gemini's message box. Returns false when the box can't be found.
   function insertDirective(text) {
     const input = findComposerInput();
     if (!input) {
-      return;
+      return false;
     }
     input.focus();
 
@@ -45,7 +49,7 @@
       input.value = `${current}${sep}${text}`;
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
-      return;
+      return true;
     }
 
     const currentText = input.textContent || '';
@@ -54,6 +58,139 @@
     p.textContent = `${sep}${text}`;
     input.appendChild(p);
     input.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
+    return true;
+  }
+
+  // Attaches files to Gemini's message box the way a user paste does (verified on
+  // gemini.google.com: pasted files appear as attachment chips). Returns false if the
+  // message box isn't there or Gemini didn't take the paste.
+  function attachFilesToComposer(files) {
+    const input = findComposerInput();
+    if (!input || !files.length) {
+      return false;
+    }
+    const dt = new DataTransfer();
+    files.forEach((f) => dt.items.add(f));
+    input.focus();
+    const notHandled = input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
+    return !notHandled;
+  }
+
+  function base64ToFile(base64, name, mime) {
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    return new File([bytes], name, { type: mime });
+  }
+
+  // Draws several figures into one labelled image (2 columns, "Figure N" above each panel)
+  // so notebooks with more figures than Gemini's attachment limit still show them all.
+  async function composeSheet(name, panels) {
+    const bitmaps = await Promise.all(panels.map((p) => createImageBitmap(base64ToFile(p.base64, 'p', p.mime))));
+    const cols = panels.length > 1 ? 2 : 1;
+    const rows = Math.ceil(panels.length / cols);
+    const cellW = Math.min(900, Math.max(...bitmaps.map((b) => b.width)));
+    const scaled = bitmaps.map((b) => {
+      const k = Math.min(1, cellW / b.width);
+      return { w: Math.round(b.width * k), h: Math.round(b.height * k) };
+    });
+    const LABEL = 30;
+    const GAP = 12;
+    const rowH = [];
+    for (let r = 0; r < rows; r += 1) {
+      rowH.push(Math.max(...scaled.slice(r * cols, r * cols + cols).map((s) => s.h)) + LABEL);
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = cols * cellW + (cols + 1) * GAP;
+    canvas.height = rowH.reduce((a, b) => a + b, 0) + (rows + 1) * GAP;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    let y = GAP;
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        const i = r * cols + c;
+        if (i >= panels.length) break;
+        const x = GAP + c * (cellW + GAP);
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(x, y, cellW, LABEL - 4);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 16px sans-serif';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(panels[i].label, x + 10, y + (LABEL - 4) / 2);
+        ctx.drawImage(bitmaps[i], x, y + LABEL, scaled[i].w, scaled[i].h);
+      }
+      y += rowH[r] + GAP;
+    }
+    bitmaps.forEach((b) => b.close());
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    return new File([blob], name, { type: 'image/png' });
+  }
+
+  // Notebook chip: the user picks an .ipynb; we convert it locally (notebook.js) and attach
+  // a compact Markdown version plus the figures as real images, then add an explain prompt.
+  function createNotebookChip() {
+    const nbMod = root.GeminiInlineNotebook;
+    if (!nbMod) return null;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'giu-chip';
+    btn.textContent = 'Notebook';
+    btn.title = 'Attach a Jupyter notebook (.ipynb) with its figures and tables, ready for Gemini to explain';
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = '.ipynb,application/x-ipynb+json';
+    picker.style.display = 'none';
+    function flash(text) {
+      btn.textContent = text;
+      setTimeout(() => {
+        btn.textContent = 'Notebook';
+      }, 3500);
+    }
+    picker.addEventListener('change', async () => {
+      const file = picker.files && picker.files[0];
+      picker.value = '';
+      if (!file) return;
+      let digest;
+      try {
+        digest = nbMod.digestNotebook(await file.text(), { title: file.name });
+      } catch (err) {
+        flash('Not a valid notebook');
+        return;
+      }
+      const base = file.name.replace(/\.ipynb$/i, '') || 'notebook';
+      btn.textContent = 'Preparing…';
+      let figureFiles;
+      try {
+        figureFiles = await Promise.all(
+          digest.images.map((img) => (img.sheet ? composeSheet(img.name, img.sheet) : base64ToFile(img.base64, img.name, img.mime)))
+        );
+      } catch (err) {
+        flash('Could not read figures');
+        return;
+      }
+      const files = [new File([digest.markdown], `${base}.md`, { type: 'text/markdown' })].concat(figureFiles);
+      const chipsBefore = document.querySelectorAll(S.ATTACHMENT_CHIP).length;
+      if (!attachFilesToComposer(files)) {
+        flash('Could not attach files');
+        return;
+      }
+      insertDirective(nbMod.notebookPrompt(file.name, digest.stats));
+      // Gemini can silently drop an upload (observed once with 10 files): check and say so.
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      const attached = document.querySelectorAll(S.ATTACHMENT_CHIP).length - chipsBefore;
+      if (attached < files.length) {
+        flash(`Only ${Math.max(0, attached)} of ${files.length} attached – try again`);
+        return;
+      }
+      const s = digest.stats;
+      flash(`Attached: ${s.figuresAttached} figure${s.figuresAttached === 1 ? '' : 's'}${s.sheets ? ` in ${s.attachments} images` : ''}, ${s.tables} table${s.tables === 1 ? '' : 's'}`);
+    });
+    btn.addEventListener('click', () => picker.click());
+    const wrap = document.createElement('span');
+    wrap.appendChild(btn);
+    wrap.appendChild(picker);
+    return wrap;
   }
 
   function getComposerText(input) {
@@ -84,7 +221,7 @@
       return;
     }
 
-    const anchor = input.closest('rich-textarea') || input.parentElement;
+    const anchor = input.closest(S.COMPOSER_ANCHOR) || input.parentElement;
     if (!anchor || !anchor.parentNode) {
       return;
     }
@@ -112,6 +249,9 @@
       bar.appendChild(btn);
     });
 
+    const notebookChip = createNotebookChip();
+    if (notebookChip) bar.appendChild(notebookChip);
+
     anchor.parentNode.insertBefore(bar, anchor);
   }
 
@@ -125,6 +265,10 @@
     if (!protocol || !protocol.detectIntentDirective) return;
 
     function maybeInjectBeforeSend() {
+      // A copy cut off by an extension reload must stay silent: the re-injected copy
+      // handles this send, and two directives would be appended otherwise.
+      const store = root.GeminiInlineProgressStore;
+      if (store && store.extensionState && store.extensionState() === 'dead') return;
       const settings = getSettings ? getSettings() : null;
       if (!settings || !settings.autoUiPrompt) return;
       const input = findComposerInput();
@@ -155,7 +299,7 @@
       'click',
       (e) => {
         const target = e.target && e.target.closest
-          ? e.target.closest('button[aria-label*="Send" i], button[aria-label*="Invia" i], button.send-button')
+          ? e.target.closest(S.SEND_BUTTON)
           : null;
         if (target) {
           maybeInjectBeforeSend();
@@ -166,6 +310,7 @@
   }
 
   root.GeminiInlineUIChips = {
+    insertIntoComposer: insertDirective,
     syncPromptChips,
     installAutoRouter
   };

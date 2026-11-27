@@ -4,8 +4,9 @@
   const protocol = globalThis.GeminiInlineUIProtocol;
   const templates = globalThis.GeminiInlineTemplates;
   const runtimeShim = globalThis.GeminiInlineRuntimeShim;
+  const theme = globalThis.GeminiInlineTheme;
 
-  if (!protocol || !templates || !runtimeShim) {
+  if (!protocol || !templates || !runtimeShim || !theme) {
     return;
   }
 
@@ -20,7 +21,8 @@
     parseTableSpec,
     parseFlowSpec,
     parseMetricsSpec,
-    parseQuizSpec
+    parseQuizSpec,
+    parseSchemaSpec
   } = protocol;
 
   const params = new URLSearchParams(window.location.search);
@@ -31,6 +33,7 @@
 
   let currentInnerFrame = null;
   let lastPayload = null;
+  let lastStandaloneHtml = null;
 
   function postToHost(message) {
     if (window.parent && window.parent !== window) {
@@ -38,8 +41,8 @@
     }
   }
 
-  function injectShimIntoHtml(rawHtml, id) {
-    const shim = runtimeShim.getShimScript(id);
+  function injectShimIntoHtml(rawHtml, id, savedState) {
+    const shim = runtimeShim.getShimScript(id, savedState);
     const trimmed = String(rawHtml || '').trim();
     const isFullDoc = /<!doctype\s+html|<html[\s>]/i.test(trimmed);
 
@@ -61,84 +64,57 @@
 </html>`;
   }
 
+  function newNonce() {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return btoa(String.fromCharCode.apply(null, bytes)).replace(/[^A-Za-z0-9]/g, '');
+  }
+
+  function fromParsed(parsed, key, build) {
+    return parsed.ok ? { ok: true, html: build(parsed[key]) } : { ok: false, error: parsed.error };
+  }
+
+  // Built-in formats: LLM output is data (JSON/markdown/diagram text) rendered by our own template.
+  const BUILDERS = {
+    flashcards: (code) => fromParsed(parseFlashcards(code), 'cards', templates.buildFlashcardsHtml),
+    markmap: (code) => ({ ok: true, html: templates.buildMarkmapHtml(code) }),
+    mermaid: (code) => ({ ok: true, html: templates.buildMermaidHtml(code) }),
+    chart: (code) => fromParsed(parseChartSpec(code), 'spec', templates.buildChartHtml),
+    graph: (code) => fromParsed(parseGraphSpec(code), 'spec', templates.buildGraphHtml),
+    table: (code) => fromParsed(parseTableSpec(code), 'spec', templates.buildTableHtml),
+    flow: (code) => fromParsed(parseFlowSpec(code), 'spec', templates.buildFlowHtml),
+    metrics: (code) => fromParsed(parseMetricsSpec(code), 'spec', templates.buildMetricsHtml),
+    quiz: (code) => fromParsed(parseQuizSpec(code), 'spec', templates.buildQuizHtml),
+    schema: (code) => fromParsed(parseSchemaSpec(code), 'spec', templates.buildSchemaHtml),
+    // Raw LLM SVG is embedded as markup: mark its scripts so the strict policy's nonce never
+    // reaches them (only bare <script> tags, i.e. ours, get the nonce).
+    svg: (code) => ({ ok: true, html: templates.buildSvgHtml(code.replace(/<script\b/gi, '<script data-giu-untrusted')) })
+  };
+
   function buildDocumentForPayload(payload) {
-    const format = payload.format;
     const code = payload.code || '';
+    const builder = BUILDERS[payload.format];
 
-    if (format === 'flashcards') {
-      const parsed = parseFlashcards(code);
-      if (!parsed.ok) {
-        return { ok: false, error: parsed.error };
-      }
-      return { ok: true, html: injectShimIntoHtml(templates.buildFlashcardsHtml(parsed.cards), instanceId) };
+    if (!builder) {
+      // 'html': the LLM wrote the whole page, so it keeps its own colours and policy.
+      return { ok: true, html: injectShimIntoHtml(code, instanceId, payload.savedState), standalone: code };
     }
 
-    if (format === 'markmap') {
-      return { ok: true, html: injectShimIntoHtml(templates.buildMarkmapHtml(code), instanceId) };
+    const built = builder(code);
+    if (!built.ok) {
+      return built;
     }
-
-    if (format === 'mermaid') {
-      return { ok: true, html: injectShimIntoHtml(templates.buildMermaidHtml(code), instanceId) };
-    }
-
-    if (format === 'chart') {
-      const parsed = parseChartSpec(code);
-      if (!parsed.ok) {
-        return { ok: false, error: parsed.error };
-      }
-      return { ok: true, html: injectShimIntoHtml(templates.buildChartHtml(parsed.spec), instanceId) };
-    }
-
-    if (format === 'graph') {
-      const parsed = parseGraphSpec(code);
-      if (!parsed.ok) {
-        return { ok: false, error: parsed.error };
-      }
-      return { ok: true, html: injectShimIntoHtml(templates.buildGraphHtml(parsed.spec), instanceId) };
-    }
-
-    if (format === 'table') {
-      const parsed = parseTableSpec(code);
-      if (!parsed.ok) {
-        return { ok: false, error: parsed.error };
-      }
-      return { ok: true, html: injectShimIntoHtml(templates.buildTableHtml(parsed.spec), instanceId) };
-    }
-
-    if (format === 'flow') {
-      const parsed = parseFlowSpec(code);
-      if (!parsed.ok) {
-        return { ok: false, error: parsed.error };
-      }
-      return { ok: true, html: injectShimIntoHtml(templates.buildFlowHtml(parsed.spec), instanceId) };
-    }
-
-    if (format === 'metrics') {
-      const parsed = parseMetricsSpec(code);
-      if (!parsed.ok) {
-        return { ok: false, error: parsed.error };
-      }
-      return { ok: true, html: injectShimIntoHtml(templates.buildMetricsHtml(parsed.spec), instanceId) };
-    }
-
-    if (format === 'quiz') {
-      const parsed = parseQuizSpec(code);
-      if (!parsed.ok) {
-        return { ok: false, error: parsed.error };
-      }
-      return { ok: true, html: injectShimIntoHtml(templates.buildQuizHtml(parsed.spec), instanceId) };
-    }
-
-    if (format === 'svg') {
-      return { ok: true, html: injectShimIntoHtml(templates.buildSvgHtml(code), instanceId) };
-    }
-
-    return { ok: true, html: injectShimIntoHtml(code, instanceId) };
+    const themed = theme.applyTheme(built.html, payload.theme);
+    const withShim = injectShimIntoHtml(themed, instanceId, payload.savedState);
+    // `standalone` is what "Download .html" saves: the rendered widget without the shim,
+    // which only makes sense inside the extension.
+    return { ok: true, html: runtimeShim.applyStrictPolicy(withShim, newNonce()), standalone: themed };
   }
 
   function mountPayload(payload) {
     lastPayload = payload;
     const built = buildDocumentForPayload(payload);
+    lastStandaloneHtml = built.ok ? built.standalone : null;
 
     if (currentInnerFrame && currentInnerFrame.parentNode) {
       currentInnerFrame.parentNode.removeChild(currentInnerFrame);
@@ -175,6 +151,10 @@
         mountPayload(msg);
       } else if (msg.type === MESSAGE_TYPES.RELOAD && lastPayload) {
         mountPayload(lastPayload);
+      } else if (msg.type === MESSAGE_TYPES.EXPORT_PNG && currentInnerFrame && currentInnerFrame.contentWindow) {
+        currentInnerFrame.contentWindow.postMessage(msg, '*');
+      } else if (msg.type === MESSAGE_TYPES.EXPORT_HTML && lastStandaloneHtml) {
+        postToHost(createMessage(MESSAGE_TYPES.EXPORT_HTML_RESULT, { instanceId, html: lastStandaloneHtml }));
       }
       return;
     }
@@ -205,7 +185,12 @@
         return;
       }
       const msg = check.value;
-      if (msg.type === MESSAGE_TYPES.RENDER_OK || msg.type === MESSAGE_TYPES.RENDER_ERROR) {
+      if (
+        msg.type === MESSAGE_TYPES.RENDER_OK ||
+        msg.type === MESSAGE_TYPES.RENDER_ERROR ||
+        msg.type === MESSAGE_TYPES.STATE_SAVE ||
+        msg.type === MESSAGE_TYPES.EXPORT_RESULT
+      ) {
         postToHost(msg);
       }
     }

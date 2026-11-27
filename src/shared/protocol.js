@@ -1,11 +1,30 @@
 (function (root, factory) {
-  const api = factory();
+  // Tolerant JSON + key aliases (src/shared/lenient-json.js). Loaded before this file in the
+  // browser; required directly under Node. Without it the parsers fall back to strict JSON.
+  const lenient =
+    root.GeminiInlineLenient ||
+    // eslint-disable-next-line no-undef -- Node only (tests); guarded by typeof
+    (typeof require === 'function' ? (() => { try { return require('./lenient-json.js'); } catch (_) { return null; } })() : null);
+  const api = factory(lenient);
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   }
   root.GeminiInlineUIProtocol = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (lenient) {
   'use strict';
+
+  // Reads a widget payload: repairs near-JSON and maps alias keys onto the canonical shape.
+  function readJson(codeText, format) {
+    if (!lenient) return JSON.parse(codeText);
+    try {
+      return lenient.normalizeSpec(format, lenient.parseLooseJson(codeText));
+    } catch (err) {
+      // Gemini sometimes writes these two as plain text instead of JSON.
+      const text = format === 'flow' ? lenient.parseTextFlow(codeText) : format === 'quiz' ? lenient.parseTextQuiz(codeText) : null;
+      if (text) return lenient.normalizeSpec(format, text);
+      throw err;
+    }
+  }
 
   const CHANNEL = 'GEMINI_INLINE_UI_V1';
 
@@ -15,8 +34,33 @@
     RESIZE: 'RESIZE',
     RENDER_OK: 'RENDER_OK',
     RENDER_ERROR: 'RENDER_ERROR',
-    RELOAD: 'RELOAD'
+    RELOAD: 'RELOAD',
+    // Widget -> page: persist this widget's progress (quiz score, flashcard marks).
+    STATE_SAVE: 'STATE_SAVE',
+    // Page -> widget: render the current widget to a PNG; widget answers with EXPORT_RESULT.
+    EXPORT_PNG: 'EXPORT_PNG',
+    EXPORT_RESULT: 'EXPORT_RESULT',
+    // Page -> sandbox: send back the rendered widget as a standalone HTML document.
+    EXPORT_HTML: 'EXPORT_HTML',
+    EXPORT_HTML_RESULT: 'EXPORT_HTML_RESULT'
   });
+
+  const MAX_EXPORT_HTML_CHARS = 8 * 1024 * 1024;
+
+  const MAX_STATE_BYTES = 64 * 1024;
+  const MAX_PNG_DATA_URL_CHARS = 20 * 1024 * 1024;
+
+  function isPlainObject(v) {
+    return Boolean(v) && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
+  }
+
+  function jsonSizeOk(value, maxChars) {
+    try {
+      return JSON.stringify(value).length <= maxChars;
+    } catch (_) {
+      return false;
+    }
+  }
 
   const SUPPORTED_FORMATS = Object.freeze([
     'html',
@@ -29,7 +73,8 @@
     'table',
     'flow',
     'metrics',
-    'quiz'
+    'quiz',
+    'schema'
   ]);
 
   const CHART_TYPES = Object.freeze([
@@ -53,7 +98,8 @@
     widerChat: false,
     showPromptChips: true,
     autoUiPrompt: true,
-    theme: 'dark'
+    // 'auto' follows Gemini's own light/dark mode; 'dark' / 'light' force one.
+    theme: 'auto'
   });
 
   const SAVED_INFO_PROMPT =
@@ -128,6 +174,44 @@
         if (data.theme !== undefined && typeof data.theme !== 'string') {
           return { ok: false, error: 'Theme must be a string' };
         }
+        if (
+          data.savedState !== undefined &&
+          data.savedState !== null &&
+          (!isPlainObject(data.savedState) || !jsonSizeOk(data.savedState, MAX_STATE_BYTES))
+        ) {
+          return { ok: false, error: 'savedState must be a small plain object' };
+        }
+        return { ok: true, value: data };
+
+      case MESSAGE_TYPES.STATE_SAVE:
+        if (!isPlainObject(data.state) || !jsonSizeOk(data.state, MAX_STATE_BYTES)) {
+          return { ok: false, error: 'state must be a plain object under 64 KB' };
+        }
+        return { ok: true, value: data };
+
+      case MESSAGE_TYPES.EXPORT_PNG:
+      case MESSAGE_TYPES.EXPORT_HTML:
+        return { ok: true, value: data };
+
+      case MESSAGE_TYPES.EXPORT_HTML_RESULT:
+        if (typeof data.html !== 'string' || data.html.length === 0 || data.html.length > MAX_EXPORT_HTML_CHARS) {
+          return { ok: false, error: 'Exported HTML must be a non-empty string under 8 MB' };
+        }
+        return { ok: true, value: data };
+
+      case MESSAGE_TYPES.EXPORT_RESULT:
+        if (data.error !== undefined) {
+          return typeof data.error === 'string'
+            ? { ok: true, value: data }
+            : { ok: false, error: 'Export error must be a string' };
+        }
+        if (
+          typeof data.dataUrl !== 'string' ||
+          !data.dataUrl.startsWith('data:image/png;base64,') ||
+          data.dataUrl.length > MAX_PNG_DATA_URL_CHARS
+        ) {
+          return { ok: false, error: 'Export must be a PNG data URL' };
+        }
         return { ok: true, value: data };
 
       case MESSAGE_TYPES.RESIZE:
@@ -167,6 +251,38 @@
       default:
         return { ok: false, error: 'Unhandled message type' };
     }
+  }
+
+  // First keyword of every Mermaid diagram type.
+  const MERMAID_START_RE =
+    /^(?:%%[^\n]*\n\s*)*(?:graph\s+(?:TB|TD|BT|RL|LR)|flowchart\s+(?:TB|TD|BT|RL|LR)|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|pie(?:\s+title)?|journey|gitGraph|timeline|quadrantChart|requirementDiagram|C4Context|sankey-beta|xychart-beta|block-beta)\b/;
+
+  function stripMarkdownInline(cell) {
+    return cell
+      .replace(/\*\*(.+?)\*\*/g, '$1')
+      .replace(/__(.+?)__/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*(.+?)\*/g, '$1')
+      .trim();
+  }
+
+  // Parses a GitHub-style pipe table ("| a | b |" header, "|---|---|" separator, rows).
+  // Returns { columns, rows } or null when the text is not a table.
+  function parseMarkdownTable(text) {
+    const lines = String(text || '').trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length < 3 || !lines.every((l) => l.startsWith('|'))) {
+      return null;
+    }
+    const split = (line) => line.replace(/^\|/, '').replace(/\|$/, '').split('|').map(stripMarkdownInline);
+    if (!/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/.test(lines[1])) {
+      return null;
+    }
+    const columns = split(lines[0]);
+    if (columns.length < 2) {
+      return null;
+    }
+    const rows = lines.slice(2).map(split);
+    return rows.length > 0 ? { columns, rows } : null;
   }
 
   function classifyCodeBlock(languageLabel, codeText, settings) {
@@ -267,6 +383,13 @@
       };
     }
 
+    if (lang === 'schema' || lang === 'er' || lang === 'erd') {
+      return {
+        format: 'schema',
+        mode: cfg.autoRender ? 'auto-render' : 'manual-button'
+      };
+    }
+
     if (lang === 'code' || lang === 'json' || lang === 'markdown' || lang === 'md' || lang === '' || lang === 'text' || lang === 'plaintext') {
       const trimmed = code.trim();
       if (/<!--\s*gemini-ui\s*-->/i.test(first5Lines) || /<!doctype\s+html/i.test(first5Lines)) {
@@ -275,10 +398,42 @@
           mode: cfg.autoRender ? 'auto-render' : 'manual-button'
         };
       }
+      // Gemini often labels Mermaid as a plain "Code snippet".
+      if (MERMAID_START_RE.test(trimmed)) {
+        return {
+          format: 'mermaid',
+          mode: cfg.autoRender && cfg.autoRenderMermaid ? 'auto-render' : 'manual-button'
+        };
+      }
+      // ...and puts Markdown pipe tables inside code blocks.
+      if (parseMarkdownTable(trimmed)) {
+        return { format: 'table', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+      }
+      // Plain-text quizzes ("Q1: … A) … Answer: B") and arrow pipelines ("load -> clean -> …").
+      if (lenient && lenient.parseTextQuiz(trimmed)) {
+        return { format: 'quiz', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+      }
+      if (lenient && lenient.parseTextFlow(trimmed)) {
+        return { format: 'flow', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+      }
+      // Near-JSON with Gemini's own key names (question/choices, term/definition, series...).
+      if (lenient && /^[\s\S]{0,40}?[[{]/.test(trimmed)) {
+        try {
+          const guessed = lenient.guessJsonFormat(lenient.parseLooseJson(trimmed));
+          if (guessed) {
+            return { format: guessed, mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+          }
+        } catch (_) {
+          // Not JSON at all: fall through.
+        }
+      }
       if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
         try {
           const obj = JSON.parse(trimmed);
           if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+            if (Array.isArray(obj.tables) || Array.isArray(obj.tabelle) || Array.isArray(obj.entities) || Array.isArray(obj.entita)) {
+              return { format: 'schema', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+            }
             if (Array.isArray(obj.steps) && obj.steps.length > 0) {
               return { format: 'flow', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
             }
@@ -298,7 +453,9 @@
               return { format: 'quiz', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
             }
           }
-        } catch (_) {}
+        } catch (_) {
+          // Not JSON: fall through to the other detectors.
+        }
       }
       if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
         try {
@@ -314,7 +471,9 @@
               return { format: 'flashcards', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
             }
           }
-        } catch (_) {}
+        } catch (_) {
+          // Not JSON: fall through to the other detectors.
+        }
       }
 
       if (/^#\s+\S+/m.test(trimmed)) {
@@ -341,7 +500,7 @@
 
     let parsed;
     try {
-      parsed = JSON.parse(codeText);
+      parsed = readJson(codeText, 'flashcards');
     } catch (err) {
       return {
         ok: false,
@@ -384,7 +543,7 @@
 
     let parsed;
     try {
-      parsed = JSON.parse(codeText);
+      parsed = readJson(codeText, 'chart');
     } catch (err) {
       return {
         ok: false,
@@ -437,7 +596,7 @@
 
     let parsed;
     try {
-      parsed = JSON.parse(codeText);
+      parsed = readJson(codeText, 'graph');
     } catch (err) {
       return {
         ok: false,
@@ -511,9 +670,14 @@
       return { ok: false, error: 'Table payload is empty' };
     }
 
+    const markdown = parseMarkdownTable(codeText);
+    if (markdown) {
+      return { ok: true, spec: { title: '', subtitle: '', columns: markdown.columns, rows: markdown.rows } };
+    }
+
     let parsed;
     try {
-      parsed = JSON.parse(codeText);
+      parsed = readJson(codeText, 'table');
     } catch (err) {
       return {
         ok: false,
@@ -555,7 +719,7 @@
 
     let parsed;
     try {
-      parsed = JSON.parse(codeText);
+      parsed = readJson(codeText, 'flow');
     } catch (err) {
       return {
         ok: false,
@@ -610,7 +774,7 @@
 
     let parsed;
     try {
-      parsed = JSON.parse(codeText);
+      parsed = readJson(codeText, 'metrics');
     } catch (err) {
       return {
         ok: false,
@@ -638,7 +802,8 @@
           .map((b) => ({
             label: String(b.label),
             value: b.value,
-            max: typeof b.max === 'number' && b.max > 0 ? b.max : 1,
+            // No max given: 0-1 reads as a fraction, up to 100 as a percentage.
+            max: typeof b.max === 'number' && b.max > 0 ? b.max : b.value <= 1 ? 1 : b.value <= 100 ? 100 : b.value,
             display: b.display !== undefined ? String(b.display) : String(b.value),
             color: typeof b.color === 'string' ? b.color.trim() : ''
           }))
@@ -659,6 +824,27 @@
     };
   }
 
+  const QUIZ_TYPE_ALIASES = {
+    mcq: 'mcq', 'multiple-choice': 'mcq', multiple_choice: 'mcq', multiplechoice: 'mcq', choice: 'mcq', single: 'mcq',
+    truefalse: 'truefalse', 'true-false': 'truefalse', true_false: 'truefalse', tf: 'truefalse', boolean: 'truefalse', 'true/false': 'truefalse',
+    multi: 'multi', 'multi-select': 'multi', multiselect: 'multi', multiple: 'multi', checkbox: 'multi',
+    short: 'short', 'short-answer': 'short', short_answer: 'short', text: 'short', open: 'short', fill: 'short'
+  };
+
+  // Reads a true/false answer written as a boolean, "true"/"false", or an index into options.
+  function truthOf(answer, options) {
+    if (typeof answer === 'boolean') return answer;
+    let text = answer;
+    if (typeof answer === 'number') {
+      if (options && options[answer] !== undefined) text = options[answer];
+      else if (answer === 0 || answer === 1) return answer === 0; // index into ["True","False"]
+    }
+    const t = String(text).trim().toLowerCase();
+    if (['true', 'vero', 'verdadero', 'vrai', 'wahr', 't', 'yes'].includes(t)) return true;
+    if (['false', 'falso', 'faux', 'falsch', 'f', 'no'].includes(t)) return false;
+    return null;
+  }
+
   function parseQuizSpec(codeText) {
     if (typeof codeText !== 'string' || codeText.trim().length === 0) {
       return { ok: false, error: 'Quiz payload is empty' };
@@ -666,7 +852,7 @@
 
     let parsed;
     try {
-      parsed = JSON.parse(codeText);
+      parsed = readJson(codeText, 'quiz');
     } catch (err) {
       return {
         ok: false,
@@ -694,7 +880,8 @@
       const qText = item.q.trim();
       const explanation = typeof item.explanation === 'string' ? item.explanation.trim() : '';
       const hint = typeof item.hint === 'string' ? item.hint.trim() : '';
-      const explicitType = typeof item.type === 'string' ? item.type.trim().toLowerCase() : '';
+      const explicitType = QUIZ_TYPE_ALIASES[typeof item.type === 'string' ? item.type.trim().toLowerCase() : ''] || '';
+      const options = Array.isArray(item.options) ? item.options.map(String) : null;
 
       let kind = explicitType;
       if (!kind) {
@@ -710,14 +897,15 @@
       }
 
       if (kind === 'truefalse') {
-        if (typeof item.answer !== 'boolean') {
-          return { ok: false, error: `True/False question at index ${i} must have boolean "answer"` };
+        const isTrue = truthOf(item.answer, options);
+        if (isTrue === null) {
+          return { ok: false, error: `True/False question at index ${i} needs "answer": true or false` };
         }
         questions.push({
           kind: 'truefalse',
           q: qText,
           options: ['True', 'False'],
-          answer: item.answer ? 0 : 1,
+          answer: isTrue ? 0 : 1,
           explanation
         });
       } else if (kind === 'multi') {
@@ -732,11 +920,24 @@
           explanation
         });
       } else if (kind === 'short') {
-        const ans = item.answer !== undefined ? String(item.answer).trim() : '';
+        // Gemini sometimes writes accepted answers as "options" with "answer" as an index,
+        // or "answer" as a list of accepted spellings.
+        let ans = '';
+        let extra = [];
+        if (Array.isArray(item.answer)) {
+          extra = item.answer.map((a) => String(a).trim()).filter(Boolean);
+          ans = extra[0] || '';
+        } else if (typeof item.answer === 'number' && options && options[item.answer] !== undefined) {
+          ans = options[item.answer].trim();
+          extra = options.map((o) => o.trim()).filter(Boolean);
+        } else if (item.answer !== undefined) {
+          ans = String(item.answer).trim();
+        }
         if (!ans) {
           return { ok: false, error: `Short-answer question at index ${i} is missing "answer"` };
         }
-        const accept = Array.isArray(item.accept) ? item.accept.map((a) => String(a).trim()) : [];
+        const accept = (Array.isArray(item.accept) ? item.accept.map((a) => String(a).trim()) : []).concat(extra)
+          .filter((a, idx, all) => a && all.indexOf(a) === idx);
         if (!accept.includes(ans)) {
           accept.unshift(ans);
         }
@@ -749,14 +950,18 @@
           explanation
         });
       } else if (kind === 'mcq') {
-        if (!Array.isArray(item.options) || item.options.length < 2 || typeof item.answer !== 'number') {
-          return { ok: false, error: `MCQ question at index ${i} needs "options" and numeric "answer"` };
+        // "answer" may be the option index or the option text.
+        const answerIdx = typeof item.answer === 'number'
+          ? item.answer
+          : options ? options.findIndex((o) => o.trim().toLowerCase() === String(item.answer).trim().toLowerCase()) : -1;
+        if (!options || options.length < 2 || !Number.isInteger(answerIdx) || answerIdx < 0 || answerIdx >= options.length) {
+          return { ok: false, error: `MCQ question at index ${i} needs "options" and an "answer" that matches one of them` };
         }
         questions.push({
           kind: 'mcq',
           q: qText,
-          options: item.options.map(String),
-          answer: item.answer,
+          options,
+          answer: answerIdx,
           explanation
         });
       } else {
@@ -773,6 +978,132 @@
       }
     };
   }
+
+  function parseSchemaSpec(codeText) {
+    if (typeof codeText !== 'string' || codeText.trim().length === 0) {
+      return { ok: false, error: 'Schema payload is empty' };
+    }
+
+    let parsed;
+    try {
+      parsed = readJson(codeText, 'schema');
+    } catch (err) {
+      return {
+        ok: false,
+        error: `Invalid schema JSON: ${err && err.message ? err.message : 'parse error'}`
+      };
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: 'Schema JSON must be an object' };
+    }
+
+    const rawTables = parsed.tables || parsed.tabelle || parsed.entities || parsed.entita || parsed.files;
+    if (!Array.isArray(rawTables) || rawTables.length === 0) {
+      return { ok: false, error: 'Schema JSON must include a non-empty "tables" (or "tabelle") array' };
+    }
+
+    const tables = [];
+    for (let i = 0; i < rawTables.length; i += 1) {
+      const t = rawTables[i];
+      if (!t || typeof t !== 'object') {
+        return { ok: false, error: `Table at index ${i} must be an object` };
+      }
+      const name = String(t.name || t.nome || t.label || t.title || t.id || '').trim();
+      const id = String(t.id || name).trim();
+      if (!id || !name) {
+        return { ok: false, error: `Table at index ${i} is missing "id" or "name"` };
+      }
+      const rawFields = Array.isArray(t.fields) ? t.fields
+        : Array.isArray(t.campi) ? t.campi
+        : Array.isArray(t.columns) ? t.columns
+        : Array.isArray(t.colonne) ? t.colonne
+        : [];
+      const fields = rawFields.map((f) => {
+        if (typeof f === 'string') {
+          return { name: f.trim(), key: '' };
+        }
+        return {
+          name: String((f && (f.name || f.nome || f.id)) || '').trim(),
+          key: String((f && (f.key || f.chiave || f.type)) || '').trim().toUpperCase()
+        };
+      }).filter((f) => f.name.length > 0);
+
+      tables.push({
+        id,
+        name,
+        tag: typeof (t.tag || t.badge) === 'string' ? String(t.tag || t.badge).trim() : '',
+        fields
+      });
+    }
+
+    const rawLinks = parsed.links || parsed.collegamenti || parsed.relazioni || parsed.relations || parsed.edges || parsed.connections || [];
+    const links = Array.isArray(rawLinks)
+      ? rawLinks
+          .filter((l) => l && typeof l === 'object')
+          .map((l) => ({
+            from: String(l.from || l.da || l.source || '').trim(),
+            to: String(l.to || l.a || l.target || '').trim(),
+            label: typeof (l.label || l.etichetta) === 'string' ? String(l.label || l.etichetta).trim() : ''
+          }))
+          .filter((l) => l.from && l.to)
+      : [];
+
+    return {
+      ok: true,
+      spec: {
+        title: typeof (parsed.title || parsed.titolo) === 'string' ? String(parsed.title || parsed.titolo).trim() : '',
+        subtitle: typeof (parsed.subtitle || parsed.sottotitolo) === 'string' ? String(parsed.subtitle || parsed.sottotitolo).trim() : '',
+        focus: typeof parsed.focus === 'string' ? parsed.focus.trim() : '',
+        tables,
+        links
+      }
+    };
+  }
+
+  function looksLikeStreamingInteractiveBlock(languageLabel, codeText) {
+    const lang = typeof languageLabel === 'string' ? languageLabel.trim().toLowerCase() : '';
+    if (
+      lang !== 'code' &&
+      lang !== 'json' &&
+      lang !== 'markdown' &&
+      lang !== 'md' &&
+      lang !== 'svg' &&
+      lang !== '' &&
+      lang !== 'text' &&
+      lang !== 'plaintext'
+    ) {
+      return null;
+    }
+    const code = typeof codeText === 'string' ? codeText : '';
+    const trimmed = code.trim();
+    if (trimmed.length < 8) return null;
+
+    if (/<!--\s*gemini-ui\s*-->/i.test(trimmed) || /<!doctype\s+html/i.test(trimmed)) return 'html';
+    if (/^<svg[\s>]/i.test(trimmed)) return 'svg';
+    if (MERMAID_START_RE.test(trimmed)) return 'mermaid';
+    if (/^\s*\|.+\|\r?\n\s*\|[\s:|-]+\|/m.test(trimmed)) return 'table';
+
+    const head = trimmed.slice(0, 800);
+    if (/^\s*\{[\s\S]*"(tables|tabelle|entities|entita)"\s*:/i.test(head)) return 'schema';
+    if (/^\s*\{[\s\S]*"(nodes|nodi)"\s*:/i.test(head)) return 'graph';
+    if (/^\s*\{[\s\S]*"steps"\s*:/i.test(head)) return 'flow';
+    if (/^\s*\{[\s\S]*"(kpis|bars)"\s*:/i.test(head)) return 'metrics';
+    if (/^\s*\{[\s\S]*"(datasets|series)"\s*:/i.test(head)) return 'chart';
+    if (/^\s*\{[\s\S]*"(columns|headers|colonne)"\s*:/i.test(head)) return 'table';
+    if (/^\s*(?:\{|\[)[\s\S]*"(questions|domande|options|answers)"\s*:/i.test(head)) return 'quiz';
+    if (/^\s*\[\s*\{[\s\S]*"(front|term|q)"\s*:/i.test(head)) return 'flashcards';
+    if (/^#\s+\S+/.test(trimmed) && /^##\s+\S+/m.test(trimmed)) return 'markmap';
+    return null;
+  }
+
+  // Diagram requests, and words that say the subject is data (files, tables, feeds).
+  const DIAGRAM_RE = /\b(schemes?|schematic|schemat\w*|diagrams?|diagramm\w*|architecture|architettura|workflow|flowchart|flow chart|blueprint)\b/i;
+  const GANTT_RE = /\b(gh?antt?(\s*charts?)?|gh?an\s*charts?|timeline|cronoprogramma|cronologia|roadmap|milestones?|tempistiche)\b/i;
+  // "visual stuff", "visualizza", "make me understand"…
+  const VISUAL_RE = /\b(visual\w*|visiv\w*|grafica|illustra\w*|infographic\w*|infografica|make me understand|farmi capire|fammi capire)\b/i;
+  // "how it works", "how work the …", "how X works"
+  const HOW_WORKS_RE = /\bhow\b[^.?!\n]{0,40}\bwork(s|ing)?\b/i;
+  const DATA_CONTEXT_RE = /\b(gtfs|database|db|sql|tables?|tabell\w*|files?|csv|dataset|data model|fields?|campi|keys?|chiav\w*|feed|json|api)\b/i;
 
   function detectIntentDirective(userText) {
     if (typeof userText !== 'string') {
@@ -792,6 +1123,16 @@
 
     const lower = text.toLowerCase();
 
+    // A Jupyter notebook was uploaded the normal way (not via the Notebook chip, whose text
+    // already carries "Do NOT generate an image" and is skipped above). Plain "notebook"
+    // alone is not enough: on Gemini Notebooks pages it means the notebook of sources.
+    if (
+      /\b(ipynb|jupyter|colab)\b/i.test(lower) ||
+      (/\bnotebook\b/i.test(lower) && /\b(python|pandas|dataframe|data analysis|analisi dati|celle|cells|plot|matplotlib)\b/i.test(lower))
+    ) {
+      return 'Do NOT generate an image. This is a data-analysis notebook: start with a `flow` code block of the pipeline, explain each plot and key output table in plain language (use a compact `table` or `chart` JSON block when it helps), and flag questionable steps.';
+    }
+
     if (/\b(quiz|verifica|testami|domande|exam|questions)\b/i.test(lower)) {
       return 'Do NOT generate an image. Output an interactive `quiz` JSON block: [{"type":"mcq|truefalse|multi|short","q":"...","options":[...],"answer":0,"explanation":"..."}].';
     }
@@ -800,6 +1141,21 @@
     }
     if (/\b(mappa mentale|mind map|mindmap)\b/i.test(lower)) {
       return 'Do NOT generate an image. Output a `markmap` code block with a hierarchical Markdown list.';
+    }
+    if (/\b(connection|connections|connected|link|links|colleg\w*|relazion\w*|er diagram|erd|foreign key|chiave esterna|pk|fk|schema|struttura)\b/i.test(lower)) {
+      return 'Do NOT generate an image. Output a compact `schema` JSON block showing all files/tables and their PK/FK connections: {"title":"...","focus":"...","tables":[{"id":"...","name":"...","tag":"REQ|OPT","fields":[{"name":"...","key":"PK|FK"}]}],"links":[{"from":"table.field","to":"table.field","label":"..."}]}.';
+    }
+    // Schedules and plans, including common misspellings ("ghant", "gant chart").
+    if (GANTT_RE.test(lower)) {
+      return 'Do NOT generate an image. Output a `mermaid` code block with a `gantt` chart (dateFormat YYYY-MM-DD, one section per phase, tasks with start date and duration or end date, milestones marked) inline in this chat (NOT in Canvas), then summarize the key dates and dependencies.';
+    }
+
+    // "scheme/diagram of how X works" (English and Italian variants not covered above).
+    if (DIAGRAM_RE.test(lower)) {
+      if (DATA_CONTEXT_RE.test(lower)) {
+        return 'Do NOT generate an image. Output a compact `schema` JSON block showing all files/tables and their PK/FK connections: {"title":"...","focus":"...","tables":[{"id":"...","name":"...","tag":"REQ|OPT","fields":[{"name":"...","key":"PK|FK"}]}],"links":[{"from":"table.field","to":"table.field","label":"..."}]}, then a `mermaid` flowchart (flowchart LR) of how the parts work together, both inline in this chat (NOT in Canvas or a separate document), then explain both briefly.';
+      }
+      return 'Do NOT generate an image. Output a `mermaid` flowchart (flowchart TD or LR, short node labels, subgraphs for the main stages) showing how it works, inline in this chat (NOT in Canvas or a separate document), then explain each step briefly.';
     }
     if (/\b(grafico|grafici|chart|andamento|torta|pie|plot|curva|bode)\b/i.test(lower)) {
       return 'Do NOT generate an image. Output a compact `chart` JSON block inline: {"type":"pie|bar|line|area","title":"...","labels":[...],"datasets":[{"label":"...","data":[...]}]}.';
@@ -810,8 +1166,12 @@
     if (/\b(kpi|metriche|metrics|punteggi|score)\b/i.test(lower)) {
       return 'Do NOT generate an image. Output a compact `metrics` JSON block: {"kpis":[{"label":"...","value":"...","sub":"..."}],"bars":[{"label":"...","value":0.95,"max":1}]}.';
     }
-    if (/\b(spiega|spiegami|come funziona|passo passo|flusso|processo|ciclo|explain|how does|pipeline|teorema|theorem)\b/i.test(lower)) {
-      return 'Do NOT generate an image. Structure the explanation in sections and include a single self-contained `html` code block starting with <!-- gemini-ui --> (dark #0d0d12 background, #16161f cards, interactive Canvas/SVG visual or slider simulator, no alert/localStorage) inline in the visual section.';
+    if (
+      /\b(spiega|spiegami|come funziona|passo passo|flusso|processo|ciclo|explain|how does|pipeline|teorema|theorem)\b/i.test(lower) ||
+      VISUAL_RE.test(lower) ||
+      HOW_WORKS_RE.test(lower)
+    ) {
+      return 'Do NOT generate an image. Structure the explanation in sections and include a single self-contained `html` code block starting with <!-- gemini-ui --> (dark #0d0d12 background, #16161f cards, interactive Canvas/SVG visual or slider simulator, no alert/localStorage) inline in this chat (NOT in Canvas or a separate document), in the visual section.';
     }
 
     return null;
@@ -839,6 +1199,8 @@
     parseFlowSpec,
     parseMetricsSpec,
     parseQuizSpec,
+    parseSchemaSpec,
+    looksLikeStreamingInteractiveBlock,
     detectIntentDirective
   };
 });

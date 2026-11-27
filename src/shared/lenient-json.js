@@ -1,0 +1,523 @@
+// Tolerant reading of the JSON that LLMs write, plus key aliases per widget format.
+//
+// Gemini regularly produces "almost JSON" (trailing commas, smart quotes, comments,
+// single quotes, unquoted keys, Python literals, a stray ```json fence) and uses its own
+// key names (question/choices/correctAnswer, term/definition, series, headers, from/to...).
+// parseLooseJson() repairs the syntax; normalizeSpec() maps the keys onto the canonical
+// shapes the parsers in protocol.js validate. Both are pure and unit-tested.
+(function (root) {
+  'use strict';
+
+  // ---------- syntax repair ----------
+
+  function stripWrapping(text) {
+    let t = String(text || '').trim();
+    const fence = t.match(/^```[\w-]*[ \t]*\r?\n([\s\S]*?)\r?\n?```\s*$/);
+    if (fence) t = fence[1].trim();
+    // A lone language word on the first line ("json", "quiz") before the payload.
+    const lang = t.match(/^([A-Za-z][\w-]{0,15})[ \t]*\r?\n\s*([[{])/);
+    if (lang) t = t.slice(t.indexOf(lang[2], lang[1].length));
+    return t;
+  }
+
+  // Walks the text once, outside of strings: drops comments, converts single-quoted
+  // strings and smart quotes to JSON strings, quotes bare keys, maps Python literals,
+  // and removes trailing commas.
+  function repair(text) {
+    const s = text.replace(/[“”„″]/g, '"').replace(/[‘’′]/g, "'");
+    let out = '';
+    let i = 0;
+    const n = s.length;
+    while (i < n) {
+      const c = s[i];
+      if (c === '"' || c === "'") {
+        // Copy a string, re-emitting it with double quotes.
+        const quote = c;
+        let j = i + 1;
+        let body = '';
+        while (j < n && s[j] !== quote) {
+          if (s[j] === '\\' && j + 1 < n) {
+            body += s[j] === '\\' && s[j + 1] === "'" ? "'" : s[j] + s[j + 1];
+            j += 2;
+            continue;
+          }
+          if (s[j] === '"' && quote === "'") body += '\\"';
+          else if (s[j] === '\n') body += '\\n';
+          else body += s[j];
+          j += 1;
+        }
+        out += `"${body}"`;
+        i = j + 1;
+        continue;
+      }
+      if (c === '/' && s[i + 1] === '/') {
+        while (i < n && s[i] !== '\n') i += 1;
+        continue;
+      }
+      if (c === '/' && s[i + 1] === '*') {
+        const end = s.indexOf('*/', i + 2);
+        i = end === -1 ? n : end + 2;
+        continue;
+      }
+      if (c === '#' && /(^|\n)\s*$/.test(out)) {
+        while (i < n && s[i] !== '\n') i += 1;
+        continue;
+      }
+      if (c === ',') {
+        let j = i + 1;
+        while (j < n && /\s/.test(s[j])) j += 1;
+        if (s[j] === '}' || s[j] === ']') {
+          i += 1; // trailing comma
+          continue;
+        }
+      }
+      if (/[A-Za-z_$]/.test(c)) {
+        let j = i;
+        while (j < n && /[\w$-]/.test(s[j])) j += 1;
+        const word = s.slice(i, j);
+        let k = j;
+        while (k < n && /[ \t]/.test(s[k])) k += 1;
+        if (s[k] === ':' && /[{,]\s*$/.test(out)) {
+          out += `"${word}"`; // bare key
+        } else if (word === 'True') out += 'true';
+        else if (word === 'False') out += 'false';
+        else if (word === 'None' || word === 'undefined') out += 'null';
+        else out += word;
+        i = j;
+        continue;
+      }
+      out += c;
+      i += 1;
+    }
+    return out;
+  }
+
+  // The outermost {...} or [...] when the JSON is surrounded by prose.
+  function extractJsonSpan(text) {
+    const start = text.search(/[[{]/);
+    if (start === -1) return null;
+    const open = text[start];
+    const close = open === '{' ? '}' : ']';
+    const end = text.lastIndexOf(close);
+    return end > start ? text.slice(start, end + 1) : null;
+  }
+
+  function parseLooseJson(text) {
+    const raw = String(text || '');
+    try {
+      return JSON.parse(raw);
+    } catch (firstError) {
+      const candidates = [];
+      const unwrapped = stripWrapping(raw);
+      candidates.push(unwrapped, repair(unwrapped));
+      const span = extractJsonSpan(unwrapped);
+      if (span) candidates.push(span, repair(span));
+      for (let i = 0; i < candidates.length; i += 1) {
+        try {
+          return JSON.parse(candidates[i]);
+        } catch (_) {
+          // try the next candidate
+        }
+      }
+      throw firstError;
+    }
+  }
+
+  // ---------- key aliases ----------
+
+  function pick(obj, keys) {
+    if (!obj || typeof obj !== 'object') return undefined;
+    for (let i = 0; i < keys.length; i += 1) {
+      if (obj[keys[i]] !== undefined && obj[keys[i]] !== null) return obj[keys[i]];
+    }
+    // Case-insensitive fallback ("Question", "Options").
+    const lower = Object.keys(obj).reduce((m, k) => ((m[k.toLowerCase()] = obj[k]), m), {});
+    for (let i = 0; i < keys.length; i += 1) {
+      const v = lower[keys[i].toLowerCase()];
+      if (v !== undefined && v !== null) return v;
+    }
+    return undefined;
+  }
+
+  // {"quiz": [...]}, {"data": {...}}: unwrap a single container key.
+  function unwrap(value, keys) {
+    let v = value;
+    for (let depth = 0; depth < 2 && v && typeof v === 'object' && !Array.isArray(v); depth += 1) {
+      const inner = pick(v, keys);
+      if (inner === undefined) break;
+      v = inner;
+    }
+    return v;
+  }
+
+  function toNumber(v) {
+    if (typeof v === 'number') return v;
+    if (typeof v === 'string') {
+      const n = Number(v.replace(/[%,$€£\s]/g, ''));
+      return Number.isFinite(n) ? n : v;
+    }
+    return v;
+  }
+
+  function asText(v) {
+    if (v === undefined || v === null) return undefined;
+    if (typeof v === 'object') return pick(v, ['text', 'label', 'title', 'name', 'value']);
+    return String(v);
+  }
+
+  const QUIZ_ITEM_KEYS = {
+    q: ['q', 'question', 'prompt', 'text', 'stem', 'title'],
+    options: ['options', 'choices', 'alternatives', 'answerOptions', 'answer_options'],
+    answer: ['answer', 'correct', 'correctAnswer', 'correct_answer', 'correctIndex', 'correct_index', 'answerIndex', 'answer_index', 'correctOption', 'correct_option', 'solution', 'key'],
+    answers: ['answers', 'correctAnswers', 'correct_answers', 'correctIndices', 'correct_indices'],
+    explanation: ['explanation', 'rationale', 'reason', 'feedback', 'why', 'explain'],
+    hint: ['hint', 'tip'],
+    type: ['type', 'kind', 'questionType', 'question_type'],
+    accept: ['accept', 'acceptable', 'acceptedAnswers', 'accepted_answers', 'alternatives_accepted']
+  };
+
+  function normalizeQuizItem(item) {
+    if (!item || typeof item !== 'object') return item;
+    const out = {};
+    Object.keys(QUIZ_ITEM_KEYS).forEach((k) => {
+      const v = pick(item, QUIZ_ITEM_KEYS[k]);
+      if (v !== undefined) out[k] = v;
+    });
+    // Options given as objects ({text, correct}) carry the answer themselves.
+    if (Array.isArray(out.options) && out.options.length && typeof out.options[0] === 'object') {
+      const correct = [];
+      out.options = out.options.map((o, i) => {
+        if (o && (o.correct === true || o.isCorrect === true || o.is_correct === true)) correct.push(i);
+        return asText(o);
+      });
+      if (out.answer === undefined && correct.length === 1) out.answer = correct[0];
+      if (out.answers === undefined && correct.length > 1) out.answers = correct;
+    }
+    // "answers" listing the choices (strings) rather than correct indices.
+    if (!out.options && Array.isArray(out.answers) && out.answers.every((a) => typeof a === 'string') && out.answer !== undefined) {
+      out.options = out.answers;
+      delete out.answers;
+    }
+    // A list of correct indices written as "answer"/"correct".
+    if (Array.isArray(out.answer) && out.answer.length > 1 && out.answer.every((a) => typeof a === 'number') && Array.isArray(out.options)) {
+      out.answers = out.answer;
+      delete out.answer;
+    }
+    // Letter answers: "B", "b)", "(C)".
+    if (typeof out.answer === 'string' && Array.isArray(out.options)) {
+      const letter = out.answer.trim().match(/^\(?([A-Ha-h])[).:]?$/);
+      const exact = out.options.findIndex((o) => String(o).trim().toLowerCase() === out.answer.trim().toLowerCase());
+      if (exact === -1 && letter) {
+        const idx = letter[1].toUpperCase().charCodeAt(0) - 65;
+        if (idx < out.options.length) out.answer = idx;
+      }
+    }
+    if (typeof out.answer === 'string' && /^\d+$/.test(out.answer.trim()) && Array.isArray(out.options) && out.type !== 'short') {
+      out.answer = Number(out.answer.trim());
+    }
+    return out;
+  }
+
+  function normalizeQuiz(value) {
+    const v = unwrap(value, ['quiz', 'data', 'result']);
+    const list = Array.isArray(v) ? v : pick(v, ['questions', 'items', 'quiz', 'data']);
+    if (!Array.isArray(list)) return v;
+    const questions = list.map(normalizeQuizItem);
+    if (Array.isArray(v)) return questions;
+    return Object.assign({}, v, { questions });
+  }
+
+  function normalizeFlashcards(value) {
+    let v = unwrap(value, ['flashcards', 'deck', 'data']);
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const list = pick(v, ['cards', 'flashcards', 'items', 'deck', 'data']);
+      if (Array.isArray(list)) v = list;
+      else if (Object.values(v).every((x) => typeof x === 'string')) {
+        v = Object.keys(v).map((k) => ({ front: k, back: v[k] })); // {term: definition}
+      }
+    }
+    if (!Array.isArray(v)) return v;
+    return v.map((c) => {
+      if (Array.isArray(c) && c.length >= 2) return { front: String(c[0]), back: String(c[1]) };
+      if (!c || typeof c !== 'object') return c;
+      return {
+        front: asText(pick(c, ['front', 'q', 'question', 'term', 'prompt', 'word', 'concept', 'title'])),
+        back: asText(pick(c, ['back', 'a', 'answer', 'definition', 'meaning', 'explanation', 'description'])),
+        tag: asText(pick(c, ['tag', 'category', 'topic', 'group']))
+      };
+    });
+  }
+
+  const CHART_TYPE_ALIASES = { column: 'bar', columns: 'bar', horizontalbar: 'bar', 'horizontal-bar': 'bar', bars: 'bar', histogram: 'bar', spline: 'line', lines: 'line', 'area-line': 'area', donut: 'doughnut', ring: 'doughnut', 'pie-chart': 'pie', spider: 'radar', polar: 'radar', point: 'scatter', points: 'scatter' };
+
+  function normalizeChart(value) {
+    const v = unwrap(value, ['chart', 'data_chart']);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+    const out = Object.assign({}, v);
+    const type = pick(v, ['type', 'chartType', 'chart_type', 'kind']);
+    if (typeof type === 'string') {
+      const t = type.trim().toLowerCase();
+      out.type = CHART_TYPE_ALIASES[t] || t;
+    }
+    let labels = pick(v, ['labels', 'categories', 'xLabels', 'x_labels', 'x', 'keys']);
+    let datasets = pick(v, ['datasets', 'series', 'dataSets']);
+    const flat = pick(v, ['data', 'values', 'y']);
+    if (!Array.isArray(datasets) && Array.isArray(flat)) {
+      if (flat.length && flat.every((p) => p && typeof p === 'object' && !Array.isArray(p))) {
+        if (flat.some((p) => Array.isArray(pick(p, ['data', 'values'])))) {
+          datasets = flat; // "data" is really a list of series
+        } else {
+          // [{label, value}] points
+          labels = flat.map((p) => asText(pick(p, ['label', 'name', 'x', 'category', 'key'])));
+          datasets = [{ label: out.title || 'Value', data: flat.map((p) => pick(p, ['value', 'y', 'count', 'amount', 'v'])) }];
+        }
+      } else {
+        datasets = [{ label: out.title || 'Value', data: flat }];
+      }
+    }
+    if (!Array.isArray(datasets) && v && typeof flat === 'object' && flat && !Array.isArray(flat)) {
+      // {"A": 10, "B": 20}
+      labels = Object.keys(flat);
+      datasets = [{ label: out.title || 'Value', data: Object.values(flat) }];
+    }
+    if (Array.isArray(datasets)) {
+      out.datasets = datasets.map((ds, i) => {
+        if (Array.isArray(ds)) return { label: `Series ${i + 1}`, data: ds.map(toNumber) };
+        if (!ds || typeof ds !== 'object') return ds;
+        const data = pick(ds, ['data', 'values', 'y', 'points']);
+        return {
+          label: asText(pick(ds, ['label', 'name', 'title', 'series'])),
+          data: Array.isArray(data) ? data.map((d) => (d && typeof d === 'object' && !Array.isArray(d) ? d : toNumber(d))) : data,
+          color: pick(ds, ['color', 'colour', 'backgroundColor', 'borderColor'])
+        };
+      });
+    }
+    if (Array.isArray(labels)) out.labels = labels.map((l) => asText(l));
+    return out;
+  }
+
+  function normalizeTable(value) {
+    const v = unwrap(value, ['table', 'data_table']);
+    let rows = Array.isArray(v) ? v : pick(v, ['rows', 'data', 'body', 'values', 'records', 'items']);
+    let columns = v && !Array.isArray(v) ? pick(v, ['columns', 'headers', 'header', 'cols', 'fields', 'head']) : undefined;
+    if (!Array.isArray(rows)) return v;
+    if (Array.isArray(columns)) columns = columns.map((c) => (c && typeof c === 'object' ? asText(pick(c, ['label', 'title', 'name', 'key', 'header'])) : String(c)));
+    if (rows.length && rows[0] && typeof rows[0] === 'object' && !Array.isArray(rows[0])) {
+      // Row objects: columns come from the keys.
+      const keys = Array.isArray(columns) && columns.length ? columns : Object.keys(rows[0]);
+      rows = rows.map((r) => keys.map((k) => (r[k] === undefined ? '' : r[k])));
+      columns = keys;
+    } else if (!Array.isArray(columns) && rows.length > 1 && Array.isArray(rows[0])) {
+      columns = rows[0].map(String); // first row is the header
+      rows = rows.slice(1);
+    }
+    return Object.assign({}, Array.isArray(v) ? {} : v, { columns, rows });
+  }
+
+  function normalizeFlowStep(s) {
+    // "1. Agency Export: compiles timetables…" -> { title: 'Agency Export', desc: 'compiles…' }
+    if (typeof s === 'string') return stepFrom(s) || s;
+    if (!s || typeof s !== 'object') return s;
+    const items = pick(s, ['items', 'substeps', 'sub_steps', 'children']);
+    const loop = pick(s, ['loop', 'repeat', 'repeated', 'iterate']);
+    if (Array.isArray(items) && (loop !== undefined || !pick(s, ['title', 'label', 'name', 'step', 'text']))) {
+      return { loop: asText(loop) || asText(pick(s, ['title', 'label', 'name'])) || 'Loop', items: items.map((it) => asText(it)) };
+    }
+    return {
+      title: asText(pick(s, ['title', 'label', 'name', 'step', 'text', 'action'])),
+      desc: asText(pick(s, ['desc', 'description', 'detail', 'details', 'note']))
+    };
+  }
+
+  function normalizeFlow(value) {
+    const v = unwrap(value, ['flow', 'pipeline_spec']);
+    const steps = Array.isArray(v) ? v : pick(v, ['steps', 'stages', 'items', 'pipeline', 'phases', 'nodes']);
+    if (!Array.isArray(steps)) return v;
+    return Object.assign({}, Array.isArray(v) ? {} : v, { steps: steps.map(normalizeFlowStep) });
+  }
+
+  function normalizeMetrics(value) {
+    const v = unwrap(value, ['metrics_spec', 'dashboard']);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+    const out = Object.assign({}, v);
+    const kpis = pick(v, ['kpis', 'kpi', 'stats', 'cards', 'metrics', 'numbers']);
+    const bars = pick(v, ['bars', 'bar', 'progress', 'scores', 'progressBars', 'progress_bars']);
+    if (Array.isArray(kpis)) {
+      out.kpis = kpis.map((k) => (k && typeof k === 'object' ? {
+        label: asText(pick(k, ['label', 'name', 'title', 'metric'])),
+        value: pick(k, ['value', 'val', 'number', 'amount', 'score']),
+        sub: asText(pick(k, ['sub', 'subtitle', 'delta', 'change', 'note', 'description', 'unit']))
+      } : k));
+    }
+    if (Array.isArray(bars)) {
+      out.bars = bars.map((b) => (b && typeof b === 'object' ? {
+        label: asText(pick(b, ['label', 'name', 'title', 'metric'])),
+        value: toNumber(pick(b, ['value', 'val', 'score', 'percent', 'percentage', 'amount'])),
+        max: toNumber(pick(b, ['max', 'total', 'outOf', 'out_of', 'target'])),
+        color: pick(b, ['color', 'colour'])
+      } : b));
+    }
+    return out;
+  }
+
+  function normalizeGraph(value) {
+    const v = unwrap(value, ['graph', 'network']);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+    const out = Object.assign({}, v);
+    const nodes = pick(v, ['nodes', 'vertices', 'entities']);
+    const edges = pick(v, ['edges', 'links', 'connections', 'relations', 'relationships']);
+    if (Array.isArray(nodes)) {
+      out.nodes = nodes.map((nd) => {
+        if (typeof nd === 'string' || typeof nd === 'number') return { id: String(nd), label: String(nd) };
+        if (!nd || typeof nd !== 'object') return nd;
+        const id = pick(nd, ['id', 'key', 'name', 'label']);
+        return Object.assign({}, nd, { id, label: asText(pick(nd, ['label', 'name', 'title'])) || (id !== undefined ? String(id) : undefined), info: asText(pick(nd, ['info', 'description', 'desc', 'details'])) });
+      });
+    }
+    if (Array.isArray(edges)) {
+      out.edges = edges.map((e) => {
+        if (Array.isArray(e) && e.length >= 2) return { source: e[0], target: e[1], label: e[2] };
+        if (!e || typeof e !== 'object') return e;
+        return { source: pick(e, ['source', 'from', 'src', 'start']), target: pick(e, ['target', 'to', 'dst', 'end']), label: asText(pick(e, ['label', 'relation', 'type', 'name'])) };
+      });
+    }
+    return out;
+  }
+
+  const NORMALIZERS = {
+    quiz: normalizeQuiz,
+    flashcards: normalizeFlashcards,
+    chart: normalizeChart,
+    table: normalizeTable,
+    flow: normalizeFlow,
+    metrics: normalizeMetrics,
+    graph: normalizeGraph
+  };
+
+  function normalizeSpec(format, value) {
+    const fn = NORMALIZERS[format];
+    return fn ? fn(value) : value;
+  }
+
+  // Which compact format an untyped JSON value most likely is (for "Code snippet" blocks).
+  function guessJsonFormat(value) {
+    const v = value;
+    if (Array.isArray(v)) {
+      const first = v[0];
+      if (!first || typeof first !== 'object') return null;
+      if (pick(first, QUIZ_ITEM_KEYS.q) !== undefined && (pick(first, QUIZ_ITEM_KEYS.options) !== undefined || pick(first, QUIZ_ITEM_KEYS.answer) !== undefined || pick(first, QUIZ_ITEM_KEYS.answers) !== undefined)) return 'quiz';
+      if (pick(first, ['front', 'term', 'question', 'q', 'word']) !== undefined && pick(first, ['back', 'definition', 'answer', 'a', 'meaning']) !== undefined) return 'flashcards';
+      return null;
+    }
+    if (!v || typeof v !== 'object') return null;
+    const inner = unwrap(v, ['quiz', 'flashcards', 'deck', 'chart', 'table', 'flow', 'graph', 'network', 'data']);
+    if (inner !== v) return guessJsonFormat(inner) || (pick(v, ['quiz']) ? 'quiz' : pick(v, ['flashcards', 'deck']) ? 'flashcards' : pick(v, ['chart']) ? 'chart' : pick(v, ['table']) ? 'table' : pick(v, ['flow']) ? 'flow' : pick(v, ['graph', 'network']) ? 'graph' : null);
+    if (Array.isArray(pick(v, ['steps', 'stages', 'phases', 'pipeline']))) return 'flow';
+    if (Array.isArray(pick(v, ['kpis', 'kpi', 'stats'])) || Array.isArray(pick(v, ['bars', 'progress', 'progressBars']))) return 'metrics';
+    if (Array.isArray(pick(v, ['datasets', 'series']))) return 'chart';
+    if (Array.isArray(pick(v, ['columns', 'headers', 'header'])) && Array.isArray(pick(v, ['rows', 'data', 'body']))) return 'table';
+    if (Array.isArray(pick(v, ['nodes', 'vertices'])) && (pick(v, ['nodes', 'vertices']) || []).length) return 'graph';
+    if (Array.isArray(pick(v, ['questions']))) return 'quiz';
+    if (Array.isArray(pick(v, ['cards', 'flashcards']))) return 'flashcards';
+    const type = pick(v, ['type', 'chartType', 'chart_type']);
+    if (typeof type === 'string' && Array.isArray(pick(v, ['data', 'values', 'labels']))) return 'chart';
+    return null;
+  }
+
+  // ---------- plain-text formats Gemini falls back to ----------
+
+  const ARROW_RE = /\s*(?:->|=>|→|⟶|➜|➔|⇒|↓)\s*/;
+  const CODE_LIKE_RE = /[;{}]\s*$|^\s*(?:def|function|class|import|from|return|const|let|var|public|private|#include)\b/m;
+
+  function stepFrom(raw) {
+    let t = raw.replace(/^\s*(?:[-*•]|\d+[.)]|(?:step|passo|fase)\s*\d+\s*[:.)—–-]?)\s*/i, '').trim();
+    if (!t) return null;
+    // "clean (dropped nulls; fixed types)" -> title + description
+    const paren = t.match(/^(.*?)\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*$/);
+    let desc = '';
+    if (paren && paren[1]) {
+      t = paren[1].trim();
+      desc = paren[2].trim();
+    } else {
+      const colon = t.match(/^([^:]{2,40}):\s+(.+)$/) || t.match(/^(.{2,40}?)\s+[—–]\s+(.+)$/);
+      if (colon) {
+        t = colon[1].trim();
+        desc = colon[2].trim();
+      }
+    }
+    t = t.charAt(0).toUpperCase() + t.slice(1);
+    return desc ? { title: t, desc } : t;
+  }
+
+  // "load -> clean -> model" (one line) or one step per line joined by leading arrows.
+  // Returns { title, steps } or null when the text doesn't look like a pipeline.
+  function parseTextFlow(text) {
+    const t = stripWrapping(text);
+    if (!t || CODE_LIKE_RE.test(t)) return null;
+    const arrows = t.match(new RegExp(ARROW_RE.source, 'g')) || [];
+    if (arrows.length < 2) return null;
+    const parts = t.split(new RegExp(ARROW_RE.source)).map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    if (parts.length < 3 || parts.some((p) => p.length > 240)) return null;
+    const steps = parts.map(stepFrom).filter(Boolean);
+    return steps.length >= 3 ? { title: '', steps } : null;
+  }
+
+  const Q_RE = /^\s*(?:\*\*)?(?:Q(?:uestion)?\s*\d+|Domanda\s*\d+|\d+)\s*[.):]\s*(?:\*\*)?\s*(.+)$/i;
+  const OPT_RE = /^\s*(?:[-*]\s*)?\(?([A-Ha-h])[).:]\s+(.+)$/;
+  const ANS_RE = /^\s*(?:\*\*)?(?:Answer|Correct(?:\s+answer)?|Risposta(?:\s+corretta)?|Soluzione|Solution)\s*(?:\*\*)?\s*[:\-–]\s*(?:\*\*)?\s*(.+?)\s*(?:\*\*)?$/i;
+  const EXPL_RE = /^\s*(?:\*\*)?(?:Explanation|Why|Reason|Because|Spiegazione|Motivo)\s*(?:\*\*)?\s*[:\-–]\s*(.+)$/i;
+
+  // "Q1: ...  A) ...  B) ...  Answer: A  Explanation: ..." -> quiz items (or null).
+  function parseTextQuiz(text) {
+    const lines = stripWrapping(text).split(/\r?\n/);
+    const items = [];
+    let cur = null;
+    let lastField = null;
+    lines.forEach((line) => {
+      let m;
+      if ((m = line.match(Q_RE)) && !(cur && !cur.answerSeen && OPT_RE.test(line))) {
+        cur = { q: m[1].trim(), options: [], answer: undefined, explanation: '', answerSeen: false };
+        items.push(cur);
+        lastField = 'q';
+      } else if (!cur) {
+        // text before the first question
+      } else if ((m = line.match(ANS_RE))) {
+        cur.answer = m[1].trim();
+        cur.answerSeen = true;
+        lastField = 'answer';
+      } else if ((m = line.match(EXPL_RE))) {
+        cur.explanation = m[1].trim();
+        lastField = 'explanation';
+      } else if (!cur.answerSeen && (m = line.match(OPT_RE))) {
+        cur.options.push(m[2].trim());
+        lastField = 'option';
+      } else if (line.trim() && lastField === 'q' && !cur.options.length) {
+        cur.q += ` ${line.trim()}`;
+      } else if (line.trim() && (lastField === 'explanation' || lastField === 'answer')) {
+        cur.explanation = `${cur.explanation} ${line.trim()}`.trim();
+        lastField = 'explanation';
+      }
+    });
+    const quiz = items
+      .filter((it) => it.answer !== undefined)
+      .map((it) => {
+        const ans = it.answer;
+        const tf = /^(true|false|vero|falso)\b/i.test(ans) && (!it.options.length || it.options.every((o) => /^(true|false|vero|falso)$/i.test(o)));
+        if (tf) return { type: 'truefalse', q: it.q, answer: /^(true|vero)/i.test(ans), explanation: it.explanation };
+        if (it.options.length >= 2) {
+          // "A", "A)", "(A)", "A) full option text", or the option text itself
+          const letter = ans.match(/^\(?([A-Ha-h])\)?(?:[).:\s]|$)/);
+          const answer = letter ? letter[1].toUpperCase() : ans;
+          return { type: 'mcq', q: it.q, options: it.options, answer, explanation: it.explanation };
+        }
+        return { type: 'short', q: it.q, answer: ans, explanation: it.explanation };
+      });
+    return quiz.length ? quiz : null;
+  }
+
+  const api = { parseLooseJson, normalizeSpec, guessJsonFormat, parseTextFlow, parseTextQuiz };
+  root.GeminiInlineLenient = api;
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);

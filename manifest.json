@@ -3,7 +3,11 @@
   "name": "Gemini Inline Generative UI",
   "version": "1.0.0",
   "description": "Renders interactive HTML, charts, mind maps, diagrams, and flashcards inline inside Gemini chat messages.",
-  "permissions": ["storage"],
+  "permissions": ["storage", "scripting"],
+  "host_permissions": ["https://gemini.google.com/*"],
+  "background": {
+    "service_worker": "src/background/service-worker.js"
+  },
   "action": {
     "default_popup": "src/popup/popup.html",
     "default_title": "Gemini Inline UI"
@@ -13,9 +17,13 @@
       "matches": ["https://gemini.google.com/*"],
       "css": ["src/content/content.css"],
       "js": [
+        "src/shared/lenient-json.js",
         "src/shared/protocol.js",
+        "src/content/selectors.js",
         "src/content/detector.js",
+        "src/content/progress-store.js",
         "src/content/ui-mount.js",
+        "src/content/notebook.js",
         "src/content/prompt-chips.js",
         "src/content/content.js"
       ],
@@ -25,13 +33,15 @@
   "web_accessible_resources": [
     {
       "resources": [
+        "src/shared/lenient-json.js",
         "src/bridge/host.html",
         "src/bridge/host.js",
         "src/sandbox/sandbox.html",
         "src/sandbox/sandbox.js",
         "src/sandbox/runtime-shim.js",
+        "src/sandbox/theme.js",
         "src/shared/protocol.js",
-        "src/shared/templates.js"
+        "src/sandbox/templates/*.js"
       ],
       "matches": ["https://gemini.google.com/*"]
     }
