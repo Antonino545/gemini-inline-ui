@@ -5,10 +5,11 @@ import { createRequire } from 'node:module';
 // Browser-side modules attach themselves to globalThis instead of exporting.
 const require = createRequire(import.meta.url);
 globalThis.GeminiInlineUIProtocol = require('../src/shared/protocol.js');
+require('../src/content/selectors.js');
 require('../src/content/detector.js');
 require('../src/sandbox/runtime-shim.js');
 
-const { shouldFinalize, STUCK_FINALIZE_MS } = globalThis.GeminiInlineUIDetector;
+const { shouldFinalize, isBlockCompleteForEarlyRender, STUCK_FINALIZE_MS } = globalThis.GeminiInlineUIDetector;
 const { insertIntoFullDocument } = globalThis.GeminiInlineRuntimeShim;
 const SHIM = '<script>/*shim*/</script>';
 
@@ -22,6 +23,23 @@ test('shouldFinalize: waits while generating and text changed recently', () => {
 
 test('shouldFinalize: forces finalize when stuck "generating" but text is stable', () => {
   assert.equal(shouldFinalize(true, STUCK_FINALIZE_MS), true);
+});
+
+test('shouldFinalize: finalizes immediately while generating when block is already complete', () => {
+  assert.equal(shouldFinalize(true, 0, true), true);
+  assert.equal(shouldFinalize(true, 900, false), false);
+});
+
+test('isBlockCompleteForEarlyRender: detects complete html, svg, and JSON widgets without waiting for response end', () => {
+  assert.equal(isBlockCompleteForEarlyRender('html', '<!DOCTYPE html><html><body>hi</body></html>'), true);
+  assert.equal(isBlockCompleteForEarlyRender('html', '<!DOCTYPE html><html><body>hi'), false);
+  assert.equal(isBlockCompleteForEarlyRender('html', '<!-- gemini-ui --><div>hi</div><script>x()</script>'), true);
+  assert.equal(isBlockCompleteForEarlyRender('html', '<!-- gemini-ui --><div>hi</div><script>x()'), false);
+  assert.equal(isBlockCompleteForEarlyRender('svg', '<svg><circle/></svg>'), true);
+  assert.equal(isBlockCompleteForEarlyRender('svg', '<svg><circle/>'), false);
+  assert.equal(isBlockCompleteForEarlyRender('chart', '{"type":"bar","labels":["a"],"datasets":[{"label":"s","data":[1]}]}'), true);
+  assert.equal(isBlockCompleteForEarlyRender('chart', '{"type":"bar","labels":["a"]'), false);
+  assert.equal(isBlockCompleteForEarlyRender('mermaid', 'flowchart TD\nA-->B'), false);
 });
 
 test('insertIntoFullDocument: inserts right after <head>', () => {
@@ -39,4 +57,111 @@ test('insertIntoFullDocument: <header> is not mistaken for <head>', () => {
 test('insertIntoFullDocument: keeps doctype first when there is no head or body', () => {
   const out = insertIntoFullDocument('<!DOCTYPE html><div>x</div>', SHIM);
   assert.ok(out.startsWith('<!DOCTYPE html>\n<script>'), out);
+});
+
+require('../src/sandbox/theme.js');
+const { applyTheme, lightColor } = globalThis.GeminiInlineTheme;
+
+function luminance(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+}
+
+test('theme: dark theme leaves documents untouched', () => {
+  const html = '<style>body{background:#0d0d12;color:#ececf1}</style>';
+  assert.equal(applyTheme(html, 'dark'), html);
+});
+
+test('theme: light flips page background to light and body text to dark', () => {
+  assert.ok(luminance(lightColor('#0d0d12')) > 0.9);
+  assert.ok(luminance(lightColor('#ececf1')) < 0.15);
+});
+
+test('theme: light keeps pure white text-on-accent and switches mermaid to its light theme', () => {
+  const out = applyTheme("color:#ffffff; mermaid.initialize({ theme: 'dark' })", 'light');
+  assert.ok(out.includes('#ffffff'));
+  assert.ok(out.includes("theme: 'default'"));
+});
+
+test('theme: light darkens accent text enough to read on white', () => {
+  for (const accent of ['#34d399', '#22d3ee', '#fbbf24', '#c4b5fd']) {
+    assert.ok(luminance(lightColor(accent)) < luminance(accent), accent);
+  }
+});
+
+test('fix request names the format, quotes the error and the start of the block', () => {
+  const g = globalThis;
+  g.GeminiInlineUISelectors = g.GeminiInlineUISelectors || {};
+  require('../src/content/ui-mount.js');
+  const { buildFixRequest } = g.GeminiInlineUIMount;
+  const msg = buildFixRequest('chart', '\n{"type":"bar","labels":["a"]}', 'Invalid chart JSON');
+  assert.match(msg, /`chart` code block/);
+  assert.match(msg, /Invalid chart JSON/);
+  assert.match(msg, /It starts with: \{"type":"bar"/);
+});
+
+const P = globalThis.GeminiInlineUIProtocol;
+const msg = (type, extra) => P.createMessage(type, Object.assign({ instanceId: 'w1' }, extra));
+
+test('protocol: STATE_SAVE accepts small plain objects and rejects others', () => {
+  assert.equal(P.validateMessage(msg('STATE_SAVE', { state: { idx: 2, status: ['got'] } }), 'w1').ok, true);
+  assert.equal(P.validateMessage(msg('STATE_SAVE', { state: [1, 2] }), 'w1').ok, false);
+  assert.equal(P.validateMessage(msg('STATE_SAVE', { state: { big: 'x'.repeat(70 * 1024) } }), 'w1').ok, false);
+});
+
+test('protocol: RENDER_PAYLOAD savedState is optional but must be an object', () => {
+  const base = { format: 'quiz', code: '[]' };
+  assert.equal(P.validateMessage(msg('RENDER_PAYLOAD', base), 'w1').ok, true);
+  assert.equal(P.validateMessage(msg('RENDER_PAYLOAD', { ...base, savedState: null }), 'w1').ok, true);
+  assert.equal(P.validateMessage(msg('RENDER_PAYLOAD', { ...base, savedState: 'x' }), 'w1').ok, false);
+});
+
+test('protocol: EXPORT_RESULT only carries PNG data URLs or an error string', () => {
+  assert.equal(P.validateMessage(msg('EXPORT_RESULT', { dataUrl: 'data:image/png;base64,AAAA' }), 'w1').ok, true);
+  assert.equal(P.validateMessage(msg('EXPORT_RESULT', { dataUrl: 'javascript:alert(1)' }), 'w1').ok, false);
+  assert.equal(P.validateMessage(msg('EXPORT_RESULT', { error: 'canvas tainted' }), 'w1').ok, true);
+});
+
+test('progress store: key is stable per widget and differs between widgets', () => {
+  require('../src/content/progress-store.js');
+  const { widgetKey } = globalThis.GeminiInlineProgressStore;
+  assert.equal(widgetKey('quiz', '[1]'), widgetKey('quiz', '[1]'));
+  assert.notEqual(widgetKey('quiz', '[1]'), widgetKey('quiz', '[2]'));
+  assert.notEqual(widgetKey('quiz', '[1]'), widgetKey('flashcards', '[1]'));
+});
+
+test('strict policy: meta CSP comes first, our scripts get the nonce, CDN files are allowed by URL', () => {
+  const { applyStrictPolicy } = globalThis.GeminiInlineRuntimeShim;
+  const html = '<!DOCTYPE html><html><head><title>t</title><script src="https://cdn.jsdelivr.net/npm/x@1.0.0/x.js" integrity="sha384-a"></script></head><body><script>run()</script><script data-giu-untrusted>evil()</script></body></html>';
+  const out = applyStrictPolicy(html, 'N0NCE');
+  assert.match(out, /<head>\n<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-N0NCE' https:\/\/cdn\.jsdelivr\.net\/npm\/html-to-image@[^ ]+ https:\/\/cdn\.jsdelivr\.net\/npm\/x@1\.0\.0\/x\.js;/);
+  assert.ok(out.includes('<script nonce="N0NCE">run()</script>'));
+  assert.ok(out.includes('<script data-giu-untrusted>evil()</script>'), 'untrusted script must stay without nonce');
+  assert.ok(!/connect-src[^;]*https/.test(out), 'no network access');
+});
+
+test('protocol: EXPORT_HTML_RESULT must carry a non-empty HTML string', () => {
+  assert.equal(P.validateMessage(msg('EXPORT_HTML', {}), 'w1').ok, true);
+  assert.equal(P.validateMessage(msg('EXPORT_HTML_RESULT', { html: '<!DOCTYPE html><p>x</p>' }), 'w1').ok, true);
+  assert.equal(P.validateMessage(msg('EXPORT_HTML_RESULT', { html: '' }), 'w1').ok, false);
+  assert.equal(P.validateMessage(msg('EXPORT_HTML_RESULT', { html: 42 }), 'w1').ok, false);
+});
+
+test('progress store: an orphaned script (extension reloaded) neither throws nor saves', async () => {
+  const { extensionState, save, load } = globalThis.GeminiInlineProgressStore;
+  const calls = [];
+  const throwing = () => { throw new Error('Extension context invalidated.'); };
+  globalThis.chrome = { runtime: {}, storage: { local: { set: throwing, get: throwing } } }; // no runtime.id
+  try {
+    assert.equal(extensionState(), 'dead');
+    assert.doesNotThrow(() => save('k', { idx: 1 }));
+    assert.equal(await load('k'), null);
+    globalThis.chrome = { runtime: { id: 'x' }, storage: { local: { set: (o) => { calls.push(o); return Promise.resolve(); }, get: (k, cb) => cb({}) } } };
+    assert.equal(extensionState(), 'alive');
+    save('k', { idx: 2 });
+    assert.equal(calls.length, 1);
+  } finally {
+    delete globalThis.chrome;
+  }
+  assert.equal(extensionState(), 'none');
 });

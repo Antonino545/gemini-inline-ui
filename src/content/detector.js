@@ -2,11 +2,12 @@
   'use strict';
 
   const protocol = root.GeminiInlineUIProtocol;
-  if (!protocol) {
+  const S = root.GeminiInlineUISelectors;
+  if (!protocol || !S) {
     return;
   }
 
-  const { classifyCodeBlock, DEFAULT_SETTINGS } = protocol;
+  const { classifyCodeBlock, looksLikeStreamingInteractiveBlock, DEFAULT_SETTINGS } = protocol;
   const STREAM_DEBOUNCE_MS = 900;
   // If a block's text has not changed for this long, finalize it even when the page still
   // looks like it is generating. Guards against Stop-button selectors that never clear
@@ -14,21 +15,112 @@
   const STUCK_FINALIZE_MS = 10000;
 
   // Pure decision used by checkStable; exported for tests.
-  function shouldFinalize(generationActive, msSinceLastChange) {
-    return !generationActive || msSinceLastChange >= STUCK_FINALIZE_MS;
+  // Finalizes when generation ends, when the block itself is already complete (e.g. closed
+  // tag, valid JSON, or Gemini has moved on to content after it), or after STUCK_FINALIZE_MS.
+  function shouldFinalize(generationActive, msSinceLastChange, blockComplete) {
+    return !generationActive || Boolean(blockComplete) || msSinceLastChange >= STUCK_FINALIZE_MS;
   }
 
-  function isGenerationActive(blockRoot) {
-    const stopBtn = document.querySelector(
-      'button[aria-label*="Stop" i], button[aria-label*="Interrompi" i], .stop-icon'
-    );
-    if (stopBtn && stopBtn.offsetParent !== null) {
+  const OWN_UI_RE = /\bgiu-(?:widget|loading-card|streaming-pill|manual-bar|manual-render-btn)\b/;
+  const FORMAT_PARSERS = {
+    flashcards: 'parseFlashcards',
+    chart: 'parseChartSpec',
+    graph: 'parseGraphSpec',
+    table: 'parseTableSpec',
+    flow: 'parseFlowSpec',
+    metrics: 'parseMetricsSpec',
+    quiz: 'parseQuizSpec',
+    schema: 'parseSchemaSpec'
+  };
+
+  function hasMeaningfulContent(node) {
+    if (!node) return false;
+    if (node.nodeType === 3) {
+      return /\S/.test(node.textContent || '');
+    }
+    if (node.nodeType !== 1) return false;
+    if (OWN_UI_RE.test(node.className || '')) return false;
+    if (node.tagName === 'CODE-BLOCK' || node.tagName === 'PRE' || node.tagName === 'TABLE') {
+      return true;
+    }
+    return /\S/.test(node.textContent || '');
+  }
+
+  function hasContentAfterBlock(blockRoot) {
+    const msgContainer = blockRoot && blockRoot.closest ? blockRoot.closest(S.MODEL_RESPONSE) : null;
+    if (!msgContainer) return false;
+    let cur = blockRoot;
+    while (cur && cur !== msgContainer) {
+      let sib = cur.nextSibling;
+      while (sib) {
+        if (hasMeaningfulContent(sib)) {
+          return true;
+        }
+        sib = sib.nextSibling;
+      }
+      cur = cur.parentNode;
+    }
+    return false;
+  }
+
+  function isBlockCompleteForEarlyRender(format, text) {
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return false;
+    if (format === 'html') {
+      if (/<!doctype\s+html|<html[\s>]/i.test(trimmed)) {
+        return /<\/html>\s*$/i.test(trimmed) || /<\/body>\s*$/i.test(trimmed);
+      }
+      const openScripts = (trimmed.match(/<script\b/gi) || []).length;
+      const closeScripts = (trimmed.match(/<\/script>/gi) || []).length;
+      const openStyles = (trimmed.match(/<style\b/gi) || []).length;
+      const closeStyles = (trimmed.match(/<\/style>/gi) || []).length;
+      return openScripts === closeScripts && openStyles === closeStyles && />\s*$/.test(trimmed);
+    }
+    if (format === 'svg') {
+      return /<\/svg>\s*$/i.test(trimmed);
+    }
+    const parserName = FORMAT_PARSERS[format];
+    if (parserName && typeof protocol[parserName] === 'function') {
+      return /[}\]]\s*$/.test(trimmed) && Boolean(protocol[parserName](trimmed).ok);
+    }
+    return false;
+  }
+
+  function isBlockLikelyComplete(format, text) {
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return false;
+    if (format === 'html' && /<!doctype\s+html|<html[\s>]/i.test(trimmed)) {
+      return /<\/html>\s*$/i.test(trimmed) || /<\/body>\s*$/i.test(trimmed);
+    }
+    if (format === 'svg') {
+      return /<\/svg>\s*$/i.test(trimmed);
+    }
+    if (
+      format === 'schema' ||
+      format === 'chart' ||
+      format === 'graph' ||
+      format === 'table' ||
+      format === 'flow' ||
+      format === 'metrics' ||
+      format === 'quiz' ||
+      format === 'flashcards'
+    ) {
+      return /[}\]]\s*$/.test(trimmed);
+    }
+    return true;
+  }
+
+  function isStopButtonVisible() {
+    const stopBtn = document.querySelector(S.STOP_BUTTON);
+    return Boolean(stopBtn && stopBtn.offsetParent !== null);
+  }
+
+  function isGenerationActive(blockRoot, stopVisible) {
+    if (stopVisible === undefined ? isStopButtonVisible() : stopVisible) {
       return true;
     }
 
-    const msgContainer = blockRoot.closest(
-      'model-response, .model-response-text, [data-message-author-role="model"], message-content'
-    );
+    const msgContainer = blockRoot.closest(S.MODEL_RESPONSE);
     if (msgContainer) {
       if (
         msgContainer.getAttribute('aria-busy') === 'true' ||
@@ -42,12 +134,7 @@
   }
 
   function extractLanguageLabel(blockRoot, codeEl) {
-    const headerSelectors = [
-      '.code-block-decoration span',
-      '.code-block-decoration',
-      '[data-test-id="code-block-language"]',
-      '.header span'
-    ];
+    const headerSelectors = S.LANGUAGE_LABELS;
 
     for (let i = 0; i < headerSelectors.length; i += 1) {
       const el = blockRoot.querySelector(headerSelectors[i]);
@@ -76,27 +163,34 @@
     return '';
   }
 
-  function collectCodeBlocks(rootNode) {
+  function collectCodeBlocks(rootNode, isUiAlive) {
+    const alive = isUiAlive || (() => true);
     const scope = rootNode || document;
     const results = [];
     const seenCodeEls = new Set();
 
-    const customBlocks = scope.querySelectorAll('code-block');
+    const customBlocks = scope.querySelectorAll(S.CODE_BLOCK);
     customBlocks.forEach((cb) => {
-      const codeEl = cb.querySelector('pre code, code');
+      if (cb.dataset && cb.dataset.giuDone === '1' && alive(cb)) {
+        return;
+      }
+      const codeEl = cb.querySelector(S.CODE_IN_BLOCK);
       if (codeEl && !seenCodeEls.has(codeEl)) {
         seenCodeEls.add(codeEl);
         results.push({ blockRoot: cb, codeEl });
       }
     });
 
-    const preCodes = scope.querySelectorAll('pre > code');
+    const preCodes = scope.querySelectorAll(S.PRE_CODE);
     preCodes.forEach((codeEl) => {
       if (seenCodeEls.has(codeEl)) {
         return;
       }
       seenCodeEls.add(codeEl);
-      const blockRoot = codeEl.closest('code-block') || codeEl.closest('pre') || codeEl;
+      const blockRoot = codeEl.closest(S.CODE_BLOCK) || codeEl.closest('pre') || codeEl;
+      if (blockRoot.dataset && blockRoot.dataset.giuDone === '1' && alive(blockRoot)) {
+        return;
+      }
       results.push({ blockRoot, codeEl });
     });
 
@@ -110,6 +204,9 @@
     const onStreamingState = options && options.onStreamingState;
 
     const tracked = new WeakMap();
+    // Whether the UI attached to a finished block is still on the page (see ui-mount hasLiveUi).
+    // When it isn't, the block is processed again from scratch.
+    const isUiAlive = (options && options.isUiAlive) || (() => true);
     const trackedTables = new WeakSet();
 
     function evaluateBlock(blockRoot, codeEl) {
@@ -126,32 +223,64 @@
       }
 
       if (state.finalized) {
-        return;
+        if (isUiAlive(blockRoot)) {
+          return;
+        }
+        // Our widget was removed (chat switch / re-render): start over for this block.
+        state = { lastText: '', lastLen: -1, changedAt: Date.now(), timer: null, finalized: false };
+        tracked.set(blockRoot, state);
+        delete blockRoot.dataset.giuDone;
       }
 
       const codeText = codeEl.textContent || '';
       const lang = extractLanguageLabel(blockRoot, codeEl);
-      const classification = classifyCodeBlock(lang, codeText, getSettings());
-
-      if (classification.mode === 'ignore') {
-        return;
+      // Plain code blocks are never finalized, so every scan revisits them. Classifying can
+      // JSON.parse the whole block; reuse the result while text, label and settings are unchanged.
+      const cacheKey = `${lang}\u0000${JSON.stringify(getSettings())}`;
+      let classification;
+      if (state.classifiedText === codeText && state.classifiedKey === cacheKey) {
+        classification = state.classification;
+      } else {
+        classification = classifyCodeBlock(lang, codeText, getSettings());
+        state.classifiedText = codeText;
+        state.classifiedKey = cacheKey;
+        state.classification = classification;
       }
 
       const active = isGenerationActive(blockRoot);
-      if (classification.mode === 'auto-render' && active && onStreamingState) {
-        onStreamingState(blockRoot, true, classification.format);
+      let streamingFormat = classification.mode === 'auto-render' ? classification.format : null;
+      if (!streamingFormat && active && getSettings().autoRender && looksLikeStreamingInteractiveBlock) {
+        streamingFormat = looksLikeStreamingInteractiveBlock(lang, codeText);
       }
 
+      if (classification.mode === 'ignore' && !streamingFormat) {
+        return;
+      }
+
+      if (streamingFormat && active && onStreamingState) {
+        onStreamingState(blockRoot, true, streamingFormat);
+      }
+
+      const hasAfter = hasContentAfterBlock(blockRoot);
       if (codeText.length !== state.lastLen || codeText !== state.lastText) {
         state.lastLen = codeText.length;
         state.lastText = codeText;
         state.changedAt = Date.now();
+        state.fastScheduled = false;
         if (state.timer) {
           clearTimeout(state.timer);
         }
         state.timer = setTimeout(() => {
           checkStable(blockRoot, codeEl, state);
-        }, STREAM_DEBOUNCE_MS);
+        }, hasAfter ? 120 : STREAM_DEBOUNCE_MS);
+      } else if (hasAfter && !state.fastScheduled) {
+        state.fastScheduled = true;
+        if (state.timer) {
+          clearTimeout(state.timer);
+        }
+        state.timer = setTimeout(() => {
+          checkStable(blockRoot, codeEl, state);
+        }, 120);
       } else if (!active && !state.timer) {
         state.timer = setTimeout(() => {
           checkStable(blockRoot, codeEl, state);
@@ -170,11 +299,7 @@
         state.lastText = currentText;
         state.lastLen = currentText.length;
         state.changedAt = Date.now();
-        state.timer = setTimeout(() => checkStable(blockRoot, codeEl, state), STREAM_DEBOUNCE_MS);
-        return;
-      }
-
-      if (!shouldFinalize(isGenerationActive(blockRoot), Date.now() - state.changedAt)) {
+        state.fastScheduled = false;
         state.timer = setTimeout(() => checkStable(blockRoot, codeEl, state), STREAM_DEBOUNCE_MS);
         return;
       }
@@ -185,7 +310,27 @@
         return;
       }
 
+      const hasAfter = hasContentAfterBlock(blockRoot);
+      const readyEarly = hasAfter || isBlockCompleteForEarlyRender(classification.format, currentText);
+      if (!shouldFinalize(isGenerationActive(blockRoot), Date.now() - state.changedAt, readyEarly)) {
+        state.timer = setTimeout(() => checkStable(blockRoot, codeEl, state), STREAM_DEBOUNCE_MS);
+        return;
+      }
+
+      const elapsed = Date.now() - state.changedAt;
+      if (!hasAfter && !isBlockLikelyComplete(classification.format, currentText) && elapsed < STUCK_FINALIZE_MS) {
+        if (classification.mode === 'auto-render' && onStreamingState) {
+          onStreamingState(blockRoot, true, classification.format);
+        }
+        state.timer = setTimeout(() => checkStable(blockRoot, codeEl, state), STREAM_DEBOUNCE_MS);
+        return;
+      }
+
       state.finalized = true;
+      // Lets collectCodeBlocks skip this block cheaply on later scans.
+      if (blockRoot.dataset) {
+        blockRoot.dataset.giuDone = '1';
+      }
       if (onStreamingState) {
         onStreamingState(blockRoot, false, classification.format);
       }
@@ -222,12 +367,11 @@
 
     function scanTables() {
       if (!onTableReady) return;
-      const containers = document.querySelectorAll(
-        'model-response, .model-response-text, [data-message-author-role="model"], message-content'
-      );
+      const containers = document.querySelectorAll(S.MODEL_RESPONSE);
+      const stopVisible = isStopButtonVisible();
       containers.forEach((container) => {
-        if (isGenerationActive(container)) return;
-        const tables = container.querySelectorAll('table');
+        if (isGenerationActive(container, stopVisible)) return;
+        const tables = container.querySelectorAll('table:not([data-giu-table-attached])');
         tables.forEach((tbl) => {
           if (trackedTables.has(tbl) || tbl.closest('.giu-widget')) return;
           const spec = extractTableSpec(tbl);
@@ -239,7 +383,7 @@
     }
 
     function scan() {
-      const blocks = collectCodeBlocks(document);
+      const blocks = collectCodeBlocks(document, isUiAlive);
       for (let i = 0; i < blocks.length; i += 1) {
         evaluateBlock(blocks[i].blockRoot, blocks[i].codeEl);
       }
@@ -256,6 +400,7 @@
   root.GeminiInlineUIDetector = {
     createDetector,
     shouldFinalize,
+    isBlockCompleteForEarlyRender,
     STUCK_FINALIZE_MS
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
