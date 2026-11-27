@@ -370,7 +370,9 @@ test('detectIntentDirective: routes user intents to compact no-image directives'
   assert.match(detectIntentDirective('Fammi un quiz sui controlli automatici'), /`quiz` JSON/);
   assert.match(detectIntentDirective('Mostrami il grafico del moto armonico'), /`chart` JSON/);
   assert.match(detectIntentDirective('Confronta SPI vs I2C in una tabella'), /`table` JSON/);
-  assert.match(detectIntentDirective('Spiegami passo passo il ciclo PID'), /`flow`/);
+  assert.match(detectIntentDirective('Spiegami passo passo il ciclo PID'), /`chart`/);
+  assert.match(detectIntentDirective('Explain the teorema dei carabinieri'), /`quiz`/);
+  assert.match(detectIntentDirective('Mostrami i KPI e metriche'), /`metrics` JSON/);
   assert.equal(detectIntentDirective('Ciao come stai?'), null);
   assert.equal(detectIntentDirective('Do NOT generate an image. Spiega'), null);
 });
