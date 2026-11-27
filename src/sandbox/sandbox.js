@@ -44,13 +44,7 @@
     const isFullDoc = /<!doctype\s+html|<html[\s>]/i.test(trimmed);
 
     if (isFullDoc) {
-      if (/<head[^>]*>/i.test(trimmed)) {
-        return trimmed.replace(/<head[^>]*>/i, (match) => `${match}\n${shim}`);
-      }
-      if (/<body[^>]*>/i.test(trimmed)) {
-        return trimmed.replace(/<body[^>]*>/i, (match) => `${shim}\n${match}`);
-      }
-      return `${shim}\n${trimmed}`;
+      return runtimeShim.insertIntoFullDocument(trimmed, shim);
     }
 
     return `<!DOCTYPE html>

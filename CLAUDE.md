@@ -8,8 +8,9 @@ A Manifest V3 Chrome extension that detects code blocks in Gemini chat responses
 
 ## Commands
 
-- Run the unit tests (Node's built-in runner): `node --test tests/protocol.test.mjs`
+- Run all unit tests (Node's built-in runner): `node --test tests/`
 - Run a single test: `node --test --test-name-pattern="classifyCodeBlock" tests/protocol.test.mjs`
+- `tests/protocol.test.mjs` imports `protocol.js` directly. `tests/runtime.test.mjs` sets `globalThis.GeminiInlineUIProtocol` and then `require`s the browser IIFEs (`detector.js`, `runtime-shim.js`), so it can test their exported pure helpers without a DOM. Keep DOM-free logic in exported helpers like `shouldFinalize` and `insertIntoFullDocument` so it stays testable this way.
 - Load the extension: go to `chrome://extensions`, turn on Developer mode, click "Load unpacked" and pick the repo root. After editing a file, reload the extension and the Gemini tab.
 - Manual streaming simulation: serve the **repo root** (for example `python3 -m http.server`) and open `/tests/mock-gemini.html`. It loads `src/` through relative `../src/...` paths, and outside an extension `ui-mount.js` falls back to `../src/bridge/host.html?...&devLocalhost=1`, which makes the bridge accept localhost origins. Sample payloads are in `tests/test-payloads.js`.
 

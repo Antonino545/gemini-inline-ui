@@ -22,6 +22,11 @@
     quiz: 'Interactive Quiz'
   };
 
+  // Covers bridge load -> sandbox render, including cold CDN downloads (mermaid is ~3.5 MB).
+  const RENDER_TIMEOUT_MS = 15000;
+  // A widget detached from the page for this long is assumed gone for good (e.g. chat switched).
+  const DETACHED_PRUNE_MS = 60000;
+
   let instanceCounter = 0;
   const activeWidgets = new Map();
   let messageListenerAttached = false;
@@ -60,6 +65,28 @@
       }
       widget.handleMessage(check.value);
     });
+  }
+
+  // Drops records for widgets that have been off the page for a while, so switching chats
+  // does not accumulate iframes/closures. A short grace period keeps widgets that Gemini
+  // detaches and re-attaches (re-attached iframes reload and need their record to re-render).
+  function pruneDetachedWidgets(now) {
+    const ts = typeof now === 'number' ? now : Date.now();
+    activeWidgets.forEach((widget, id) => {
+      if (widget.wrapper.isConnected) {
+        widget.detachedSince = null;
+        return;
+      }
+      if (widget.detachedSince === null) {
+        widget.detachedSince = ts;
+        return;
+      }
+      if (ts - widget.detachedSince >= DETACHED_PRUNE_MS) {
+        widget.dispose();
+        activeWidgets.delete(id);
+      }
+    });
+    return activeWidgets.size;
   }
 
   function closeFullscreenModal() {
@@ -350,8 +377,8 @@
         clearTimeout(loadTimeout);
       }
       loadTimeout = setTimeout(() => {
-        showError('Render timed out after 6 seconds.');
-      }, 6000);
+        showError(`Render timed out after ${RENDER_TIMEOUT_MS / 1000} seconds.`);
+      }, RENDER_TIMEOUT_MS);
     }
 
     function sendPayload() {
@@ -400,6 +427,14 @@
     const widgetRecord = {
       instanceId,
       iframe,
+      wrapper,
+      detachedSince: null,
+      dispose() {
+        if (loadTimeout) {
+          clearTimeout(loadTimeout);
+          loadTimeout = null;
+        }
+      },
       handleMessage(msg) {
         if (msg.type === MESSAGE_TYPES.BRIDGE_READY) {
           bridgeReady = true;
@@ -415,6 +450,8 @@
             clearTimeout(loadTimeout);
             loadTimeout = null;
           }
+          // A slow render can succeed after the timeout already showed an error.
+          errorBanner.classList.add('giu-hidden');
           statusDot.className = 'giu-dot giu-dot-ok';
           statusText.textContent = 'Interactive UI';
           return;
@@ -426,8 +463,16 @@
       }
     };
 
+    pruneDetachedWidgets();
     activeWidgets.set(instanceId, widgetRecord);
-    resetLoadTimeout();
+
+    // The iframe is lazy-loaded, so off-screen widgets may not load for a long time.
+    // Start the render timeout only once the bridge page has actually loaded.
+    iframe.addEventListener('load', () => {
+      if (statusDot.classList.contains('giu-dot-loading')) {
+        resetLoadTimeout();
+      }
+    });
 
     return widgetRecord;
   }
@@ -461,6 +506,7 @@
     mountWidget,
     attachManualButton,
     attachTableEnhancer,
-    setStreamingBadge
+    setStreamingBadge,
+    pruneDetachedWidgets
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
