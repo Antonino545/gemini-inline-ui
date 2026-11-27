@@ -52,6 +52,7 @@
     autoRenderMermaid: true,
     widerChat: false,
     showPromptChips: true,
+    autoUiPrompt: true,
     theme: 'dark'
   });
 
@@ -763,6 +764,46 @@
     };
   }
 
+  function detectIntentDirective(userText) {
+    if (typeof userText !== 'string') {
+      return null;
+    }
+    const text = userText.trim();
+    if (text.length < 4) {
+      return null;
+    }
+    if (
+      /do not generate an image/i.test(text) ||
+      /<!--\s*gemini-ui\s*-->/i.test(text) ||
+      text.includes('```')
+    ) {
+      return null;
+    }
+
+    const lower = text.toLowerCase();
+
+    if (/\b(quiz|verifica|testami|domande|exam|questions)\b/i.test(lower)) {
+      return 'Do NOT generate an image. Output an interactive `quiz` JSON block: [{"type":"mcq|truefalse|multi|short","q":"...","options":[...],"answer":0,"explanation":"..."}].';
+    }
+    if (/\b(flashcard|flashcards|flash card|ripassa|memorizza)\b/i.test(lower)) {
+      return 'Do NOT generate an image. Output a `flashcards` JSON array: [{"front":"...","back":"...","tag":"..."}].';
+    }
+    if (/\b(mappa mentale|mind map|mindmap)\b/i.test(lower)) {
+      return 'Do NOT generate an image. Output a `markmap` code block with a hierarchical Markdown list.';
+    }
+    if (/\b(grafico|grafici|chart|andamento|torta|pie|plot|curva|bode)\b/i.test(lower)) {
+      return 'Do NOT generate an image. Output a compact `chart` JSON block inline: {"type":"pie|bar|line|area","title":"...","labels":[...],"datasets":[{"label":"...","data":[...]}]}.';
+    }
+    if (/\b(tabella|confronta|confronto|differenze|compare|table|vs)\b/i.test(lower)) {
+      return 'Do NOT generate an image. Output a compact `table` JSON block: {"title":"...","columns":[...],"rows":[[...]]}.';
+    }
+    if (/\b(spiega|spiegami|come funziona|passo passo|flusso|processo|ciclo|explain|how does|pipeline)\b/i.test(lower)) {
+      return 'Do NOT generate an image. Structure the explanation in sections and place compact `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}) or `metrics` ({"kpis":[...],"bars":[...]}) JSON blocks inline inside their own sections (never all at the top).';
+    }
+
+    return null;
+  }
+
   return {
     CHANNEL,
     MESSAGE_TYPES,
@@ -784,6 +825,7 @@
     parseTableSpec,
     parseFlowSpec,
     parseMetricsSpec,
-    parseQuizSpec
+    parseQuizSpec,
+    detectIntentDirective
   };
 });

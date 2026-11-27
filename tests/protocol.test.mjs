@@ -17,7 +17,8 @@ const {
   parseTableSpec,
   parseFlowSpec,
   parseMetricsSpec,
-  parseQuizSpec
+  parseQuizSpec,
+  detectIntentDirective
 } = protocol;
 
 test('classifyCodeBlock: regular html snippet gets manual-button, not auto-render', () => {
@@ -363,4 +364,13 @@ test('parseQuizSpec: validates mcq, truefalse, multi, and short question types',
 
   assert.equal(parseQuizSpec(JSON.stringify([])).ok, false);
   assert.equal(parseQuizSpec(JSON.stringify([{ q: 'Missing opts', type: 'mcq' }])).ok, false);
+});
+
+test('detectIntentDirective: routes user intents to compact no-image directives', () => {
+  assert.match(detectIntentDirective('Fammi un quiz sui controlli automatici'), /`quiz` JSON/);
+  assert.match(detectIntentDirective('Mostrami il grafico del moto armonico'), /`chart` JSON/);
+  assert.match(detectIntentDirective('Confronta SPI vs I2C in una tabella'), /`table` JSON/);
+  assert.match(detectIntentDirective('Spiegami passo passo il ciclo PID'), /`flow`/);
+  assert.equal(detectIntentDirective('Ciao come stai?'), null);
+  assert.equal(detectIntentDirective('Do NOT generate an image. Spiega'), null);
 });

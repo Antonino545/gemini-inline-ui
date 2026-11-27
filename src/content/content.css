@@ -254,6 +254,12 @@
   color: #ede9fe;
 }
 
+.giu-chip-active {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.5);
+  color: #6ee7b7;
+}
+
 html.giu-wider-chat .conversation-container,
 html.giu-wider-chat .chat-history,
 html.giu-wider-chat main .ql-editor,

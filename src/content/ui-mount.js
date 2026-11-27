@@ -432,9 +432,35 @@
     return widgetRecord;
   }
 
+  function attachTableEnhancer(tableEl, onTrigger) {
+    if (!tableEl || tableEl.dataset.giuTableAttached === '1') {
+      return;
+    }
+    tableEl.dataset.giuTableAttached = '1';
+
+    const bar = document.createElement('div');
+    bar.className = 'giu-manual-bar';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'giu-manual-render-btn';
+    btn.textContent = 'Chart / Interactive Table';
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      bar.remove();
+      onTrigger();
+    });
+
+    bar.appendChild(btn);
+    if (tableEl.parentNode) {
+      tableEl.parentNode.insertBefore(bar, tableEl);
+    }
+  }
+
   root.GeminiInlineUIMount = {
     mountWidget,
     attachManualButton,
+    attachTableEnhancer,
     setStreamingBadge
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

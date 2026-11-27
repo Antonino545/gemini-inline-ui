@@ -7,7 +7,7 @@
   }
 
   const { DEFAULT_SETTINGS, SAVED_INFO_PROMPT } = protocol;
-  const keys = ['autoRender', 'autoRenderMermaid', 'widerChat', 'showPromptChips'];
+  const keys = ['autoRender', 'autoRenderMermaid', 'widerChat', 'showPromptChips', 'autoUiPrompt'];
 
   const copyBtn = document.getElementById('copy-prompt-btn');
   const copyStatus = document.getElementById('copy-status');
