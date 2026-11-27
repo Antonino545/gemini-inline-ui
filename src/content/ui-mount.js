@@ -18,7 +18,8 @@
     graph: 'Network Graph',
     table: 'Data Table',
     flow: 'Flow Pipeline',
-    metrics: 'Metrics & KPIs'
+    metrics: 'Metrics & KPIs',
+    quiz: 'Interactive Quiz'
   };
 
   let instanceCounter = 0;

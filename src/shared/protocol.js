@@ -28,7 +28,8 @@
     'graph',
     'table',
     'flow',
-    'metrics'
+    'metrics',
+    'quiz'
   ]);
 
   const CHART_TYPES = Object.freeze([
@@ -55,7 +56,7 @@
   });
 
   const SAVED_INFO_PROMPT =
-    'NEVER generate images for charts, diagrams, or visual explanations. Always output compact code blocks inline inside each section (never all at the top): `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area","title","labels":[],"datasets":[{"label","data":[]}]}), `table` ({"title","columns":[],"rows":[[]]}), `markmap`, `flashcards` ([{front,back,tag}]), or `html` starting with <!-- gemini-ui --> (dark #0d0d12).';
+    'NEVER generate images for charts, diagrams, or visual explanations. Always output compact code blocks inline inside each section (never all at the top): `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area","title","labels":[],"datasets":[{"label","data":[]}]}), `table` ({"title","columns":[],"rows":[[]]}), `quiz` ([{"q","options":[],"answer":0,"explanation"}]), `markmap`, `flashcards` ([{front,back,tag}]), or `html` starting with <!-- gemini-ui --> (dark #0d0d12).';
 
   const VALID_TYPE_SET = new Set(Object.values(MESSAGE_TYPES));
   const VALID_FORMAT_SET = new Set(SUPPORTED_FORMATS);
@@ -258,6 +259,13 @@
       };
     }
 
+    if (lang === 'quiz') {
+      return {
+        format: 'quiz',
+        mode: cfg.autoRender ? 'auto-render' : 'manual-button'
+      };
+    }
+
     if (lang === 'code' || lang === 'json' || lang === '' || lang === 'text' || lang === 'plaintext') {
       const trimmed = code.trim();
       if (/<!--\s*gemini-ui\s*-->/i.test(first5Lines) || /<!doctype\s+html/i.test(first5Lines)) {
@@ -285,20 +293,25 @@
             if (Array.isArray(obj.nodes) && obj.nodes.length > 0) {
               return { format: 'graph', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
             }
+            if (Array.isArray(obj.questions) && obj.questions.length > 0) {
+              return { format: 'quiz', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+            }
           }
         } catch (_) {}
       }
       if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
         try {
           const arr = JSON.parse(trimmed);
-          if (
-            Array.isArray(arr) &&
-            arr.length > 0 &&
-            arr[0] &&
-            typeof arr[0] === 'object' &&
-            (typeof arr[0].front === 'string' || typeof arr[0].q === 'string')
-          ) {
-            return { format: 'flashcards', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+          if (Array.isArray(arr) && arr.length > 0 && arr[0] && typeof arr[0] === 'object') {
+            if (
+              typeof arr[0].q === 'string' &&
+              (Array.isArray(arr[0].options) || arr[0].answer !== undefined || Array.isArray(arr[0].answers))
+            ) {
+              return { format: 'quiz', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+            }
+            if (typeof arr[0].front === 'string' || typeof arr[0].q === 'string') {
+              return { format: 'flashcards', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+            }
           }
         } catch (_) {}
       }
@@ -635,6 +648,121 @@
     };
   }
 
+  function parseQuizSpec(codeText) {
+    if (typeof codeText !== 'string' || codeText.trim().length === 0) {
+      return { ok: false, error: 'Quiz payload is empty' };
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(codeText);
+    } catch (err) {
+      return {
+        ok: false,
+        error: `Invalid quiz JSON: ${err && err.message ? err.message : 'parse error'}`
+      };
+    }
+
+    const rawQuestions = Array.isArray(parsed)
+      ? parsed
+      : parsed && typeof parsed === 'object' && Array.isArray(parsed.questions)
+        ? parsed.questions
+        : null;
+
+    if (!rawQuestions || rawQuestions.length === 0) {
+      return { ok: false, error: 'Quiz JSON must be a non-empty array or { questions: [...] }' };
+    }
+
+    const questions = [];
+    for (let i = 0; i < rawQuestions.length; i += 1) {
+      const item = rawQuestions[i];
+      if (!item || typeof item !== 'object' || typeof item.q !== 'string' || !item.q.trim()) {
+        return { ok: false, error: `Question at index ${i} is missing a non-empty "q" string` };
+      }
+
+      const qText = item.q.trim();
+      const explanation = typeof item.explanation === 'string' ? item.explanation.trim() : '';
+      const hint = typeof item.hint === 'string' ? item.hint.trim() : '';
+      const explicitType = typeof item.type === 'string' ? item.type.trim().toLowerCase() : '';
+
+      let kind = explicitType;
+      if (!kind) {
+        if (Array.isArray(item.answers)) {
+          kind = 'multi';
+        } else if (typeof item.answer === 'boolean') {
+          kind = 'truefalse';
+        } else if (Array.isArray(item.options) && item.options.length > 0) {
+          kind = 'mcq';
+        } else if (typeof item.answer === 'string' || typeof item.answer === 'number') {
+          kind = 'short';
+        }
+      }
+
+      if (kind === 'truefalse') {
+        if (typeof item.answer !== 'boolean') {
+          return { ok: false, error: `True/False question at index ${i} must have boolean "answer"` };
+        }
+        questions.push({
+          kind: 'truefalse',
+          q: qText,
+          options: ['True', 'False'],
+          answer: item.answer ? 0 : 1,
+          explanation
+        });
+      } else if (kind === 'multi') {
+        if (!Array.isArray(item.options) || item.options.length < 2 || !Array.isArray(item.answers) || item.answers.length === 0) {
+          return { ok: false, error: `Multi-select question at index ${i} needs "options" and "answers"` };
+        }
+        questions.push({
+          kind: 'multi',
+          q: qText,
+          options: item.options.map(String),
+          answers: item.answers.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < item.options.length),
+          explanation
+        });
+      } else if (kind === 'short') {
+        const ans = item.answer !== undefined ? String(item.answer).trim() : '';
+        if (!ans) {
+          return { ok: false, error: `Short-answer question at index ${i} is missing "answer"` };
+        }
+        const accept = Array.isArray(item.accept) ? item.accept.map((a) => String(a).trim()) : [];
+        if (!accept.includes(ans)) {
+          accept.unshift(ans);
+        }
+        questions.push({
+          kind: 'short',
+          q: qText,
+          answer: ans,
+          accept,
+          hint,
+          explanation
+        });
+      } else if (kind === 'mcq') {
+        if (!Array.isArray(item.options) || item.options.length < 2 || typeof item.answer !== 'number') {
+          return { ok: false, error: `MCQ question at index ${i} needs "options" and numeric "answer"` };
+        }
+        questions.push({
+          kind: 'mcq',
+          q: qText,
+          options: item.options.map(String),
+          answer: item.answer,
+          explanation
+        });
+      } else {
+        return { ok: false, error: `Unsupported quiz question type at index ${i}` };
+      }
+    }
+
+    return {
+      ok: true,
+      spec: {
+        title: !Array.isArray(parsed) && typeof parsed.title === 'string' ? parsed.title.trim() : 'Interactive Quiz',
+        subtitle: !Array.isArray(parsed) && typeof parsed.subtitle === 'string' ? parsed.subtitle.trim() : '',
+        questions
+      }
+    };
+  }
+
   return {
     CHANNEL,
     MESSAGE_TYPES,
@@ -655,6 +783,7 @@
     parseGraphSpec,
     parseTableSpec,
     parseFlowSpec,
-    parseMetricsSpec
+    parseMetricsSpec,
+    parseQuizSpec
   };
 });

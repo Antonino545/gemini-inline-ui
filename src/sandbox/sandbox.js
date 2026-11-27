@@ -19,7 +19,8 @@
     parseGraphSpec,
     parseTableSpec,
     parseFlowSpec,
-    parseMetricsSpec
+    parseMetricsSpec,
+    parseQuizSpec
   } = protocol;
 
   const params = new URLSearchParams(window.location.search);
@@ -124,6 +125,14 @@
         return { ok: false, error: parsed.error };
       }
       return { ok: true, html: injectShimIntoHtml(templates.buildMetricsHtml(parsed.spec), instanceId) };
+    }
+
+    if (format === 'quiz') {
+      const parsed = parseQuizSpec(code);
+      if (!parsed.ok) {
+        return { ok: false, error: parsed.error };
+      }
+      return { ok: true, html: injectShimIntoHtml(templates.buildQuizHtml(parsed.spec), instanceId) };
     }
 
     if (format === 'svg') {

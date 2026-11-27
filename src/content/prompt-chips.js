@@ -16,6 +16,11 @@
       directive: 'Do NOT generate an image. Output a flashcards code block containing a JSON array of [{ "front": "...", "back": "...", "tag": "..." }].'
     },
     {
+      label: 'Quiz',
+      directive:
+        'Do NOT generate an image. Output a `quiz` JSON block mixing question types: [{"type":"mcq","q":"...","options":["A","B","C"],"answer":0,"explanation":"..."},{"type":"truefalse","q":"...","answer":true,"explanation":"..."},{"type":"multi","q":"...","options":["..."],"answers":[0,1],"explanation":"..."},{"type":"short","q":"...","answer":"...","hint":"...","explanation":"..."}].'
+    },
+    {
       label: 'Flow / Metrics / Chart',
       directive:
         'Do NOT generate an image. Use compact JSON code blocks inline: `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area","title","labels":[],"datasets":[{"label","data":[]}]}), or `table` ({"title","columns":[],"rows":[[]]}).'
