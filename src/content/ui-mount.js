@@ -30,9 +30,29 @@
   const DETACHED_PRUNE_MS = 60000;
 
   // Styles for the widget iframe inside its shadow root (content.css can't reach in there).
+  const FORMAT_IFRAME_HEIGHT = {
+    html: 400,
+    svg: 320,
+    mermaid: 320,
+    markmap: 400,
+    chart: 380,
+    graph: 420,
+    schema: 400,
+    table: 300,
+    flow: 280,
+    metrics: 260,
+    quiz: 320,
+    flashcards: 300
+  };
+  const DEFAULT_IFRAME_HEIGHT = 320;
+
+  function iframeHeight(fmt) {
+    return FORMAT_IFRAME_HEIGHT[fmt] || DEFAULT_IFRAME_HEIGHT;
+  }
+
   const FRAME_SHADOW_CSS = [
     ':host { display: block; }',
-    'iframe { width: 100%; min-height: 160px; height: 240px; border: 0; display: block; background: #0d0d12; transition: height 150ms ease; }',
+    'iframe { width: 100%; min-height: 160px; height: var(--giu-frame-h, 320px); border: 0; display: block; background: #0d0d12; transition: height 150ms ease; }',
     ':host-context(html.giu-theme-light) iframe { background: #f9f9fb; }',
     ':host-context(.giu-in-modal) { flex: 1; min-height: 0; display: flex; flex-direction: column; }',
     ':host-context(.giu-in-modal) iframe { flex: 1; height: 100% !important; min-height: 100%; }'
@@ -409,6 +429,12 @@
     toggleBtn.className = 'giu-btn';
     toggleBtn.textContent = 'Code';
 
+    const copyCodeBtn = document.createElement('button');
+    copyCodeBtn.type = 'button';
+    copyCodeBtn.className = 'giu-btn';
+    copyCodeBtn.textContent = 'Copy';
+    copyCodeBtn.title = 'Copy the source code to clipboard';
+
     const reloadBtn = document.createElement('button');
     reloadBtn.type = 'button';
     reloadBtn.className = 'giu-btn';
@@ -425,6 +451,7 @@
     downloadBtn.textContent = 'Download .html';
 
     right.appendChild(toggleBtn);
+    right.appendChild(copyCodeBtn);
     right.appendChild(reloadBtn);
     right.appendChild(fullscreenBtn);
     const pngBtn = document.createElement('button');
@@ -468,6 +495,7 @@
     iframe.setAttribute('title', `Gemini Inline UI (${format})`);
     iframe.setAttribute('loading', 'lazy');
     iframe.src = bridgeUrl;
+    iframe.style.setProperty('--giu-frame-h', `${iframeHeight(format)}px`);
 
     // The frame lives in a closed shadow root: something on gemini.google.com strips iframes
     // it finds in the page (observed live: every widget frame removed at once, the widget
@@ -557,6 +585,15 @@
     }
 
     toggleBtn.addEventListener('click', () => setShowingCode(!showingCode));
+    copyCodeBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(code);
+        copyCodeBtn.textContent = 'Copied!';
+      } catch (_) {
+        copyCodeBtn.textContent = 'Failed';
+      }
+      setTimeout(() => { copyCodeBtn.textContent = 'Copy'; }, 2000);
+    });
     showRawBtn.addEventListener('click', () => setShowingCode(true));
     fixBtn.addEventListener('click', async () => {
       const request = buildFixRequest(format, code, errorMsgEl.textContent);

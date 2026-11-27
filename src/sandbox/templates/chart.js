@@ -51,7 +51,7 @@
   .oi-kpi-val { font-size: 15px; font-weight: 700; color: #f4f4f8; margin-top: 2px; }
   .oi-footer-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #262338; }
   .oi-fk-val { font-size: 16px; font-weight: 700; color: #34d399; margin-top: 2px; }
-  .oi-canvas-wrap { position: relative; width: 100%; min-width: 0; height: 300px; }
+  .oi-canvas-wrap { position: relative; width: 100%; min-width: 0; height: 340px; }
   .oi-tbl-wrap { overflow-x: auto; border: 1px solid #262338; border-radius: 10px; }
   .oi-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   .oi-tbl th { background: #12121c; color: #c4b5fd; text-align: left; padding: 8px 12px; border-bottom: 1px solid #2b2638; }
@@ -89,6 +89,7 @@
       var spec = ${serialized};
       var PALETTE = ['#8b5cf6', '#22d3ee', '#34d399', '#fbbf24', '#f472b6', '#60a5fa'];
       var currentType = spec.type || 'bar';
+      var radarNormalized = false;
       var chartInstance = null;
 
       var titleEl = document.getElementById('chart-title');
@@ -147,10 +148,50 @@
       var canvasWrap = document.getElementById('chart-canvas-wrap');
       var tableWrap = document.getElementById('chart-table-wrap');
 
+      // Radar-specific: detect if data looks like percentages (all values 0-100, all positive)
+      function looksLikePercent(datasets) {
+        return datasets.every(function (ds) {
+          return ds.data.every(function (v) { return typeof v === 'number' && v >= 0 && v <= 100; });
+        });
+      }
+
+      // Normalize each dataset so its max = 100 (for radar with dominant values)
+      function normalizeDatasets(datasets) {
+        return datasets.map(function (ds) {
+          var max = Math.max.apply(null, ds.data.map(function (v) { return Math.abs(v); }));
+          return Object.assign({}, ds, {
+            data: max > 0 ? ds.data.map(function (v) { return Math.round((v / max) * 100 * 10) / 10; }) : ds.data
+          });
+        });
+      }
+
       function showChartView() {
         tableWrap.style.display = 'none';
         canvasWrap.style.display = 'block';
         tblBtn.classList.remove('active');
+      }
+
+      // Normalize toggle button (only shown on radar)
+      var normBtn = null;
+      function ensureNormBtn() {
+        if (normBtn) return;
+        normBtn = document.createElement('button');
+        normBtn.type = 'button';
+        normBtn.className = 'oi-btn';
+        normBtn.title = 'Show each dataset scaled to its own max (100%) to compare shape rather than magnitude';
+        normBtn.textContent = 'Normalize';
+        normBtn.addEventListener('click', function () {
+          radarNormalized = !radarNormalized;
+          normBtn.classList.toggle('active', radarNormalized);
+          normBtn.textContent = radarNormalized ? 'Actual values' : 'Normalize';
+          renderChart();
+        });
+        controlsEl.insertBefore(normBtn, tblBtn);
+      }
+      function removeNormBtn() {
+        if (normBtn && normBtn.parentNode) { normBtn.parentNode.removeChild(normBtn); }
+        normBtn = null;
+        radarNormalized = false;
       }
 
       if (switchTypes.length > 1) {
@@ -166,11 +207,15 @@
             Array.prototype.forEach.call(controlsEl.querySelectorAll('[data-chart-type]'), function (b) {
               b.classList.toggle('active', b.dataset.chartType === currentType);
             });
+            if (currentType === 'radar') { ensureNormBtn(); } else { removeNormBtn(); }
             renderChart();
           });
           controlsEl.insertBefore(btn, tblBtn);
         });
       }
+
+      // Show normalize button immediately if starting on radar
+      if (currentType === 'radar') { ensureNormBtn(); }
 
       tblBtn.addEventListener('click', function () {
         var showingTbl = tableWrap.style.display === 'block';
@@ -232,12 +277,21 @@
         var isArea = currentType === 'area';
         var chartJsType = isArea ? 'line' : currentType;
         var isRadial = chartJsType === 'pie' || chartJsType === 'doughnut' || chartJsType === 'radar';
+        var isRadar = chartJsType === 'radar';
 
-        var datasets = spec.datasets.map(function (ds, idx) {
+        // For radar: optionally normalize, detect % suffix
+        var activeDatasets = spec.datasets;
+        var isPercent = isRadar && looksLikePercent(spec.datasets);
+        if (isRadar && radarNormalized) {
+          activeDatasets = normalizeDatasets(spec.datasets);
+          isPercent = true; // normalized values are always 0-100
+        }
+
+        var datasets = activeDatasets.map(function (ds, idx) {
           var baseColor = ds.color || PALETTE[idx % PALETTE.length];
           var bg = (chartJsType === 'pie' || chartJsType === 'doughnut')
             ? ds.data.map(function (_, di) { return PALETTE[di % PALETTE.length]; })
-            : (isArea || chartJsType === 'radar')
+            : (isArea || isRadar)
               ? hexToRgba(baseColor, 0.24)
               : chartJsType === 'bar'
                 ? hexToRgba(baseColor, 0.82)
@@ -251,20 +305,27 @@
             borderWidth: (chartJsType === 'pie' || chartJsType === 'doughnut') ? 2 : 2.2,
             borderRadius: chartJsType === 'bar' ? 6 : 0,
             tension: 0.32,
-            fill: isArea || chartJsType === 'radar',
+            fill: isArea || isRadar,
             pointRadius: chartJsType === 'scatter' ? 5 : 3,
             pointHoverRadius: 6
           };
         });
 
-        var scales = chartJsType === 'radar'
+        var radarMax = isRadar && radarNormalized ? 100 : undefined;
+        var scales = isRadar
           ? {
               r: {
                 beginAtZero: true,
+                max: radarMax,
                 grid: { color: 'rgba(255,255,255,0.12)' },
                 angleLines: { color: 'rgba(255,255,255,0.12)' },
                 pointLabels: { color: '#d4d4e8', font: { size: 11.5 } },
-                ticks: { showLabelBackdrop: false, color: '#9ca3af', font: { size: 10.5 } }
+                ticks: {
+                  showLabelBackdrop: false,
+                  color: '#9ca3af',
+                  font: { size: 10.5 },
+                  callback: isPercent ? function (v) { return v + '%'; } : undefined
+                }
               }
             }
           : isRadial
@@ -300,7 +361,10 @@
                 borderWidth: 1,
                 titleColor: '#f4f4f8',
                 bodyColor: '#d4d4e8',
-                padding: 10
+                padding: 10,
+                callbacks: isPercent && !radarNormalized
+                  ? { label: function (ctx) { return ctx.dataset.label + ': ' + ctx.parsed.r + '%'; } }
+                  : {}
               }
             },
             scales: scales

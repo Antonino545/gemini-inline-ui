@@ -122,7 +122,7 @@
         return r ? r.num : null;
       }
 
-      var SKIP_HEADER_RE = /^(id|#|no\.?|num|anno|year|date|data|port|porta|step|passo|version|versione|codice|code)$/i;
+      var SKIP_HEADER_RE = /^(id|#|no[.]?|num|anno|year|date|data|port|porta|step|passo|version|versione|codice|code)$/i;
       var numericCols = [];
       if (spec.rows.length >= 2) {
         for (var ci = 1; ci < spec.columns.length; ci += 1) {

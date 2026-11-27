@@ -306,12 +306,188 @@
   color: #6ee7b7;
 }
 
+/* The main 708px constraint lives inside a @scope (.md-content) rule that targets direct
+   children. Override it here, plus the matching sibling rules on user-query / response chrome.
+   Input area (.input-area-container / .lm-input-redesign) is intentionally left untouched. */
+
+html.giu-wider-chat .enable-extended-and-xl-grid .md-content > *,
+html.giu-wider-chat .enable-extended-and-xl-grid .markdown.md-content > * {
+  max-width: min(1120px, calc(100% - 80px)) !important;
+  margin-inline: auto !important;
+}
+
+/* Code blocks get a slightly wider override in Gemini's own CSS (740px); match the increase. */
+html.giu-wider-chat .enable-extended-and-xl-grid .md-content > :has(code-block),
+html.giu-wider-chat .enable-extended-and-xl-grid .md-content > code-block {
+  max-width: min(1120px, calc(100% - 80px)) !important;
+  margin-inline: auto !important;
+}
+
+/* User query bubble, response header/footer, disclaimers — all also capped at 708px. */
+html.giu-wider-chat .enable-extended-and-xl-grid .conversation-container user-query,
+html.giu-wider-chat .enable-extended-and-xl-grid .response-container .response-container-header,
+html.giu-wider-chat .enable-extended-and-xl-grid .response-container .response-container-footer,
+html.giu-wider-chat .enable-extended-and-xl-grid .response-footer,
+html.giu-wider-chat .enable-extended-and-xl-grid model-response-disclaimers {
+  max-width: min(1120px, calc(100% - 80px)) !important;
+  margin-inline: auto !important;
+}
+
+/* Non-XL-grid fallback (older Gemini layouts): conversation-container itself is capped. */
 html.giu-wider-chat .conversation-container,
 html.giu-wider-chat .chat-history,
-html.giu-wider-chat main .ql-editor,
 html.giu-wider-chat [class*="conversation"] {
-  --gemini-chat-max-width: 1080px;
-  max-width: 1080px !important;
+  --gemini-chat-max-width: min(1120px, calc(100% - 80px));
+  max-width: min(1120px, calc(100% - 80px)) !important;
+  margin-inline: auto !important;
+}
+
+/* ---- Wider-chat: GIU widget fills the available wider column ---- */
+
+/* The widget and loading card are siblings of code-block inside .md-content.
+   When wider-chat is active, let the code-block container itself stretch, and
+   let our widget fill 100% of whatever width the parent allows. */
+html.giu-wider-chat .giu-widget,
+html.giu-wider-chat .giu-loading-card {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* When code-block is a direct child of .md-content, Gemini's @scope rule caps it
+   at 708px. Override so our widget (a next-sibling) also gets the full width. */
+html.giu-wider-chat .enable-extended-and-xl-grid .md-content > code-block {
+  max-width: min(1120px, calc(100% - 80px)) !important;
+  width: 100% !important;
+}
+
+/* The widget wrapper div inserted by ui-mount right after code-block should not
+   be capped either — it's also a direct child of .md-content. */
+html.giu-wider-chat .enable-extended-and-xl-grid .md-content > div:has(.giu-widget),
+html.giu-wider-chat .enable-extended-and-xl-grid .md-content > div:has(.giu-loading-card) {
+  max-width: min(1120px, calc(100% - 80px)) !important;
+  width: 100% !important;
+}
+
+
+html.giu-theme-light .giu-widget {
+  border: 1px solid #d7d3e1;
+  background: #f9f9fb;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+html.giu-theme-light .giu-toolbar {
+  background: rgba(22, 22, 34, 0.37);
+  border-bottom: 1px solid #d9d6e5;
+  color: #151523;
+}
+
+html.giu-theme-light .giu-dot-loading {
+  background: #dea104;
+}
+
+html.giu-theme-light .giu-dot-ok {
+  background: #24a676;
+}
+
+html.giu-theme-light .giu-dot-error {
+  background: #b31919;
+}
+
+html.giu-theme-light .giu-dot-pulse {
+  background: #4019b3;
+}
+
+html.giu-theme-light .giu-badge {
+  color: #3419b3;
+}
+
+html.giu-theme-light .giu-status-text {
+  color: #555c69;
+}
+
+html.giu-theme-light .giu-btn {
+  background: #e2e2ec;
+  color: #181b20;
+  border: 1px solid #ccc9db;
+}
+
+html.giu-theme-light .giu-btn:hover {
+  background: #d0d0e0;
+  border-color: #a59fbe;
+}
+
+html.giu-theme-light .giu-btn-danger {
+  color: #b31919;
+}
+
+html.giu-theme-light .giu-viewport {
+  background: #f9f9fb;
+}
+
+html.giu-theme-light .giu-iframe {
+  background: #f9f9fb;
+  color-scheme: light;
+}
+
+html.giu-theme-light .giu-error-banner {
+  background: rgba(211, 163, 163, 0.35);
+  color: #b31919;
+}
+
+html.giu-theme-light .giu-streaming-pill {
+  background: #e9e9f1;
+  border: 1px solid #cfcbde;
+  color: #433597;
+}
+
+html.giu-theme-light .giu-loading-card {
+  border: 1px solid #d7d3e1;
+  background: #f9f9fb;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+html.giu-theme-light .giu-skel {
+  background: linear-gradient(90deg, #e9e9f1 25%, #d8d6e7 50%, #e9e9f1 75%);
+}
+
+html.giu-theme-light .giu-loading-caption {
+  color: #61627a;
+}
+
+html.giu-theme-light .giu-manual-render-btn {
+  color: #3419b3;
+}
+
+html.giu-theme-light .giu-modal-overlay {
+  background: rgba(5, 5, 10, 0.31);
+}
+
+html.giu-theme-light .giu-modal-dialog {
+  background: #f9f9fb;
+  border: 1px solid #c6c1d7;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.26);
+}
+
+html.giu-theme-light .giu-modal-header {
+  background: #e9e9f1;
+  border-bottom: 1px solid #d7d3e1;
+  color: #121219;
+}
+
+html.giu-theme-light .giu-chip {
+  background: #e9e9f1;
+  color: #1b1b32;
+  border: 1px solid #d7d3e1;
+}
+
+html.giu-theme-light .giu-chip:hover {
+  background: #d7d6e7;
+  border-color: #6222f3;
+  color: #3719b3;
+}
+
+html.giu-theme-light .giu-chip-active {
+  color: #1daf75;
 }
 
 /* ---- Light theme: generated by scripts/gen-light-css.mjs, do not edit below ---- */
@@ -372,6 +548,7 @@ html.giu-theme-light .giu-viewport {
 
 html.giu-theme-light .giu-iframe {
   background: #f9f9fb;
+  color-scheme: light;
 }
 
 html.giu-theme-light .giu-error-banner {
@@ -383,6 +560,20 @@ html.giu-theme-light .giu-streaming-pill {
   background: #e9e9f1;
   border: 1px solid #cfcbde;
   color: #433597;
+}
+
+html.giu-theme-light .giu-loading-card {
+  border: 1px solid #d7d3e1;
+  background: #f9f9fb;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+html.giu-theme-light .giu-skel {
+  background: linear-gradient(90deg, #e9e9f1 25%, #d8d6e7 50%, #e9e9f1 75%);
+}
+
+html.giu-theme-light .giu-loading-caption {
+  color: #61627a;
 }
 
 html.giu-theme-light .giu-manual-render-btn {
@@ -419,4 +610,112 @@ html.giu-theme-light .giu-chip:hover {
 
 html.giu-theme-light .giu-chip-active {
   color: #1daf75;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-widget {
+  border: 1px solid #272232;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+html.giu-theme-light html.giu-theme-light .giu-toolbar {
+  background: rgba(22, 22, 34, 0.15);
+  border-bottom: 1px solid #211e2f;
+  color: #e9e9f2;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-dot-loading {
+  background: #a27503;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-dot-ok {
+  background: #1b7e59;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-dot-error {
+  background: #861313;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-dot-pulse {
+  background: #301386;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-badge {
+  color: #271386;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-status-text {
+  color: #9ca2af;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-btn {
+  background: #171723;
+  color: #ebedf0;
+  border: 1px solid #2b283c;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-btn:hover {
+  background: #232335;
+  border-color: #4b4566;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-btn-danger {
+  color: #861313;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-error-banner {
+  color: #861313;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-streaming-pill {
+  background: #12121c;
+  border: 1px solid #29253a;
+  color: #322871;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-loading-card {
+  border: 1px solid #272232;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+html.giu-theme-light html.giu-theme-light .giu-skel {
+  background: linear-gradient(90deg, #12121c 25%, #1e1c2f 50%, #12121c 75%);
+}
+
+html.giu-theme-light html.giu-theme-light .giu-loading-caption {
+  color: #8b8ca3;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-manual-render-btn {
+  color: #271386;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-modal-overlay {
+  background: rgba(5, 5, 10, 0.12);
+}
+
+html.giu-theme-light html.giu-theme-light .giu-modal-dialog {
+  border: 1px solid #312c44;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.1);
+}
+
+html.giu-theme-light html.giu-theme-light .giu-modal-header {
+  background: #12121c;
+  border-bottom: 1px solid #272232;
+  color: #f2f2f6;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-chip {
+  background: #12121c;
+  color: #dadaeb;
+  border: 1px solid #272232;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-chip:hover {
+  background: #1d1c2f;
+  border-color: #460bcd;
+  color: #291386;
+}
+
+html.giu-theme-light html.giu-theme-light .giu-chip-active {
+  color: #168358;
 }
