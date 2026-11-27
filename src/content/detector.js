@@ -8,6 +8,15 @@
 
   const { classifyCodeBlock, DEFAULT_SETTINGS } = protocol;
   const STREAM_DEBOUNCE_MS = 900;
+  // If a block's text has not changed for this long, finalize it even when the page still
+  // looks like it is generating. Guards against Stop-button selectors that never clear
+  // (unmatched UI language, another "Stop" button on the page, Gemini markup changes).
+  const STUCK_FINALIZE_MS = 10000;
+
+  // Pure decision used by checkStable; exported for tests.
+  function shouldFinalize(generationActive, msSinceLastChange) {
+    return !generationActive || msSinceLastChange >= STUCK_FINALIZE_MS;
+  }
 
   function isGenerationActive(blockRoot) {
     const stopBtn = document.querySelector(
@@ -109,6 +118,7 @@
         state = {
           lastText: '',
           lastLen: -1,
+          changedAt: Date.now(),
           timer: null,
           finalized: false
         };
@@ -135,6 +145,7 @@
       if (codeText.length !== state.lastLen || codeText !== state.lastText) {
         state.lastLen = codeText.length;
         state.lastText = codeText;
+        state.changedAt = Date.now();
         if (state.timer) {
           clearTimeout(state.timer);
         }
@@ -158,11 +169,12 @@
       if (currentText !== state.lastText) {
         state.lastText = currentText;
         state.lastLen = currentText.length;
+        state.changedAt = Date.now();
         state.timer = setTimeout(() => checkStable(blockRoot, codeEl, state), STREAM_DEBOUNCE_MS);
         return;
       }
 
-      if (isGenerationActive(blockRoot)) {
+      if (!shouldFinalize(isGenerationActive(blockRoot), Date.now() - state.changedAt)) {
         state.timer = setTimeout(() => checkStable(blockRoot, codeEl, state), STREAM_DEBOUNCE_MS);
         return;
       }
@@ -242,6 +254,8 @@
   }
 
   root.GeminiInlineUIDetector = {
-    createDetector
+    createDetector,
+    shouldFinalize,
+    STUCK_FINALIZE_MS
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

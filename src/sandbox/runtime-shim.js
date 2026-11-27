@@ -115,7 +115,29 @@
 </script>`;
   }
 
+  // Matches <head> / <head ...> but not <header>; same for <body>.
+  const HEAD_OPEN_RE = /<head(?:\s[^>]*)?>/i;
+  const BODY_OPEN_RE = /<body(?:\s[^>]*)?>/i;
+
+  // Puts the shim as early as possible in a full HTML document so its error/resize
+  // listeners are installed before any generated script runs.
+  function insertIntoFullDocument(html, shim) {
+    if (HEAD_OPEN_RE.test(html)) {
+      return html.replace(HEAD_OPEN_RE, (match) => `${match}\n${shim}`);
+    }
+    if (BODY_OPEN_RE.test(html)) {
+      return html.replace(BODY_OPEN_RE, (match) => `${shim}\n${match}`);
+    }
+    // Keep a leading doctype first, otherwise the document drops into quirks mode.
+    const doctype = html.match(/^<!doctype[^>]*>/i);
+    if (doctype) {
+      return `${doctype[0]}\n${shim}${html.slice(doctype[0].length)}`;
+    }
+    return `${shim}\n${html}`;
+  }
+
   root.GeminiInlineRuntimeShim = {
-    getShimScript
+    getShimScript,
+    insertIntoFullDocument
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

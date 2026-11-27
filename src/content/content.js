@@ -87,6 +87,9 @@
       scanTimer = null;
       applySettingsToDom();
       detector.scan();
+      if (mountMod.pruneDetachedWidgets) {
+        mountMod.pruneDetachedWidgets();
+      }
     }, 150);
   }
 
