@@ -267,7 +267,7 @@
       };
     }
 
-    if (lang === 'code' || lang === 'json' || lang === '' || lang === 'text' || lang === 'plaintext') {
+    if (lang === 'code' || lang === 'json' || lang === 'markdown' || lang === 'md' || lang === '' || lang === 'text' || lang === 'plaintext') {
       const trimmed = code.trim();
       if (/<!--\s*gemini-ui\s*-->/i.test(first5Lines) || /<!doctype\s+html/i.test(first5Lines)) {
         return {
@@ -315,6 +315,16 @@
             }
           }
         } catch (_) {}
+      }
+
+      if (/^#\s+\S+/m.test(trimmed)) {
+        const lines = trimmed.split(/\r?\n/);
+        const firstNonEmpty = lines.find((l) => l.trim().length > 0) || '';
+        const headingCount = lines.filter((l) => /^#{2,4}\s+\S+/.test(l.trim())).length;
+        const bulletCount = lines.filter((l) => /^[-*]\s+\S+/.test(l.trim())).length;
+        if (/^#\s+\S+/.test(firstNonEmpty.trim()) && headingCount >= 1 && bulletCount >= 3) {
+          return { format: 'markmap', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+        }
       }
     }
 
