@@ -377,6 +377,7 @@ test('parseQuizSpec: validates mcq, truefalse, multi, and short question types',
 });
 
 test('detectIntentDirective: routes user intents to compact no-image directives', () => {
+  // existing
   assert.match(detectIntentDirective('Fammi un quiz sui controlli automatici'), /`quiz` JSON/);
   assert.match(detectIntentDirective('Mostrami il grafico del moto armonico'), /`chart` JSON/);
   assert.match(detectIntentDirective('Confronta SPI vs I2C in una tabella'), /`table` JSON/);
@@ -384,5 +385,61 @@ test('detectIntentDirective: routes user intents to compact no-image directives'
   assert.match(detectIntentDirective('Explain the teorema dei carabinieri'), /<!-- gemini-ui -->/);
   assert.match(detectIntentDirective('Mostrami i KPI e metriche'), /`metrics` JSON/);
   assert.equal(detectIntentDirective('Ciao come stai?'), null);
+  assert.equal(detectIntentDirective('Do NOT generate an image. Spiega'), null);
+
+  // quiz – new EN/IT patterns
+  assert.match(detectIntentDirective('Test me on photosynthesis'), /`quiz` JSON/);
+  assert.match(detectIntentDirective('Mettimi alla prova sulla Seconda Guerra Mondiale'), /`quiz` JSON/);
+  assert.match(detectIntentDirective('Fai un esercitazione sul ciclo di Krebs'), /`quiz` JSON/);
+
+  // flashcards
+  assert.match(detectIntentDirective('Create flash cards for Spanish vocabulary'), /`flashcards` JSON/);
+  assert.match(detectIntentDirective('Fai delle schede di studio per le capitali europee'), /`flashcards` JSON/);
+  assert.match(detectIntentDirective('Aiutami a fare ripasso sul sistema nervoso'), /`flashcards` JSON/);
+
+  // mind map
+  assert.match(detectIntentDirective('Make a concept map of machine learning'), /`markmap`/);
+  assert.match(detectIntentDirective('Fai una mappa concettuale della fotosintesi'), /`markmap`/);
+
+  // chart – new EN patterns
+  assert.match(detectIntentDirective('Show me a bar chart of GDP by country'), /`chart` JSON/);
+  assert.match(detectIntentDirective('Plot the temperature trend over the last year'), /`chart` JSON/);
+  assert.match(detectIntentDirective('Show the percentage distribution of browsers'), /`chart` JSON/);
+  assert.match(detectIntentDirective('Mostrami le statistiche degli infortuni stradali'), /`chart` JSON/);
+
+  // table – new EN patterns
+  assert.match(detectIntentDirective('Give me a comparison of Python vs JavaScript'), /`table` JSON/);
+  assert.match(detectIntentDirective('Show pros and cons of electric vs petrol cars'), /`table` JSON/);
+  assert.match(detectIntentDirective('Side by side breakdown of React and Vue'), /`table` JSON/);
+  assert.match(detectIntentDirective('Fai un riepilogo delle differenze tra TCP e UDP'), /`table` JSON/);
+
+  // metrics
+  assert.match(detectIntentDirective('Show me a dashboard of project goals'), /`metrics` JSON/);
+  assert.match(detectIntentDirective('Mostrami il progress e i target del progetto'), /`metrics` JSON/);
+  assert.match(detectIntentDirective('Visualizza gli indicatori di performance'), /`metrics` JSON/);
+
+  // flow
+  assert.match(detectIntentDirective('Walk me through the steps to deploy a Docker container'), /`flow` JSON/);
+  assert.match(detectIntentDirective('Mostrami la procedura step-by-step per installare Python'), /`flow` JSON/);
+  assert.match(detectIntentDirective('Dammi le istruzioni per fare il pane'), /`flow` JSON/);
+
+  // diagram
+  assert.match(detectIntentDirective('Draw a flowchart of the login process'), /`mermaid` flowchart/);
+  assert.match(detectIntentDirective('Show the architecture of a microservices system'), /`mermaid` flowchart/);
+  assert.match(detectIntentDirective('Disegna un diagramma delle dipendenze del progetto'), /`mermaid` flowchart/);
+
+  // gantt / schedule
+  assert.match(detectIntentDirective('Make a project schedule with milestones'), /`mermaid`.*gantt/);
+  assert.match(detectIntentDirective('Crea un piano di progetto con le fasi principali'), /`mermaid`.*gantt/);
+
+  // explain / visual
+  assert.match(detectIntentDirective('How do neural networks work?'), /<!-- gemini-ui -->/);
+  assert.match(detectIntentDirective('Show me how TCP handshake works'), /<!-- gemini-ui -->/);
+  assert.match(detectIntentDirective('Fammi vedere come funziona un motore a reazione'), /<!-- gemini-ui -->/);
+  assert.match(detectIntentDirective('Dimostrami il funzionamento di un transistor'), /<!-- gemini-ui -->/);
+
+  // should NOT trigger
+  assert.equal(detectIntentDirective('Ciao come stai?'), null);
+  assert.equal(detectIntentDirective('What is 2+2?'), null);
   assert.equal(detectIntentDirective('Do NOT generate an image. Spiega'), null);
 });
