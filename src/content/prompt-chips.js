@@ -64,7 +64,12 @@
     input.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
   }
 
-  function syncPromptChips(enabled) {
+  function getComposerText(input) {
+    if (!input) return '';
+    return input.tagName === 'TEXTAREA' ? (input.value || '') : (input.textContent || '');
+  }
+
+  function syncPromptChips(enabled, autoUiEnabled, onToggleAutoUi) {
     const existing = document.getElementById(BAR_ID);
     if (!enabled) {
       if (existing && existing.parentNode) {
@@ -74,6 +79,11 @@
     }
 
     if (existing) {
+      const autoBtn = existing.querySelector('.giu-auto-chip');
+      if (autoBtn) {
+        autoBtn.textContent = autoUiEnabled ? 'Auto-UI: ON' : 'Auto-UI: OFF';
+        autoBtn.classList.toggle('giu-chip-active', Boolean(autoUiEnabled));
+      }
       return;
     }
 
@@ -91,6 +101,16 @@
     bar.id = BAR_ID;
     bar.className = 'giu-chips-bar';
 
+    const autoBtn = document.createElement('button');
+    autoBtn.type = 'button';
+    autoBtn.className = 'giu-chip giu-auto-chip' + (autoUiEnabled ? ' giu-chip-active' : '');
+    autoBtn.textContent = autoUiEnabled ? 'Auto-UI: ON' : 'Auto-UI: OFF';
+    autoBtn.title = 'Automatically append compact UI instructions based on your prompt';
+    autoBtn.addEventListener('click', () => {
+      if (onToggleAutoUi) onToggleAutoUi();
+    });
+    bar.appendChild(autoBtn);
+
     CHIPS.forEach((chip) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -103,7 +123,58 @@
     anchor.parentNode.insertBefore(bar, anchor);
   }
 
+  let routerInstalled = false;
+
+  function installAutoRouter(getSettings) {
+    if (routerInstalled) return;
+    routerInstalled = true;
+
+    const protocol = root.GeminiInlineUIProtocol;
+    if (!protocol || !protocol.detectIntentDirective) return;
+
+    function maybeInjectBeforeSend() {
+      const settings = getSettings ? getSettings() : null;
+      if (!settings || !settings.autoUiPrompt) return;
+      const input = findComposerInput();
+      if (!input) return;
+      const text = getComposerText(input);
+      const directive = protocol.detectIntentDirective(text);
+      if (directive) {
+        insertDirective(directive);
+      }
+    }
+
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key !== 'Enter' || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) {
+          return;
+        }
+        const input = findComposerInput();
+        if (!input || (e.target !== input && !input.contains(e.target))) {
+          return;
+        }
+        maybeInjectBeforeSend();
+      },
+      true
+    );
+
+    document.addEventListener(
+      'click',
+      (e) => {
+        const target = e.target && e.target.closest
+          ? e.target.closest('button[aria-label*="Send" i], button[aria-label*="Invia" i], button.send-button')
+          : null;
+        if (target) {
+          maybeInjectBeforeSend();
+        }
+      },
+      true
+    );
+  }
+
   root.GeminiInlineUIChips = {
-    syncPromptChips
+    syncPromptChips,
+    installAutoRouter
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

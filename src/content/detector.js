@@ -97,9 +97,11 @@
   function createDetector(options) {
     const getSettings = (options && options.getSettings) || (() => DEFAULT_SETTINGS);
     const onBlockReady = options && options.onBlockReady;
+    const onTableReady = options && options.onTableReady;
     const onStreamingState = options && options.onStreamingState;
 
     const tracked = new WeakMap();
+    const trackedTables = new WeakSet();
 
     function evaluateBlock(blockRoot, codeEl) {
       let state = tracked.get(blockRoot);
@@ -187,11 +189,49 @@
       }
     }
 
+    function extractTableSpec(tableEl) {
+      const rowsEls = Array.from(tableEl.querySelectorAll('tr'));
+      if (rowsEls.length < 2) return null;
+
+      const headerCells = Array.from(rowsEls[0].querySelectorAll('th, td'));
+      if (headerCells.length < 2) return null;
+      const columns = headerCells.map((c) => (c.textContent || '').trim());
+
+      const rows = [];
+      for (let i = 1; i < rowsEls.length; i += 1) {
+        const cells = Array.from(rowsEls[i].querySelectorAll('td, th'));
+        if (cells.length === 0) continue;
+        rows.push(cells.map((c) => (c.textContent || '').trim()));
+      }
+      if (rows.length === 0) return null;
+
+      return { title: '', subtitle: '', columns, rows };
+    }
+
+    function scanTables() {
+      if (!onTableReady) return;
+      const containers = document.querySelectorAll(
+        'model-response, .model-response-text, [data-message-author-role="model"], message-content'
+      );
+      containers.forEach((container) => {
+        if (isGenerationActive(container)) return;
+        const tables = container.querySelectorAll('table');
+        tables.forEach((tbl) => {
+          if (trackedTables.has(tbl) || tbl.closest('.giu-widget')) return;
+          const spec = extractTableSpec(tbl);
+          if (!spec) return;
+          trackedTables.add(tbl);
+          onTableReady({ tableEl: tbl, spec });
+        });
+      });
+    }
+
     function scan() {
       const blocks = collectCodeBlocks(document);
       for (let i = 0; i < blocks.length; i += 1) {
         evaluateBlock(blocks[i].blockRoot, blocks[i].codeEl);
       }
+      scanTables();
     }
 
     return {

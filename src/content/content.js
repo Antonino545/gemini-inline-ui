@@ -17,7 +17,18 @@
   function applySettingsToDom() {
     document.documentElement.classList.toggle('giu-wider-chat', Boolean(currentSettings.widerChat));
     if (chipsMod) {
-      chipsMod.syncPromptChips(Boolean(currentSettings.showPromptChips));
+      chipsMod.syncPromptChips(
+        Boolean(currentSettings.showPromptChips),
+        Boolean(currentSettings.autoUiPrompt),
+        () => {
+          const next = !currentSettings.autoUiPrompt;
+          currentSettings.autoUiPrompt = next;
+          if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+            chrome.storage.local.set({ autoUiPrompt: next });
+          }
+          applySettingsToDom();
+        }
+      );
     }
   }
 
@@ -55,6 +66,16 @@
           });
         });
       }
+    },
+    onTableReady(info) {
+      if (!mountMod.attachTableEnhancer) return;
+      mountMod.attachTableEnhancer(info.tableEl, () => {
+        mountMod.mountWidget({
+          blockRoot: info.tableEl,
+          format: 'table',
+          code: JSON.stringify(info.spec)
+        });
+      });
     }
   });
 
@@ -83,6 +104,9 @@
   }
 
   loadSettings(() => {
+    if (chipsMod && chipsMod.installAutoRouter) {
+      chipsMod.installAutoRouter(() => currentSettings);
+    }
     detector.scan();
     const observer = new MutationObserver(() => {
       scheduleScan();
