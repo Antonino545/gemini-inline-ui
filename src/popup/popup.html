@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gemini Inline UI</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="popup-shell">
+      <header class="popup-header">
+        <div class="logo-dot"></div>
+        <div>
+          <h1>Gemini Inline UI</h1>
+          <p class="subtitle">Interactive generative widgets on gemini.google.com</p>
+        </div>
+      </header>
+
+      <section class="toggles">
+        <label class="toggle-row">
+          <span>Auto-render Gemini UI blocks</span>
+          <input type="checkbox" id="opt-autoRender" />
+        </label>
+        <label class="toggle-row">
+          <span>Auto-render Mermaid (Hand-Drawn)</span>
+          <input type="checkbox" id="opt-autoRenderMermaid" />
+        </label>
+        <label class="toggle-row">
+          <span>Widen Gemini chat column (1080px)</span>
+          <input type="checkbox" id="opt-widerChat" />
+        </label>
+        <label class="toggle-row">
+          <span>Show Study Quick-Prompt Chips</span>
+          <input type="checkbox" id="opt-showPromptChips" />
+        </label>
+      </section>
+
+      <section class="actions">
+        <button id="copy-prompt-btn" type="button" class="primary-btn">
+          Copy Gemini Saved Info Prompt
+        </button>
+        <span id="copy-status" class="copy-status"></span>
+      </section>
+    </div>
+    <script src="../shared/protocol.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
