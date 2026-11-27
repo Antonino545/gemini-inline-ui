@@ -8,7 +8,7 @@
   }
 
   const { classifyCodeBlock, looksLikeStreamingInteractiveBlock, DEFAULT_SETTINGS } = protocol;
-  const STREAM_DEBOUNCE_MS = 900;
+  const STREAM_DEBOUNCE_MS = 400;
   // If a block's text has not changed for this long, finalize it even when the page still
   // looks like it is generating. Guards against Stop-button selectors that never clear
   // (unmatched UI language, another "Stop" button on the page, Gemini markup changes).
