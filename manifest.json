@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "Gemini Inline Generative UI",
+  "version": "1.0.0",
+  "description": "Renders interactive HTML, charts, mind maps, diagrams, and flashcards inline inside Gemini chat messages.",
+  "permissions": ["storage"],
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "Gemini Inline UI"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://gemini.google.com/*"],
+      "css": ["src/content/content.css"],
+      "js": [
+        "src/shared/protocol.js",
+        "src/content/detector.js",
+        "src/content/ui-mount.js",
+        "src/content/prompt-chips.js",
+        "src/content/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/bridge/host.html",
+        "src/bridge/host.js",
+        "src/sandbox/sandbox.html",
+        "src/sandbox/sandbox.js",
+        "src/sandbox/runtime-shim.js",
+        "src/shared/protocol.js",
+        "src/shared/templates.js"
+      ],
+      "matches": ["https://gemini.google.com/*"]
+    }
+  ],
+  "sandbox": {
+    "pages": ["src/sandbox/sandbox.html"]
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self';",
+    "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-modals; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://esm.sh; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; font-src 'self' data: https:; child-src 'self' blob: data:;"
+  }
+}

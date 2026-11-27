@@ -1,0 +1,207 @@
+(function (root) {
+  'use strict';
+
+  const protocol = root.GeminiInlineUIProtocol;
+  if (!protocol) {
+    return;
+  }
+
+  const { classifyCodeBlock, DEFAULT_SETTINGS } = protocol;
+  const STREAM_DEBOUNCE_MS = 900;
+
+  function isGenerationActive(blockRoot) {
+    const stopBtn = document.querySelector(
+      'button[aria-label*="Stop" i], button[aria-label*="Interrompi" i], .stop-icon'
+    );
+    if (stopBtn && stopBtn.offsetParent !== null) {
+      return true;
+    }
+
+    const msgContainer = blockRoot.closest(
+      'model-response, .model-response-text, [data-message-author-role="model"], message-content'
+    );
+    if (msgContainer) {
+      if (
+        msgContainer.getAttribute('aria-busy') === 'true' ||
+        msgContainer.hasAttribute('streaming') ||
+        msgContainer.classList.contains('streaming')
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function extractLanguageLabel(blockRoot, codeEl) {
+    const headerSelectors = [
+      '.code-block-decoration span',
+      '.code-block-decoration',
+      '[data-test-id="code-block-language"]',
+      '.header span'
+    ];
+
+    for (let i = 0; i < headerSelectors.length; i += 1) {
+      const el = blockRoot.querySelector(headerSelectors[i]);
+      if (el && el.textContent) {
+        const text = el.textContent.trim().split(/\s+/)[0];
+        if (text && text.length <= 24) {
+          return text;
+        }
+      }
+    }
+
+    const pre = codeEl.closest('pre');
+    if (pre && pre.previousElementSibling && pre.previousElementSibling.textContent) {
+      const siblingText = pre.previousElementSibling.textContent.trim().split(/\s+/)[0];
+      if (siblingText && siblingText.length <= 24) {
+        return siblingText;
+      }
+    }
+
+    const cls = codeEl.className || '';
+    const match = cls.match(/language-([a-z0-9_-]+)/i);
+    if (match) {
+      return match[1];
+    }
+
+    return '';
+  }
+
+  function collectCodeBlocks(rootNode) {
+    const scope = rootNode || document;
+    const results = [];
+    const seenCodeEls = new Set();
+
+    const customBlocks = scope.querySelectorAll('code-block');
+    customBlocks.forEach((cb) => {
+      const codeEl = cb.querySelector('pre code, code');
+      if (codeEl && !seenCodeEls.has(codeEl)) {
+        seenCodeEls.add(codeEl);
+        results.push({ blockRoot: cb, codeEl });
+      }
+    });
+
+    const preCodes = scope.querySelectorAll('pre > code');
+    preCodes.forEach((codeEl) => {
+      if (seenCodeEls.has(codeEl)) {
+        return;
+      }
+      seenCodeEls.add(codeEl);
+      const blockRoot = codeEl.closest('code-block') || codeEl.closest('pre') || codeEl;
+      results.push({ blockRoot, codeEl });
+    });
+
+    return results;
+  }
+
+  function createDetector(options) {
+    const getSettings = (options && options.getSettings) || (() => DEFAULT_SETTINGS);
+    const onBlockReady = options && options.onBlockReady;
+    const onStreamingState = options && options.onStreamingState;
+
+    const tracked = new WeakMap();
+
+    function evaluateBlock(blockRoot, codeEl) {
+      let state = tracked.get(blockRoot);
+      if (!state) {
+        state = {
+          lastText: '',
+          lastLen: -1,
+          timer: null,
+          finalized: false
+        };
+        tracked.set(blockRoot, state);
+      }
+
+      if (state.finalized) {
+        return;
+      }
+
+      const codeText = codeEl.textContent || '';
+      const lang = extractLanguageLabel(blockRoot, codeEl);
+      const classification = classifyCodeBlock(lang, codeText, getSettings());
+
+      if (classification.mode === 'ignore') {
+        return;
+      }
+
+      const active = isGenerationActive(blockRoot);
+      if (classification.mode === 'auto-render' && active && onStreamingState) {
+        onStreamingState(blockRoot, true, classification.format);
+      }
+
+      if (codeText.length !== state.lastLen || codeText !== state.lastText) {
+        state.lastLen = codeText.length;
+        state.lastText = codeText;
+        if (state.timer) {
+          clearTimeout(state.timer);
+        }
+        state.timer = setTimeout(() => {
+          checkStable(blockRoot, codeEl, state);
+        }, STREAM_DEBOUNCE_MS);
+      } else if (!active && !state.timer) {
+        state.timer = setTimeout(() => {
+          checkStable(blockRoot, codeEl, state);
+        }, 120);
+      }
+    }
+
+    function checkStable(blockRoot, codeEl, state) {
+      state.timer = null;
+      if (state.finalized || !document.contains(blockRoot)) {
+        return;
+      }
+
+      const currentText = codeEl.textContent || '';
+      if (currentText !== state.lastText) {
+        state.lastText = currentText;
+        state.lastLen = currentText.length;
+        state.timer = setTimeout(() => checkStable(blockRoot, codeEl, state), STREAM_DEBOUNCE_MS);
+        return;
+      }
+
+      if (isGenerationActive(blockRoot)) {
+        state.timer = setTimeout(() => checkStable(blockRoot, codeEl, state), STREAM_DEBOUNCE_MS);
+        return;
+      }
+
+      const lang = extractLanguageLabel(blockRoot, codeEl);
+      const classification = classifyCodeBlock(lang, currentText, getSettings());
+      if (classification.mode === 'ignore') {
+        return;
+      }
+
+      state.finalized = true;
+      if (onStreamingState) {
+        onStreamingState(blockRoot, false, classification.format);
+      }
+      if (onBlockReady) {
+        onBlockReady({
+          blockRoot,
+          codeEl,
+          lang,
+          code: currentText,
+          format: classification.format,
+          mode: classification.mode
+        });
+      }
+    }
+
+    function scan() {
+      const blocks = collectCodeBlocks(document);
+      for (let i = 0; i < blocks.length; i += 1) {
+        evaluateBlock(blocks[i].blockRoot, blocks[i].codeEl);
+      }
+    }
+
+    return {
+      scan,
+      collectCodeBlocks,
+      extractLanguageLabel
+    };
+  }
+
+  root.GeminiInlineUIDetector = {
+    createDetector
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
