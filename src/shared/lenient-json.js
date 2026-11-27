@@ -412,6 +412,8 @@
     if (!v || typeof v !== 'object') return null;
     const inner = unwrap(v, ['quiz', 'flashcards', 'deck', 'chart', 'table', 'flow', 'graph', 'network', 'data']);
     if (inner !== v) return guessJsonFormat(inner) || (pick(v, ['quiz']) ? 'quiz' : pick(v, ['flashcards', 'deck']) ? 'flashcards' : pick(v, ['chart']) ? 'chart' : pick(v, ['table']) ? 'table' : pick(v, ['flow']) ? 'flow' : pick(v, ['graph', 'network']) ? 'graph' : null);
+    if (Array.isArray(v.functions) || (v.bode && typeof v.bode === 'object')) return 'plot';
+    if (Array.isArray(v.steps) && v.steps.length > 0 && v.steps[0] && typeof v.steps[0] === 'object' && ('array' in v.steps[0] || 'vars' in v.steps[0] || 'stack' in v.steps[0] || 'queue' in v.steps[0] || 'pointers' in v.steps[0] || 'line' in v.steps[0])) return 'trace';
     if (Array.isArray(pick(v, ['steps', 'stages', 'phases', 'pipeline']))) return 'flow';
     if (Array.isArray(pick(v, ['kpis', 'kpi', 'stats'])) || Array.isArray(pick(v, ['bars', 'progress', 'progressBars']))) return 'metrics';
     if (Array.isArray(pick(v, ['datasets', 'series']))) return 'chart';

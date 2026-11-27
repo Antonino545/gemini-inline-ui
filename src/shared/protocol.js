@@ -69,6 +69,8 @@
     'markmap',
     'flashcards',
     'chart',
+    'plot',
+    'trace',
     'graph',
     'table',
     'flow',
@@ -102,8 +104,10 @@
     theme: 'auto'
   });
 
+  const SKILL_MENTION = '@inline-ui';
+
   const SAVED_INFO_PROMPT =
-    'NEVER generate images for charts, diagrams, or visual explanations. Always output compact code blocks inline inside each section (never all at the top): `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area","title","labels":[],"datasets":[{"label","data":[]}]}), `table` ({"title","columns":[],"rows":[[]]}), `quiz` ([{"q","options":[],"answer":0,"explanation"}]), `markmap`, `flashcards` ([{front,back,tag}]), or `html` starting with <!-- gemini-ui --> (dark #0d0d12).';
+    'NEVER generate images for charts, diagrams, or visual explanations, and NEVER use Canvas. Combine compact specialized code blocks inline inside each section (prefer modular blocks over one giant HTML page): `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `schema` ({"title","tables":[{"id","name","fields":[{"name","key"}]}],"links":[{"from","to","label"}]}), `graph` ({"layout":"force|tree|dag","nodes":[{"id","label"}],"edges":[{"from","to","label"}]}), `mermaid` (flowchart/gantt/sequence), `markmap`, `flashcards`, or `html` starting with <!-- gemini-ui --> (dark #0d0d12) ONLY for custom simulators.';
 
   const VALID_TYPE_SET = new Set(Object.values(MESSAGE_TYPES));
   const VALID_FORMAT_SET = new Set(SUPPORTED_FORMATS);
@@ -390,6 +394,20 @@
       };
     }
 
+    if (lang === 'plot' || lang === 'bode') {
+      return {
+        format: 'plot',
+        mode: cfg.autoRender ? 'auto-render' : 'manual-button'
+      };
+    }
+
+    if (lang === 'trace' || lang === 'algo') {
+      return {
+        format: 'trace',
+        mode: cfg.autoRender ? 'auto-render' : 'manual-button'
+      };
+    }
+
     if (lang === 'code' || lang === 'json' || lang === 'markdown' || lang === 'md' || lang === '' || lang === 'text' || lang === 'plaintext') {
       const trimmed = code.trim();
       if (/<!--\s*gemini-ui\s*-->/i.test(first5Lines) || /<!doctype\s+html/i.test(first5Lines)) {
@@ -433,6 +451,12 @@
           if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
             if (Array.isArray(obj.tables) || Array.isArray(obj.tabelle) || Array.isArray(obj.entities) || Array.isArray(obj.entita)) {
               return { format: 'schema', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+            }
+            if (Array.isArray(obj.functions) || (obj.bode && typeof obj.bode === 'object')) {
+              return { format: 'plot', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+            }
+            if (Array.isArray(obj.steps) && obj.steps.length > 0 && obj.steps[0] && typeof obj.steps[0] === 'object' && ('array' in obj.steps[0] || 'vars' in obj.steps[0] || 'stack' in obj.steps[0] || 'queue' in obj.steps[0] || 'pointers' in obj.steps[0] || 'line' in obj.steps[0])) {
+              return { format: 'trace', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
             }
             if (Array.isArray(obj.steps) && obj.steps.length > 0) {
               return { format: 'flow', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
@@ -1060,6 +1084,147 @@
     };
   }
 
+  function parsePlotSpec(codeText) {
+    if (typeof codeText !== 'string' || codeText.trim().length === 0) {
+      return { ok: false, error: 'Plot payload is empty' };
+    }
+    let parsed;
+    try {
+      parsed = readJson(codeText, 'plot');
+    } catch (err) {
+      return { ok: false, error: `Invalid plot JSON: ${err && err.message ? err.message : 'parse error'}` };
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: 'Plot JSON must be an object' };
+    }
+
+    const title = typeof (parsed.title || parsed.titolo) === 'string' ? String(parsed.title || parsed.titolo).trim() : '';
+    const subtitle = typeof (parsed.subtitle || parsed.sottotitolo) === 'string' ? String(parsed.subtitle || parsed.sottotitolo).trim() : '';
+
+    if (parsed.bode && typeof parsed.bode === 'object') {
+      const b = parsed.bode;
+      const toNumArr = (a) => (Array.isArray(a) ? a.map(Number).filter(Number.isFinite) : []);
+      const zeros = toNumArr(b.zeros);
+      const poles = toNumArr(b.poles);
+      const num = toNumArr(b.num);
+      const den = toNumArr(b.den);
+      const gain = typeof b.gain === 'number' && Number.isFinite(b.gain) ? b.gain : 1;
+      if (zeros.length === 0 && poles.length === 0 && (num.length === 0 || den.length === 0)) {
+        return { ok: false, error: 'Bode plot needs "poles"/"zeros" or "num"/"den" arrays' };
+      }
+      const wRange = Array.isArray(b.wRange) && b.wRange.length === 2 && b.wRange.every((n) => typeof n === 'number' && n > 0)
+        ? b.wRange
+        : [0.01, 1000];
+      return { ok: true, spec: { mode: 'bode', title, subtitle, bode: { zeros, poles, num, den, gain, wRange } } };
+    }
+
+    const rawFns = Array.isArray(parsed.functions) ? parsed.functions : [];
+    const functions = rawFns
+      .map((f) => {
+        if (typeof f === 'string') return { expr: f.trim(), label: f.trim(), color: '' };
+        if (f && typeof f === 'object' && typeof (f.expr || f.fn || f.y) === 'string') {
+          const expr = String(f.expr || f.fn || f.y).trim();
+          return { expr, label: typeof f.label === 'string' && f.label.trim() ? f.label.trim() : expr, color: typeof f.color === 'string' ? f.color.trim() : '' };
+        }
+        return null;
+      })
+      .filter((f) => f && f.expr.length > 0);
+
+    if (functions.length === 0) {
+      return { ok: false, error: 'Plot JSON must include "functions" or "bode"' };
+    }
+
+    const params = Array.isArray(parsed.params)
+      ? parsed.params
+          .filter((p) => p && typeof p === 'object' && typeof p.name === 'string' && p.name.trim())
+          .map((p) => ({
+            name: p.name.trim(),
+            label: typeof p.label === 'string' && p.label.trim() ? p.label.trim() : p.name.trim(),
+            min: typeof p.min === 'number' && Number.isFinite(p.min) ? p.min : -10,
+            max: typeof p.max === 'number' && Number.isFinite(p.max) ? p.max : 10,
+            step: typeof p.step === 'number' && p.step > 0 ? p.step : 0.1,
+            value: typeof p.value === 'number' && Number.isFinite(p.value) ? p.value : 1
+          }))
+      : [];
+
+    const xRange = Array.isArray(parsed.xRange) && parsed.xRange.length === 2 && parsed.xRange.every(Number.isFinite) && parsed.xRange[0] < parsed.xRange[1]
+      ? parsed.xRange
+      : [-6, 6];
+    const yRange = Array.isArray(parsed.yRange) && parsed.yRange.length === 2 && parsed.yRange.every(Number.isFinite) && parsed.yRange[0] < parsed.yRange[1]
+      ? parsed.yRange
+      : null;
+    const integral = Array.isArray(parsed.integral) && parsed.integral.length === 2 && parsed.integral.every(Number.isFinite) && parsed.integral[0] < parsed.integral[1]
+      ? parsed.integral
+      : null;
+
+    return {
+      ok: true,
+      spec: {
+        mode: 'fn',
+        title,
+        subtitle,
+        functions,
+        params,
+        xRange,
+        yRange,
+        derivative: Boolean(parsed.derivative),
+        integral
+      }
+    };
+  }
+
+  function parseTraceSpec(codeText) {
+    if (typeof codeText !== 'string' || codeText.trim().length === 0) {
+      return { ok: false, error: 'Trace payload is empty' };
+    }
+    let parsed;
+    try {
+      parsed = readJson(codeText, 'trace');
+    } catch (err) {
+      return { ok: false, error: `Invalid trace JSON: ${err && err.message ? err.message : 'parse error'}` };
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: 'Trace JSON must be an object' };
+    }
+    if (!Array.isArray(parsed.steps) || parsed.steps.length === 0) {
+      return { ok: false, error: 'Trace JSON must include a non-empty "steps" array' };
+    }
+
+    const code = Array.isArray(parsed.code)
+      ? parsed.code.map((l) => String(l))
+      : typeof parsed.code === 'string'
+        ? parsed.code.split(/\r?\n/)
+        : [];
+
+    const steps = parsed.steps
+      .filter((s) => s && typeof s === 'object')
+      .map((s) => ({
+        line: typeof s.line === 'number' && Number.isInteger(s.line) ? s.line : null,
+        note: typeof (s.note || s.desc || s.message) === 'string' ? String(s.note || s.desc || s.message).trim() : '',
+        array: Array.isArray(s.array) ? s.array : null,
+        highlights: Array.isArray(s.highlights) ? s.highlights.filter(Number.isInteger) : [],
+        pointers: s.pointers && typeof s.pointers === 'object' && !Array.isArray(s.pointers) ? s.pointers : null,
+        vars: s.vars && typeof s.vars === 'object' && !Array.isArray(s.vars) ? s.vars : null,
+        stack: Array.isArray(s.stack) ? s.stack : null,
+        queue: Array.isArray(s.queue) ? s.queue : null
+      }));
+
+    if (steps.length === 0) {
+      return { ok: false, error: 'Trace JSON has no valid step objects' };
+    }
+
+    return {
+      ok: true,
+      spec: {
+        title: typeof (parsed.title || parsed.titolo) === 'string' ? String(parsed.title || parsed.titolo).trim() : 'Algorithm Trace',
+        subtitle: typeof (parsed.subtitle || parsed.sottotitolo) === 'string' ? String(parsed.subtitle || parsed.sottotitolo).trim() : '',
+        complexity: typeof parsed.complexity === 'string' ? parsed.complexity.trim() : '',
+        code,
+        steps
+      }
+    };
+  }
+
   function looksLikeStreamingInteractiveBlock(languageLabel, codeText) {
     const lang = typeof languageLabel === 'string' ? languageLabel.trim().toLowerCase() : '';
     if (
@@ -1068,6 +1233,7 @@
       lang !== 'markdown' &&
       lang !== 'md' &&
       lang !== 'svg' &&
+      lang !== 'html' &&
       lang !== '' &&
       lang !== 'text' &&
       lang !== 'plaintext'
@@ -1079,24 +1245,29 @@
     if (trimmed.length < 8) return null;
 
     if (/<!--\s*gemini-ui\s*-->/i.test(trimmed) || /<!doctype\s+html/i.test(trimmed)) return 'html';
+    if (lang === 'html') return null;
     if (/^<svg[\s>]/i.test(trimmed)) return 'svg';
     if (MERMAID_START_RE.test(trimmed)) return 'mermaid';
     if (/^\s*\|.+\|\r?\n\s*\|[\s:|-]+\|/m.test(trimmed)) return 'table';
 
-    const head = trimmed.slice(0, 800);
+    const head = trimmed.slice(0, 2000);
     if (/^\s*\{[\s\S]*"(tables|tabelle|entities|entita)"\s*:/i.test(head)) return 'schema';
-    if (/^\s*\{[\s\S]*"(nodes|nodi)"\s*:/i.test(head)) return 'graph';
-    if (/^\s*\{[\s\S]*"steps"\s*:/i.test(head)) return 'flow';
+    if (/^\s*\{[\s\S]*"(functions|bode)"\s*:/i.test(head)) return 'plot';
+    if (/^\s*\{[\s\S]*"(pointers|stack|queue|complexity)"\s*:/i.test(head)) return 'trace';
+    if (/^\s*\{[\s\S]*"(nodes|nodi|edges|links|collegamenti)"\s*:/i.test(head)) return 'graph';
+    if (/^\s*\{[\s\S]*"(steps|passi)"\s*:/i.test(head)) return 'flow';
     if (/^\s*\{[\s\S]*"(kpis|bars)"\s*:/i.test(head)) return 'metrics';
     if (/^\s*\{[\s\S]*"(datasets|series)"\s*:/i.test(head)) return 'chart';
-    if (/^\s*\{[\s\S]*"(columns|headers|colonne)"\s*:/i.test(head)) return 'table';
-    if (/^\s*(?:\{|\[)[\s\S]*"(questions|domande|options|answers)"\s*:/i.test(head)) return 'quiz';
-    if (/^\s*\[\s*\{[\s\S]*"(front|term|q)"\s*:/i.test(head)) return 'flashcards';
+    if (/^\s*\{[\s\S]*"(columns|headers|colonne|rows|righe)"\s*:/i.test(head)) return 'table';
+    if (/^\s*(?:\{|\[)[\s\S]*"(questions|domande|domanda|options|scelte|answers|risposta)"\s*:/i.test(head)) return 'quiz';
+    if (/^\s*(?:\[\s*\{|\{[\s\S]*"cards"\s*:[\s\S]*\{)[\s\S]*"(front|term|termine|definizione|q)"\s*:/i.test(head)) return 'flashcards';
     if (/^#\s+\S+/.test(trimmed) && /^##\s+\S+/m.test(trimmed)) return 'markmap';
     return null;
   }
 
-  // Diagram requests, and words that say the subject is data (files, tables, feeds).
+  // Math/Bode plotter & Algorithm trace
+  const PLOT_RE = /\b(bode|pole-?zero|poli e zeri|funzione|function plot|derivative|derivata|integrale|integral|plot\s+f\(|grafico della funzione|curva di)\b/i;
+  const TRACE_RE = /\b(trace|traccia|dry run|step-by-step execution|esecuzione passo|algoritmo passo|quicksort|mergesort|binary search|ricerca binaria|dijkstra|bfs|dfs|dynamic programming)\b/i;
   const DIAGRAM_RE = /\b(schemes?|schematic|schemat\w*|diagrams?|diagramm\w*|architecture|architettura|workflow|flowchart|flow chart|blueprint|dependency|dependencies|dipendenz\w*)\b/i;
   const GANTT_RE = /\b(gh?antt?(\s*charts?)?|gh?an\s*charts?|timeline|piano di progetto|cronoprogramma|cronologia|roadmap|milestones?|tempistiche|sprint|pianificazion\w*|schedule|scheduling)\b/i;
   // "visual stuff", "visualizza", "make me understand"…
@@ -1144,9 +1315,11 @@
       return 'Do NOT generate an image. This is a data-analysis notebook: start with a `flow` code block of the pipeline, explain each plot and key output table in plain language (use a compact `table` or `chart` JSON block when it helps), and flag questionable steps.';
     }
 
+    // Leave quiz requests untouched so Gemini uses its built-in interactive Quiz UI.
     if (/\b(quiz|verifica|testami|domande a risposta|exam|test me|question me|esercitami|esercitazione|mettimi alla prova)\b/i.test(lower)) {
-      return 'Do NOT generate an image. Output an interactive `quiz` JSON block: [{"type":"mcq|truefalse|multi|short","q":"...","options":[...],"answer":0,"explanation":"..."}].';
+      return null;
     }
+
     if (/\b(flashcard|flashcards|flash card|flash cards|ripassa|ripasso|memorizza|memorizzare|study cards?|schede di studio)\b/i.test(lower)) {
       return 'Do NOT generate an image. Output a `flashcards` JSON array: [{"front":"...","back":"...","tag":"..."}].';
     }
@@ -1161,6 +1334,12 @@
       return 'Do NOT generate an image. Output a `mermaid` code block with a `gantt` chart (dateFormat YYYY-MM-DD, one section per phase, tasks with start date and duration or end date, milestones marked) inline in this chat (NOT in Canvas), then summarize the key dates and dependencies.';
     }
 
+    if (PLOT_RE.test(lower)) {
+      return 'Do NOT generate an image. Output a compact `plot` JSON block inline: {"title":"...","functions":[{"expr":"sin(a*x)*exp(-b*x)","label":"f(x)"}],"params":[{"name":"a","min":0.5,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} (or {"title":"Bode Plot","bode":{"zeros":[],"poles":[-1,-10],"gain":10}} for Bode magnitude/phase).';
+    }
+    if (TRACE_RE.test(lower)) {
+      return 'Do NOT generate an image. Output a compact `trace` JSON block inline: {"title":"...","complexity":"O(n log n) time · O(1) space","code":["line 0","line 1"],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}.';
+    }
     // "scheme/diagram of how X works" (English and Italian variants not covered above).
     if (DIAGRAM_RE.test(lower)) {
       if (DATA_CONTEXT_RE.test(lower)) {
@@ -1185,10 +1364,30 @@
       VISUAL_RE.test(lower) ||
       HOW_WORKS_RE.test(lower)
     ) {
-      return 'Do NOT generate an image. Structure the explanation in sections and include a single self-contained `html` code block starting with <!-- gemini-ui --> (dark #0d0d12 background, #16161f cards, interactive Canvas/SVG visual or slider simulator, no alert/localStorage) inline in this chat (NOT in Canvas or a separate document), in the visual section.';
+      return 'Do NOT generate an image. Structure the explanation in sections and combine compact specialized blocks inline in this chat (NOT in Canvas): use `metrics`, `chart`, `table`, `flow`, or `mermaid` for KPIs/charts/diagrams, and use an `html` code block starting with <!-- gemini-ui --> (dark #0d0d12 background, #16161f cards, interactive Canvas/SVG visual or slider simulator, no alert/localStorage) for custom interactive controls.';
     }
 
     return null;
+  }
+
+  function resolveAutoPromptDirective(userText, settings) {
+    const cfg = settings || DEFAULT_SETTINGS;
+    if (!cfg.autoUiPrompt || typeof userText !== 'string') {
+      return null;
+    }
+    const trimmed = userText.trim();
+    if (
+      trimmed.length < 15 ||
+      trimmed.split(/\s+/).length < 3 ||
+      /@inline-ui\b/i.test(trimmed) ||
+      /\b(quiz|verifica|testami|domande a risposta|exam|test me|question me|esercitami|esercitazione|mettimi alla prova)\b/i.test(trimmed) ||
+      /do not generate an image/i.test(trimmed) ||
+      /<!--\s*gemini-ui\s*-->/i.test(trimmed) ||
+      trimmed.includes('```')
+    ) {
+      return null;
+    }
+    return SKILL_MENTION;
   }
 
   return {
@@ -1200,6 +1399,7 @@
     MIN_HEIGHT,
     MAX_HEIGHT,
     DEFAULT_SETTINGS,
+    SKILL_MENTION,
     SAVED_INFO_PROMPT,
     isAllowedHostOrigin,
     clampHeight,
@@ -1214,7 +1414,10 @@
     parseMetricsSpec,
     parseQuizSpec,
     parseSchemaSpec,
+    parsePlotSpec,
+    parseTraceSpec,
     looksLikeStreamingInteractiveBlock,
-    detectIntentDirective
+    detectIntentDirective,
+    resolveAutoPromptDirective
   };
 });

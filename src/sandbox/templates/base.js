@@ -51,8 +51,56 @@
 </html>`;
   }
 
+  const KATEX_HEAD = [
+    '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" />',
+    '<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>'
+  ].join('\n');
+
+  // Safe DOM-based $...$ and $$...$$ KaTeX renderer (never uses innerHTML on untrusted text).
+  const KATEX_RENDER_JS = `<script>
+    window.giuRenderMath = function (rootEl) {
+      if (!rootEl || !window.katex) return;
+      var MATH_RE = /\\$\\$([\\s\\S]+?)\\$\\$|\\$([^\\s$\\n][^$\\n]*?[^\\s$\\n]|[^\\s$\\n])\\$/g;
+      var walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
+      var nodes = [];
+      var cur;
+      while ((cur = walker.nextNode())) {
+        if (!cur.nodeValue || cur.nodeValue.indexOf('$') === -1) continue;
+        var p = cur.parentElement;
+        if (p && p.closest('script, style, code, pre, .katex')) continue;
+        nodes.push(cur);
+      }
+      nodes.forEach(function (node) {
+        var text = node.nodeValue;
+        MATH_RE.lastIndex = 0;
+        var m = MATH_RE.exec(text);
+        if (!m) return;
+        var frag = document.createDocumentFragment();
+        var last = 0;
+        while (m) {
+          if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+          var display = m[1] !== undefined;
+          var tex = display ? m[1] : m[2];
+          var span = document.createElement('span');
+          try {
+            window.katex.render(tex, span, { throwOnError: false, displayMode: display });
+          } catch (_) {
+            span.textContent = m[0];
+          }
+          frag.appendChild(span);
+          last = m.index + m[0].length;
+          m = MATH_RE.exec(text);
+        }
+        if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+        if (node.parentNode) node.parentNode.replaceChild(frag, node);
+      });
+    };
+  </script>`;
+
   root.GeminiInlineTemplates = {
     BASE_DARK_CSS,
+    KATEX_HEAD,
+    KATEX_RENDER_JS,
     escapeHtml,
     buildSvgHtml,
     buildErrorHtml

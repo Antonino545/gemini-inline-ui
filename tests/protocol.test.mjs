@@ -18,7 +18,11 @@ const {
   parseFlowSpec,
   parseMetricsSpec,
   parseQuizSpec,
-  detectIntentDirective
+  parsePlotSpec,
+  parseTraceSpec,
+  looksLikeStreamingInteractiveBlock,
+  detectIntentDirective,
+  resolveAutoPromptDirective
 } = protocol;
 
 test('classifyCodeBlock: regular html snippet gets manual-button, not auto-render', () => {
@@ -377,8 +381,8 @@ test('parseQuizSpec: validates mcq, truefalse, multi, and short question types',
 });
 
 test('detectIntentDirective: routes user intents to compact no-image directives', () => {
-  // existing
-  assert.match(detectIntentDirective('Fammi un quiz sui controlli automatici'), /`quiz` JSON/);
+  // quiz prompts are left untouched so Gemini uses its built-in interactive Quiz UI
+  assert.equal(detectIntentDirective('Fammi un quiz sui controlli automatici'), null);
   assert.match(detectIntentDirective('Mostrami il grafico del moto armonico'), /`chart` JSON/);
   assert.match(detectIntentDirective('Confronta SPI vs I2C in una tabella'), /`table` JSON/);
   assert.match(detectIntentDirective('Spiegami passo passo il ciclo PID'), /<!-- gemini-ui -->/);
@@ -387,10 +391,10 @@ test('detectIntentDirective: routes user intents to compact no-image directives'
   assert.equal(detectIntentDirective('Ciao come stai?'), null);
   assert.equal(detectIntentDirective('Do NOT generate an image. Spiega'), null);
 
-  // quiz – new EN/IT patterns
-  assert.match(detectIntentDirective('Test me on photosynthesis'), /`quiz` JSON/);
-  assert.match(detectIntentDirective('Mettimi alla prova sulla Seconda Guerra Mondiale'), /`quiz` JSON/);
-  assert.match(detectIntentDirective('Fai un esercitazione sul ciclo di Krebs'), /`quiz` JSON/);
+  // quiz – left to Gemini native Quiz UI
+  assert.equal(detectIntentDirective('Test me on photosynthesis'), null);
+  assert.equal(detectIntentDirective('Mettimi alla prova sulla Seconda Guerra Mondiale'), null);
+  assert.equal(detectIntentDirective('Fai un esercitazione sul ciclo di Krebs'), null);
 
   // flashcards
   assert.match(detectIntentDirective('Create flash cards for Spanish vocabulary'), /`flashcards` JSON/);
@@ -442,4 +446,48 @@ test('detectIntentDirective: routes user intents to compact no-image directives'
   assert.equal(detectIntentDirective('Ciao come stai?'), null);
   assert.equal(detectIntentDirective('What is 2+2?'), null);
   assert.equal(detectIntentDirective('Do NOT generate an image. Spiega'), null);
+});
+
+test('looksLikeStreamingInteractiveBlock: detects partial interactive blocks during fast streaming', () => {
+  assert.equal(looksLikeStreamingInteractiveBlock('html', '<!-- gemini-ui --><div>loading'), 'html');
+  assert.equal(looksLikeStreamingInteractiveBlock('html', '<div>plain snippet'), null);
+  const longChartPrefix = `{"title":"${'x'.repeat(900)}","datasets":[{"label":"a","data":[1`;
+  assert.equal(looksLikeStreamingInteractiveBlock('json', longChartPrefix), 'chart');
+  assert.equal(looksLikeStreamingInteractiveBlock('code', '{"rows":[["a","b"]'), 'table');
+  assert.equal(looksLikeStreamingInteractiveBlock('json', '[{"termine":"TCP","definizione":"Protocol'), 'flashcards');
+  assert.equal(looksLikeStreamingInteractiveBlock('json', '[{"domanda":"Q1","scelte":["A","B"]'), 'quiz');
+});
+
+test('resolveAutoPromptDirective: on by default; inserts only @inline-ui without static intent directives', () => {
+  assert.equal(resolveAutoPromptDirective('Mostrami il grafico del moto armonico', DEFAULT_SETTINGS), protocol.SKILL_MENTION);
+  assert.equal(resolveAutoPromptDirective("Fammi un'analisi dei mercati globali", DEFAULT_SETTINGS), protocol.SKILL_MENTION);
+  assert.equal(resolveAutoPromptDirective('Fammi un quiz sui controlli automatici', DEFAULT_SETTINGS), null);
+  assert.equal(resolveAutoPromptDirective("Fammi un'analisi dei mercati globali @inline-ui", DEFAULT_SETTINGS), null);
+  assert.equal(resolveAutoPromptDirective('Ciao', DEFAULT_SETTINGS), null);
+  assert.equal(resolveAutoPromptDirective('What is 2+2?', DEFAULT_SETTINGS), null);
+  assert.equal(resolveAutoPromptDirective("Fammi un'analisi dei mercati globali", { ...DEFAULT_SETTINGS, autoUiPrompt: false }), null);
+});
+
+test('parsePlotSpec: validates function plots and Bode plots', () => {
+  const fnRes = parsePlotSpec('{"title":"Wave","functions":[{"expr":"sin(a*x)","label":"y"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-3,3],"derivative":true}');
+  assert.equal(fnRes.ok, true);
+  assert.equal(fnRes.spec.mode, 'fn');
+  assert.equal(fnRes.spec.functions[0].expr, 'sin(a*x)');
+
+  const bodeRes = parsePlotSpec('{"title":"LPF","bode":{"poles":[-10],"gain":10}}');
+  assert.equal(bodeRes.ok, true);
+  assert.equal(bodeRes.spec.mode, 'bode');
+  assert.deepEqual(bodeRes.spec.bode.poles, [-10]);
+
+  assert.equal(parsePlotSpec('{}').ok, false);
+});
+
+test('parseTraceSpec: validates algorithm trace steps and classifies trace blocks', () => {
+  const tr = parseTraceSpec('{"title":"Two Sum","complexity":"O(n)","code":["for i in nums:"],"steps":[{"line":0,"array":[2,7,11],"pointers":{"i":0},"vars":{"need":7},"note":"check 2"}]}');
+  assert.equal(tr.ok, true);
+  assert.equal(tr.spec.steps.length, 1);
+  assert.equal(classifyCodeBlock('trace', '{"steps":[{"line":0,"note":"x"}]}', DEFAULT_SETTINGS).format, 'trace');
+  assert.equal(classifyCodeBlock('code', '{"steps":[{"array":[1,2],"pointers":{"i":0},"note":"x"}]}', DEFAULT_SETTINGS).format, 'trace');
+  assert.match(detectIntentDirective('Plot a Bode diagram for H(s) = 1/(s+1)'), /`plot` JSON/);
+  assert.match(detectIntentDirective('Trace binary search step by step'), /`trace` JSON/);
 });

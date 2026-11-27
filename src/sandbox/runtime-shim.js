@@ -360,12 +360,23 @@
       cdnScripts.add(url);
       return m;
     });
+    const cdnStyles = new Set();
+    html.replace(/<link\s[^>]*\bhref="(https:\/\/[^"]+)"/gi, (m, url) => {
+      cdnStyles.add(url);
+      return m;
+    });
+    const styleSrc = cdnStyles.size > 0
+      ? `style-src 'unsafe-inline' ${Array.from(cdnStyles).join(' ')}`
+      : "style-src 'unsafe-inline'";
+    const fontSrc = cdnStyles.size > 0
+      ? 'font-src data: https://cdn.jsdelivr.net'
+      : 'font-src data:';
     const policy = [
       "default-src 'none'",
       `script-src 'nonce-${nonce}' ${Array.from(cdnScripts).join(' ')}`,
-      "style-src 'unsafe-inline'",
+      styleSrc,
       'img-src data: blob:',
-      'font-src data:',
+      fontSrc,
       'connect-src data: blob:',
       "base-uri 'none'",
       "form-action 'none'"

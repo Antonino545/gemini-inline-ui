@@ -203,7 +203,7 @@
 
     const out = [`# ${title}`, ''];
     const images = [];
-    const stats = { cells: nb.cells.length, codeCells: 0, markdownCells: 0, figures: 0, figuresAttached: 0, attachments: 0, sheets: 0, tables: 0, interactiveCharts: 0, widgets: 0, errors: 0 };
+    const stats = { cells: nb.cells.length, codeCells: 0, markdownCells: 0, equations: 0, figures: 0, figuresAttached: 0, attachments: 0, sheets: 0, tables: 0, interactiveCharts: 0, widgets: 0, errors: 0 };
     // Figures are numbered in order but only referenced at the end, once we know whether
     // they fit as single images or must be combined into sheets.
     const figures = [];
@@ -214,6 +214,8 @@
       const src = joinSource(cell.source).replace(/\s+$/, '');
       if (cell.cell_type === 'markdown') {
         stats.markdownCells += 1;
+        const eqMatches = src.match(/\$\$[\s\S]+?\$\$|\$[^\s$\n][^$\n]*?\$/g);
+        if (eqMatches) stats.equations += eqMatches.length;
         // Inline attachments (pasted images in markdown) are dropped; keep the text.
         if (src) out.push(src.replace(/!\[[^\]]*\]\(attachment:[^)]+\)/g, '_[image]_'), '');
         return;
@@ -322,13 +324,30 @@
   }
 
   // The instruction placed in Gemini's message box together with the attachments.
-  function notebookPrompt(fileName, stats) {
+  function notebookPrompt(fileName, stats, mode) {
     const nFig = stats.figuresAttached;
     let figs = ' (it has no figures)';
     if (nFig && stats.sheets) {
       figs = ` plus its ${nFig} figures combined into ${stats.attachments} images (each panel is labelled "Figure N", matching the Markdown)`;
     } else if (nFig) {
       figs = ` plus its ${nFig} figure${nFig === 1 ? '' : 's'} as images (figure-1, figure-2, …)`;
+    }
+    const base = `I attached my data-analysis notebook "${fileName}" converted to Markdown (code, outputs and ${stats.tables} result table${stats.tables === 1 ? '' : 's'})${figs}. Do NOT generate an image. `;
+    if (mode === 'audit') {
+      return (
+        base +
+        'Audit this notebook thoroughly for bugs and methodology issues: ' +
+        '1) Output a `metrics` JSON block summarizing code quality / risk checks ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}). ' +
+        '2) Check for data leakage, train/test split mistakes, missing NaN/dtype handling, shape mismatches, silent broadcasting, and misleading plots; cite exact In [n] cells.'
+      );
+    }
+    if (mode === 'quiz') {
+      return (
+        base +
+        'Help me test my understanding of this notebook: ' +
+        '1) Output an interactive `quiz` JSON block ([{"type":"mcq|truefalse|short","q":"...","options":[...],"answer":0,"explanation":"..."}]) covering its algorithms, equations, plots, and edge cases. ' +
+        '2) Add a short `flashcards` JSON array ([{front,back,tag}]) of the key concepts and formulas used.'
+      );
     }
     return (
       `I attached my data-analysis notebook "${fileName}" converted to Markdown (code, outputs and ${stats.tables} result table${stats.tables === 1 ? '' : 's'})${figs}. ` +

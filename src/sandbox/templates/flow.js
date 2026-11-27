@@ -5,7 +5,7 @@
   if (!T) {
     return;
   }
-  const { BASE_DARK_CSS } = T;
+  const { BASE_DARK_CSS, KATEX_HEAD, KATEX_RENDER_JS } = T;
 
   function buildFlowHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
@@ -58,6 +58,13 @@
     border-radius: 6px;
     padding: 2px 8px;
     margin-bottom: 10px;
+  }
+</style>
+${KATEX_HEAD}
+</head>
+<body>
+  <div class="flow-shell" id="flow-root"></div>
+  ${KATEX_RENDER_JS}
   }
   .loop-list {
     display: flex;
@@ -148,6 +155,7 @@
         }
         root.appendChild(card);
       });
+      if (window.giuRenderMath) window.giuRenderMath(root);
     })();
   </script>
 </body>

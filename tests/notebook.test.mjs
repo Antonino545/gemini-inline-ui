@@ -101,6 +101,15 @@ test('notebook: rejects non-notebook JSON, prompt mentions figures, asks for a f
   assert.equal(htmlTableToMarkdown('<p>no table</p>', { maxTableRows: 5, maxTableCols: 5 }), null);
 });
 
+test('notebook: supports audit and quiz prompt modes', () => {
+  const audit = notebookPrompt('eda.ipynb', { figuresAttached: 1, tables: 0 }, 'audit');
+  assert.match(audit, /`metrics` JSON/);
+  assert.match(audit, /data leakage/i);
+  const quiz = notebookPrompt('eda.ipynb', { figuresAttached: 0, tables: 1 }, 'quiz');
+  assert.match(quiz, /`quiz` JSON/);
+  assert.match(quiz, /`flashcards`/);
+});
+
 test('auto-UI: mentioning a notebook routes to the notebook explanation directive', () => {
   const P = require('../src/shared/protocol.js');
   assert.match(P.detectIntentDirective('can you explain my jupyter notebook?'), /`flow`/);

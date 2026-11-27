@@ -34,7 +34,7 @@
           <input type="checkbox" id="opt-showPromptChips" />
         </label>
         <label class="toggle-row">
-          <span>Auto-UI Intent Routing (Zero-Click)</span>
+          <span>Auto-insert @inline-ui skill</span>
           <input type="checkbox" id="opt-autoUiPrompt" />
         </label>
         <label class="toggle-row">
@@ -48,8 +48,11 @@
       </section>
 
       <section class="actions">
+        <p class="skill-hint">
+          Import <code>gemini-inline-ui-skill.zip</code> in <strong>Gemini → Customize → Skills</strong> as <code>@inline-ui</code>, then keep <em>Auto-insert @inline-ui skill</em> ON.
+        </p>
         <button id="copy-prompt-btn" type="button" class="primary-btn">
-          Copy Gemini Saved Info Prompt
+          Copy Compact Skill / Prompt
         </button>
         <span id="copy-status" class="copy-status"></span>
       </section>
