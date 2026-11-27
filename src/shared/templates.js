@@ -195,15 +195,43 @@
 <style>
   ${BASE_DARK_CSS}
   body { padding: 12px; }
-  .mm-bar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
+  .mm-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .mm-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .mm-bar button {
-    background: #1a1a28; color: #ececf1; border: 1px solid #2f2f45;
+    background: #1a1a28; color: #d4d4e8; border: 1px solid #2f2f45;
     border-radius: 7px; padding: 5px 10px; font-size: 12px; cursor: pointer;
   }
-  .mm-bar button:hover { background: #26263b; }
-  #mindmap { width: 100%; height: 460px; display: block; background: #11111a; border-radius: 10px; border: 1px solid #26263a; }
+  .mm-bar button:hover { background: #26263b; border-color: #4f46e5; }
+  .mm-bar button.active { background: rgba(139, 92, 246, 0.24); border-color: #8b5cf6; color: #ede9fe; font-weight: 600; }
+  .mm-auto-tag { font-size: 11px; color: #34d399; padding: 2px 7px; border-radius: 999px; background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3); }
+  #mindmap, #radial-svg { width: 100%; height: 440px; display: block; background: #11111a; border-radius: 10px; border: 1px solid #26263a; }
   .markmap-node text { fill: #ececf1 !important; font-family: Inter, system-ui, sans-serif !important; }
   .markmap-foreign { color: #ececf1 !important; }
+  .markmap-foreign code { background: #1f1f33 !important; color: #c4b5fd !important; padding: 1px 5px; border-radius: 4px; border: 1px solid #32324d; font-size: 0.9em; }
+  .cards-wrap { display: flex; flex-direction: column; gap: 12px; }
+  .cards-root {
+    background: linear-gradient(135deg, rgba(139,92,246,0.18), rgba(34,211,238,0.10));
+    border: 1px solid rgba(139,92,246,0.4); border-radius: 12px; padding: 12px 16px;
+    font-size: 15px; font-weight: 700; color: #f4f4f8; text-align: center;
+  }
+  .cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+  .branch-card {
+    background: #161622; border: 1px solid #2b2638; border-radius: 12px;
+    padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  }
+  .branch-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 13.5px; font-weight: 600; color: #f4f4f8; padding-bottom: 6px;
+    border-bottom: 1px solid #252236; cursor: pointer;
+  }
+  .branch-dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
+  .branch-items { display: flex; flex-direction: column; gap: 6px; }
+  .branch-item {
+    font-size: 12.5px; color: #d4d4e8; line-height: 1.45; padding: 6px 8px;
+    background: #11111a; border: 1px solid #232033; border-radius: 8px; overflow-wrap: anywhere;
+  }
+  .branch-item code { background: #1f1f33; color: #c4b5fd; padding: 1px 5px; border-radius: 4px; font-size: 11.5px; }
+  .branch-item strong { color: #f4f4f8; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.min.js" integrity="sha384-LxfWGZyh6PaLjBRPf7NWiEYs9Mn0UQ6ZmqbLLZhxlOBBNWF2a2K0Pfc5efkrNnhQ" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/markmap-lib@0.17.2/dist/browser/index.iife.js" integrity="sha384-vf0G3MyT6OuXjVoRy+JdDnO332+s7x3/fEXHv2IRkXPaCbWZ8Wph4Nkin1IzCK6Y" crossorigin="anonymous"></script>
@@ -211,23 +239,196 @@
 </head>
 <body>
   <div class="mm-bar">
-    <button id="fit-btn">Fit to view</button>
-    <button id="expand-btn">Expand all</button>
-    <button id="collapse-btn">Collapse all</button>
+    <div class="mm-group" id="style-btns">
+      <button data-style="cards" type="button">Cards</button>
+      <button data-style="tree" type="button">Tree</button>
+      <button data-style="radial" type="button">Radial</button>
+      <span class="mm-auto-tag" id="auto-tag"></span>
+    </div>
+    <div class="mm-group" id="tree-controls">
+      <button id="fit-btn" type="button">Fit to view</button>
+      <button id="expand-btn" type="button">Expand all</button>
+      <button id="collapse-btn" type="button">Collapse all</button>
+    </div>
   </div>
-  <svg id="mindmap"></svg>
+  <div id="cards-view" class="cards-wrap" style="display:none;"></div>
+  <svg id="mindmap" style="display:none;"></svg>
+  <svg id="radial-svg" style="display:none;"></svg>
   <script>
     (function () {
       var md = ${serializedMd};
-      if (!window.markmap || !window.markmap.Transformer || !window.markmap.Markmap) {
-        throw new Error('Failed to load Markmap library from CDN');
+      if (!window.markmap || !window.markmap.Transformer || !window.markmap.Markmap || !window.d3) {
+        throw new Error('Failed to load Markmap/D3 library from CDN');
       }
+      var PALETTE = ['#8b5cf6', '#22d3ee', '#34d399', '#fbbf24', '#f472b6', '#60a5fa'];
       var Transformer = window.markmap.Transformer;
       var Markmap = window.markmap.Markmap;
       var transformer = new Transformer();
       var transformed = transformer.transform(md);
       var root = transformed.root;
-      var mm = Markmap.create('#mindmap', { autoFit: true, colorFreezeLevel: 2 }, root);
+
+      function stripHtml(html) {
+        var tmp = document.createElement('div');
+        tmp.innerHTML = html || '';
+        return (tmp.textContent || '').trim();
+      }
+
+      var stats = { count: 0, totalLen: 0, leaves: 0 };
+      (function walk(n) {
+        stats.count += 1;
+        if (!n.children || n.children.length === 0) {
+          stats.leaves += 1;
+          stats.totalLen += stripHtml(n.content).length;
+        } else {
+          n.children.forEach(walk);
+        }
+      })(root);
+
+      var avgLeafLen = stats.leaves > 0 ? stats.totalLen / stats.leaves : 0;
+      var topBranches = (root.children || []).length;
+      var bestStyle = (avgLeafLen > 36 || stats.count >= 10)
+        ? 'cards'
+        : (topBranches >= 4 && avgLeafLen <= 28) ? 'radial' : 'tree';
+
+      document.getElementById('auto-tag').textContent = 'Auto: ' + bestStyle.toUpperCase();
+
+      var cardsEl = document.getElementById('cards-view');
+      var treeEl = document.getElementById('mindmap');
+      var radialEl = document.getElementById('radial-svg');
+      var treeControls = document.getElementById('tree-controls');
+
+      var mmInstance = null;
+      var radialRendered = false;
+
+      function renderCards() {
+        cardsEl.textContent = '';
+        var rootBanner = document.createElement('div');
+        rootBanner.className = 'cards-root';
+        rootBanner.textContent = stripHtml(root.content) || 'Mind Map';
+        cardsEl.appendChild(rootBanner);
+
+        var grid = document.createElement('div');
+        grid.className = 'cards-grid';
+        (root.children || []).forEach(function (branch, bi) {
+          var color = PALETTE[bi % PALETTE.length];
+          var card = document.createElement('div');
+          card.className = 'branch-card';
+
+          var head = document.createElement('div');
+          head.className = 'branch-head';
+          var left = document.createElement('span');
+          left.textContent = stripHtml(branch.content);
+          var dot = document.createElement('span');
+          dot.className = 'branch-dot';
+          dot.style.background = color;
+          head.appendChild(left);
+          head.appendChild(dot);
+
+          var items = document.createElement('div');
+          items.className = 'branch-items';
+          function collectLeaves(node, list) {
+            if (!node.children || node.children.length === 0) {
+              list.push(node);
+            } else {
+              if (node !== branch) list.push(node);
+              node.children.forEach(function (c) { collectLeaves(c, list); });
+            }
+          }
+          var leafList = [];
+          collectLeaves(branch, leafList);
+          leafList.forEach(function (lf) {
+            var row = document.createElement('div');
+            row.className = 'branch-item';
+            row.style.borderLeft = '2px solid ' + color;
+            row.innerHTML = lf.content || '';
+            items.appendChild(row);
+          });
+
+          head.addEventListener('click', function () {
+            items.style.display = items.style.display === 'none' ? 'flex' : 'none';
+          });
+
+          card.appendChild(head);
+          card.appendChild(items);
+          grid.appendChild(card);
+        });
+        cardsEl.appendChild(grid);
+      }
+
+      function renderTree() {
+        if (!mmInstance) {
+          mmInstance = Markmap.create('#mindmap', { autoFit: true, colorFreezeLevel: 2 }, root);
+        } else {
+          mmInstance.fit();
+        }
+      }
+
+      function renderRadial() {
+        if (radialRendered) return;
+        radialRendered = true;
+        var d3 = window.d3;
+        var svg = d3.select('#radial-svg');
+        var width = 760, height = 440, radius = 175;
+        svg.attr('viewBox', [-width / 2, -height / 2, width, height]);
+        var g = svg.append('g');
+        svg.call(d3.zoom().scaleExtent([0.4, 3]).on('zoom', function (e) { g.attr('transform', e.transform); }));
+
+        var hier = d3.hierarchy(root);
+        d3.tree().size([2 * Math.PI, radius]).separation(function (a, b) {
+          return (a.parent === b.parent ? 1 : 2) / (a.depth || 1);
+        })(hier);
+
+        g.append('g')
+          .attr('fill', 'none')
+          .attr('stroke', '#3b3b54')
+          .attr('stroke-width', 1.5)
+          .selectAll('path')
+          .data(hier.links())
+          .join('path')
+          .attr('d', d3.linkRadial().angle(function (d) { return d.x; }).radius(function (d) { return d.y; }));
+
+        var node = g.append('g')
+          .selectAll('g')
+          .data(hier.descendants())
+          .join('g')
+          .attr('transform', function (d) {
+            return 'rotate(' + ((d.x * 180) / Math.PI - 90) + ') translate(' + d.y + ',0)';
+          });
+
+        node.append('circle')
+          .attr('r', function (d) { return d.depth === 0 ? 7 : 4.5; })
+          .attr('fill', function (d) { return PALETTE[d.depth % PALETTE.length]; });
+
+        node.append('text')
+          .attr('dy', '0.31em')
+          .attr('x', function (d) { return d.x < Math.PI === !d.children ? 8 : -8; })
+          .attr('text-anchor', function (d) { return d.x < Math.PI === !d.children ? 'start' : 'end'; })
+          .attr('transform', function (d) { return d.x >= Math.PI ? 'rotate(180)' : null; })
+          .attr('font-size', 11)
+          .attr('fill', '#ececf1')
+          .text(function (d) {
+            var t = stripHtml(d.data.content);
+            return t.length > 26 ? t.slice(0, 24) + '…' : t;
+          });
+      }
+
+      function setStyle(style) {
+        Array.prototype.forEach.call(document.querySelectorAll('#style-btns button'), function (b) {
+          b.classList.toggle('active', b.dataset.style === style);
+        });
+        cardsEl.style.display = style === 'cards' ? 'flex' : 'none';
+        treeEl.style.display = style === 'tree' ? 'block' : 'none';
+        radialEl.style.display = style === 'radial' ? 'block' : 'none';
+        treeControls.style.display = style === 'tree' ? 'flex' : 'none';
+
+        if (style === 'cards') renderCards();
+        else if (style === 'tree') renderTree();
+        else if (style === 'radial') renderRadial();
+      }
+
+      Array.prototype.forEach.call(document.querySelectorAll('#style-btns button'), function (b) {
+        b.addEventListener('click', function () { setStyle(b.dataset.style); });
+      });
 
       function toggleAll(node, fold) {
         if (node.children && node.children.length) {
@@ -236,19 +437,21 @@
         }
       }
 
-      document.getElementById('fit-btn').addEventListener('click', function () { mm.fit(); });
+      document.getElementById('fit-btn').addEventListener('click', function () { if (mmInstance) mmInstance.fit(); });
       document.getElementById('expand-btn').addEventListener('click', function () {
+        if (!mmInstance) return;
         toggleAll(root, false);
-        mm.setData(root);
-        mm.fit();
+        mmInstance.setData(root);
+        mmInstance.fit();
       });
       document.getElementById('collapse-btn').addEventListener('click', function () {
-        if (root.children) {
-          root.children.forEach(function (c) { toggleAll(c, true); });
-        }
-        mm.setData(root);
-        mm.fit();
+        if (!mmInstance) return;
+        if (root.children) root.children.forEach(function (c) { toggleAll(c, true); });
+        mmInstance.setData(root);
+        mmInstance.fit();
       });
+
+      setStyle(bestStyle);
     })();
   </script>
 </body>
