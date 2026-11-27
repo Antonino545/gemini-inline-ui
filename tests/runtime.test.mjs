@@ -140,6 +140,14 @@ test('strict policy: meta CSP comes first, our scripts get the nonce, CDN files 
   assert.ok(!/connect-src[^;]*https/.test(out), 'no network access');
 });
 
+test('strict policy: external stylesheet links (KaTeX) are allowed in style-src and font-src', () => {
+  const { applyStrictPolicy } = globalThis.GeminiInlineRuntimeShim;
+  const html = '<!DOCTYPE html><html><head><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" /></head><body><script>run()</script></body></html>';
+  const out = applyStrictPolicy(html, 'N0NCE');
+  assert.match(out, /style-src 'unsafe-inline' https:\/\/cdn\.jsdelivr\.net\/npm\/katex@0\.16\.11\/dist\/katex\.min\.css;/);
+  assert.match(out, /font-src data: https:\/\/cdn\.jsdelivr\.net;/);
+});
+
 test('protocol: EXPORT_HTML_RESULT must carry a non-empty HTML string', () => {
   assert.equal(P.validateMessage(msg('EXPORT_HTML', {}), 'w1').ok, true);
   assert.equal(P.validateMessage(msg('EXPORT_HTML_RESULT', { html: '<!DOCTYPE html><p>x</p>' }), 'w1').ok, true);

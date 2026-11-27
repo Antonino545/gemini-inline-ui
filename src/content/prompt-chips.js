@@ -18,14 +18,24 @@
         'Do NOT generate an image. Output a compact `chart` JSON block inline: {"type":"line|bar|pie|area","title":"...","labels":[...],"datasets":[{"label":"...","data":[...]}]}.'
     },
     {
-      label: 'Quiz',
+      label: 'Math / Bode Plot',
       directive:
-        'Do NOT generate an image. Output a `quiz` JSON block mixing question types: [{"type":"mcq","q":"...","options":["A","B","C"],"answer":0,"explanation":"..."},{"type":"truefalse","q":"...","answer":true,"explanation":"..."},{"type":"short","q":"...","answer":"...","hint":"...","explanation":"..."}].'
+        'Do NOT generate an image. Output a compact `plot` JSON block inline: {"title":"...","functions":[{"expr":"sin(a*x)*exp(-0.2*x)","label":"f(x)"}],"params":[{"name":"a","min":0.5,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} (or {"title":"Bode Plot","bode":{"zeros":[],"poles":[-1,-10],"gain":10}}).'
+    },
+    {
+      label: 'Algorithm Trace',
+      directive:
+        'Do NOT generate an image. Output a compact `trace` JSON block inline: {"title":"...","complexity":"O(n log n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}.'
     },
     {
       label: 'Flashcards',
       directive:
         'Do NOT generate an image. Output a flashcards code block containing a JSON array of [{ "front": "...", "back": "...", "tag": "..." }].'
+    },
+    {
+      label: 'Formula Sheet',
+      directive:
+        'Do NOT generate an image. Output a compact `table` JSON block ({"title":"Formula Sheet","columns":["Name","Formula (LaTeX $...$)","Variables / Units","Notes"],"rows":[[...]]}) summarizing the key formulas and edge cases.'
     }
   ];
 
@@ -127,26 +137,78 @@
     return new File([blob], name, { type: 'image/png' });
   }
 
+  function createPillMenu(label, title, items) {
+    const wrap = document.createElement('span');
+    wrap.className = 'giu-menu-wrap';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'giu-chip';
+    btn.textContent = `${label} ▾`;
+    btn.title = title;
+
+    const menu = document.createElement('div');
+    menu.className = 'giu-menu giu-hidden';
+
+    items.forEach((item) => {
+      const opt = document.createElement('button');
+      opt.type = 'button';
+      opt.className = 'giu-menu-item';
+      opt.textContent = item.label;
+      opt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        menu.classList.add('giu-hidden');
+        item.onSelect();
+      });
+      menu.appendChild(opt);
+    });
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = menu.classList.contains('giu-hidden');
+      document.querySelectorAll('.giu-menu').forEach((m) => m.classList.add('giu-hidden'));
+      if (willOpen) {
+        if (!menu.parentNode) document.body.appendChild(menu);
+        const r = btn.getBoundingClientRect();
+        menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 190))}px`;
+        menu.style.bottom = `${Math.max(8, window.innerHeight - r.top + 6)}px`;
+        menu.classList.remove('giu-hidden');
+      }
+    });
+
+    document.addEventListener('click', () => menu.classList.add('giu-hidden'));
+    wrap.appendChild(btn);
+    return { wrap, btn };
+  }
+
   // Notebook chip: the user picks an .ipynb; we convert it locally (notebook.js) and attach
   // a compact Markdown version plus the figures as real images, then add an explain prompt.
   function createNotebookChip() {
     const nbMod = root.GeminiInlineNotebook;
     if (!nbMod) return null;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'giu-chip';
-    btn.textContent = 'Notebook';
-    btn.title = 'Attach a Jupyter notebook (.ipynb) with its figures and tables, ready for Gemini to explain';
+    let selectedMode = 'explain';
     const picker = document.createElement('input');
     picker.type = 'file';
     picker.accept = '.ipynb,application/x-ipynb+json';
     picker.style.display = 'none';
+    let menuBtn = null;
     function flash(text) {
-      btn.textContent = text;
+      if (!menuBtn) return;
+      menuBtn.textContent = text;
       setTimeout(() => {
-        btn.textContent = 'Notebook';
+        menuBtn.textContent = 'Notebook ▾';
       }, 3500);
     }
+    const { wrap, btn } = createPillMenu(
+      'Notebook',
+      'Attach a Jupyter notebook (.ipynb) in Explain, Audit, or Quiz mode',
+      [
+        { label: 'Explain Notebook', onSelect: () => { selectedMode = 'explain'; picker.click(); } },
+        { label: 'Audit (Bugs / Leakage)', onSelect: () => { selectedMode = 'audit'; picker.click(); } },
+        { label: 'Quiz from Notebook', onSelect: () => { selectedMode = 'quiz'; picker.click(); } }
+      ]
+    );
+    menuBtn = btn;
     picker.addEventListener('change', async () => {
       const file = picker.files && picker.files[0];
       picker.value = '';
@@ -175,7 +237,7 @@
         flash('Could not attach files');
         return;
       }
-      insertDirective(nbMod.notebookPrompt(file.name, digest.stats));
+      insertDirective(nbMod.notebookPrompt(file.name, digest.stats, selectedMode));
       // Gemini can silently drop an upload (observed once with 10 files): check and say so.
       await new Promise((resolve) => setTimeout(resolve, 3000));
       const attached = document.querySelectorAll(S.ATTACHMENT_CHIP).length - chipsBefore;
@@ -186,9 +248,6 @@
       const s = digest.stats;
       flash(`Attached: ${s.figuresAttached} figure${s.figuresAttached === 1 ? '' : 's'}${s.sheets ? ` in ${s.attachments} images` : ''}, ${s.tables} table${s.tables === 1 ? '' : 's'}`);
     });
-    btn.addEventListener('click', () => picker.click());
-    const wrap = document.createElement('span');
-    wrap.appendChild(btn);
     wrap.appendChild(picker);
     return wrap;
   }
@@ -240,14 +299,15 @@
     });
     bar.appendChild(autoBtn);
 
-    CHIPS.forEach((chip) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'giu-chip';
-      btn.textContent = chip.label;
-      btn.addEventListener('click', () => insertDirective(chip.directive));
-      bar.appendChild(btn);
-    });
+    const { wrap: insertMenu } = createPillMenu(
+      '+ Insert UI',
+      'Insert a UI format directive into your prompt',
+      CHIPS.map((chip) => ({
+        label: chip.label,
+        onSelect: () => insertDirective(chip.directive)
+      }))
+    );
+    bar.appendChild(insertMenu);
 
     const notebookChip = createNotebookChip();
     if (notebookChip) bar.appendChild(notebookChip);
@@ -256,6 +316,18 @@
   }
 
   let routerInstalled = false;
+  const RULES_REFRESH_INTERVAL = 6;
+
+  function countResponsesInChat() {
+    const primary = document.querySelectorAll('model-response').length;
+    if (primary > 0) return primary;
+    return document.querySelectorAll(S.MODEL_RESPONSE).length;
+  }
+
+  function shouldIncludeFullRulesInChat() {
+    const count = countResponsesInChat();
+    return count === 0 || count % RULES_REFRESH_INTERVAL === 0;
+  }
 
   function installAutoRouter(getSettings) {
     if (routerInstalled) return;
@@ -274,7 +346,10 @@
       const input = findComposerInput();
       if (!input) return;
       const text = getComposerText(input);
-      const directive = protocol.detectIntentDirective(text);
+      const includeFullRules = shouldIncludeFullRulesInChat();
+      const directive = protocol.resolveAutoPromptDirective
+        ? protocol.resolveAutoPromptDirective(text, settings, { includeFullRules })
+        : protocol.detectIntentDirective(text);
       if (directive) {
         insertDirective(directive);
       }

@@ -108,3 +108,18 @@ body {
   text-align: center;
   color: #34d399;
 }
+
+.skill-hint {
+  margin: 0 0 4px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #9ca3af;
+}
+
+.skill-hint code {
+  background: #1b1b29;
+  color: #ddd6fe;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 10.5px;
+}

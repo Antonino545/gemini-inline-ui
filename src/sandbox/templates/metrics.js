@@ -5,7 +5,7 @@
   if (!T) {
     return;
   }
-  const { BASE_DARK_CSS } = T;
+  const { BASE_DARK_CSS, KATEX_HEAD, KATEX_RENDER_JS } = T;
 
   function buildMetricsHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
@@ -37,9 +37,11 @@
   .bar-fill { height: 100%; border-radius: 999px; transition: width 300ms ease; }
   .m-footer { font-size: 11.5px; color: #8b8ca3; padding-top: 2px; }
 </style>
+${KATEX_HEAD}
 </head>
 <body>
   <div class="m-shell" id="m-root"></div>
+  ${KATEX_RENDER_JS}
   <script>
     (function () {
       var spec = ${serialized};
@@ -125,6 +127,7 @@
         }
         root.appendChild(barsCard);
       }
+      if (window.giuRenderMath) window.giuRenderMath(root);
     })();
   </script>
 </body>

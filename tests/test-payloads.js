@@ -196,6 +196,16 @@
       name: '13. SVG with an embedded script (must be blocked)',
       lang: 'svg',
       code: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60"><rect width="200" height="60" rx="10" fill="#161622" stroke="#8b5cf6"/><text x="100" y="36" fill="#ececf1" text-anchor="middle" font-size="16">SVG widget</text><script>document.title = 'SVG-SCRIPT-RAN';</script></svg>`
+    },
+    {
+      name: '14. Math Function & Integral Plot',
+      lang: 'plot',
+      code: `{"title":"Damped Oscillation","functions":[{"expr":"sin(a*x)*exp(-0.2*x)","label":"f(x)"}],"params":[{"name":"a","label":"Frequency a","min":1,"max":6,"step":0.2,"value":2.4}],"xRange":[0,10],"derivative":true,"integral":[0,3.14]}`
+    },
+    {
+      name: '15. Algorithm Trace',
+      lang: 'trace',
+      code: `{"title":"Binary Search","complexity":"O(log n) time · O(1) space","code":["while l <= r:","  mid = (l + r) // 2","  if arr[mid] == target: return mid"],"steps":[{"line":0,"array":[2,5,8,12,16],"pointers":{"l":0,"r":4},"vars":{"target":12},"note":"Initialize bounds"},{"line":1,"array":[2,5,8,12,16],"highlights":[2],"pointers":{"l":0,"mid":2,"r":4},"vars":{"mid":2,"val":8},"note":"8 < 12, search right half"},{"line":2,"array":[2,5,8,12,16],"highlights":[3],"pointers":{"l":3,"mid":3,"r":4},"vars":{"mid":3,"val":12},"note":"Found target at index 3"}]}`
     }
   ];
 

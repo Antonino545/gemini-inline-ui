@@ -5,7 +5,7 @@
   if (!T) {
     return;
   }
-  const { BASE_DARK_CSS } = T;
+  const { BASE_DARK_CSS, KATEX_HEAD, KATEX_RENDER_JS } = T;
 
   function buildFlashcardsHtml(cards) {
     const serialized = JSON.stringify(cards).replace(/</g, '\\u003c');
@@ -55,13 +55,19 @@
   button.primary { background: rgba(139,92,246,0.2); border-color: rgba(139,92,246,0.5); color: #ddd6fe; }
   button.got-btn { border-color: rgba(52,211,153,0.4); color: #6ee7b7; }
   button.rev-btn { border-color: rgba(251,191,36,0.4); color: #fcd34d; }
+  button.sm-btn { padding: 4px 9px; font-size: 11px; }
+  button.sm-btn.active { background: rgba(139,92,246,0.24); border-color: #8b5cf6; color: #ede9fe; }
 </style>
+${KATEX_HEAD}
 </head>
 <body>
   <div class="deck-shell" tabindex="0" id="deck-shell">
     <div class="deck-top">
       <span id="counter">Card 1 / ${cards.length}</span>
       <div class="stats">
+        <button id="filter-btn" class="sm-btn" type="button" title="Show only Review/Unseen cards">Hard/Unseen</button>
+        <button id="shuffle-btn" class="sm-btn" type="button" title="Shuffle deck">Shuffle</button>
+        <button id="anki-btn" class="sm-btn" type="button" title="Export as Anki CSV">Anki .csv</button>
         <span class="pill got" id="got-count">Got it: 0</span>
         <span class="pill rev" id="rev-count">Review: 0</span>
       </div>
@@ -93,9 +99,12 @@
       </div>
     </div>
   </div>
+  ${KATEX_RENDER_JS}
   <script>
     (function () {
       var cards = ${serialized};
+      var order = cards.map(function (_, i) { return i; });
+      var filterHard = false;
       var idx = 0;
       var flipped = false;
       var status = new Array(cards.length).fill(null);
@@ -117,25 +126,40 @@
       var backTag = document.getElementById('back-tag');
       var gotCount = document.getElementById('got-count');
       var revCount = document.getElementById('rev-count');
+      var filterBtn = document.getElementById('filter-btn');
+
+      function activeIndices() {
+        if (!filterHard) return order;
+        var sub = order.filter(function (ci) { return status[ci] !== 'got'; });
+        return sub.length > 0 ? sub : order;
+      }
 
       function render() {
-        var c = cards[idx];
+        var visible = activeIndices();
+        if (idx >= visible.length) idx = 0;
+        var cardIdx = visible[idx];
+        var c = cards[cardIdx];
         frontText.textContent = c.front;
         backText.textContent = c.back;
         frontTag.textContent = c.tag || 'Card';
         backTag.textContent = c.tag || 'Card';
-        counterEl.textContent = 'Card ' + (idx + 1) + ' / ' + cards.length;
-        fillEl.style.width = (((idx + 1) / cards.length) * 100) + '%';
+        counterEl.textContent = 'Card ' + (idx + 1) + ' / ' + visible.length;
+        fillEl.style.width = (((idx + 1) / visible.length) * 100) + '%';
         cardEl.classList.toggle('flipped', flipped);
         var got = status.filter(function (s) { return s === 'got'; }).length;
         var rev = status.filter(function (s) { return s === 'rev'; }).length;
         gotCount.textContent = 'Got it: ' + got;
         revCount.textContent = 'Review: ' + rev;
-        store.save({ idx: idx, status: status });
+        if (window.giuRenderMath) {
+          window.giuRenderMath(frontText);
+          window.giuRenderMath(backText);
+        }
+        store.save({ idx: cardIdx, status: status });
       }
 
       function go(delta) {
-        idx = (idx + delta + cards.length) % cards.length;
+        var visible = activeIndices();
+        idx = (idx + delta + visible.length) % visible.length;
         flipped = false;
         render();
       }
@@ -151,12 +175,43 @@
       document.getElementById('prev-btn').addEventListener('click', function () { go(-1); });
       document.getElementById('next-btn').addEventListener('click', function () { go(1); });
       document.getElementById('got-btn').addEventListener('click', function () {
-        status[idx] = 'got';
+        var visible = activeIndices();
+        status[visible[idx]] = 'got';
         go(1);
       });
       document.getElementById('rev-btn').addEventListener('click', function () {
-        status[idx] = 'rev';
+        var visible = activeIndices();
+        status[visible[idx]] = 'rev';
         go(1);
+      });
+      filterBtn.addEventListener('click', function () {
+        filterHard = !filterHard;
+        filterBtn.classList.toggle('active', filterHard);
+        idx = 0; flipped = false;
+        render();
+      });
+      document.getElementById('shuffle-btn').addEventListener('click', function () {
+        for (var i = order.length - 1; i > 0; i -= 1) {
+          var j = Math.floor(Math.random() * (i + 1));
+          var tmp = order[i]; order[i] = order[j]; order[j] = tmp;
+        }
+        idx = 0; flipped = false;
+        render();
+      });
+      document.getElementById('anki-btn').addEventListener('click', function () {
+        var rows = [['Front', 'Back', 'Tag']].concat(cards.map(function (c) {
+          return [c.front || '', c.back || '', c.tag || ''];
+        }));
+        var csv = rows.map(function (r) {
+          return r.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(',');
+        }).join('\\n');
+        var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.download = 'gemini-flashcards-anki.csv';
+        a.href = url;
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
       });
 
       window.addEventListener('keydown', function (e) {

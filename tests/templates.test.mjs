@@ -41,6 +41,20 @@ const DOCS = {
       { id: 'stop_times', name: 'stop_times.txt', fields: [{ name: 'trip_id', key: 'FK' }] }
     ],
     links: [{ from: 'trips.trip_id', to: 'stop_times.trip_id' }]
+  })),
+  plot: () => T.buildPlotHtml(parsed(P.parsePlotSpec, {
+    title: 'Damped Sine',
+    functions: [{ expr: 'sin(a*x)*exp(-0.2*x)', label: 'f(x)' }],
+    params: [{ name: 'a', min: 1, max: 5, value: 2 }],
+    xRange: [0, 10],
+    derivative: true,
+    integral: [0, 3.14]
+  })),
+  trace: () => T.buildTraceHtml(parsed(P.parseTraceSpec, {
+    title: 'Binary Search',
+    complexity: 'O(log n)',
+    code: ['while l <= r:', '  mid = (l + r) // 2'],
+    steps: [{ line: 0, array: [1, 3, 5, 7], pointers: { l: 0, r: 3 }, vars: { target: 5 }, note: 'init' }]
   }))
 };
 

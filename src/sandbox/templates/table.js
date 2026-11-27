@@ -5,7 +5,7 @@
   if (!T) {
     return;
   }
-  const { BASE_DARK_CSS } = T;
+  const { BASE_DARK_CSS, KATEX_HEAD, KATEX_RENDER_JS } = T;
 
   function buildTableHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
@@ -56,6 +56,7 @@
   tr:last-child td { border-bottom: 0; }
   tr:hover td { background: rgba(139, 92, 246, 0.08); }
 </style>
+${KATEX_HEAD}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
 </head>
 <body>
@@ -291,6 +292,7 @@
           });
           bodyEl.appendChild(tr);
         });
+        if (window.giuRenderMath) window.giuRenderMath(bodyEl);
       }
 
       document.getElementById('tbl-search').addEventListener('input', function (e) {
@@ -314,6 +316,7 @@
       render();
     })();
   </script>
+  ${KATEX_RENDER_JS}
 </body>
 </html>`;
   }
