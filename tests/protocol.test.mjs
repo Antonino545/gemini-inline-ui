@@ -16,7 +16,8 @@ const {
   parseGraphSpec,
   parseTableSpec,
   parseFlowSpec,
-  parseMetricsSpec
+  parseMetricsSpec,
+  parseQuizSpec
 } = protocol;
 
 test('classifyCodeBlock: regular html snippet gets manual-button, not auto-render', () => {
@@ -332,4 +333,34 @@ test('classifyCodeBlock: detects metrics/chart/table/flow/flashcards even when G
     format: 'flashcards',
     mode: 'auto-render'
   });
+
+  const quizJson = JSON.stringify([{ q: '2+2?', options: ['3', '4'], answer: 1 }]);
+  assert.deepEqual(classifyCodeBlock('Code', quizJson, DEFAULT_SETTINGS), {
+    format: 'quiz',
+    mode: 'auto-render'
+  });
+});
+
+test('parseQuizSpec: validates mcq, truefalse, multi, and short question types', () => {
+  const valid = parseQuizSpec(
+    JSON.stringify({
+      title: 'Control Theory Check',
+      questions: [
+        { type: 'mcq', q: 'Pole slope?', options: ['-20 dB/dec', '-40 dB/dec'], answer: 0, explanation: '1 pole = -20 dB/dec' },
+        { type: 'truefalse', q: 'Nyquist requires fs > 2B?', answer: true },
+        { type: 'multi', q: 'Select full-duplex buses:', options: ['SPI', 'I2C', 'UART'], answers: [0, 2] },
+        { type: 'short', q: 'Unit of capacitance?', answer: 'Farad', accept: ['F', 'Farad'] }
+      ]
+    })
+  );
+  assert.equal(valid.ok, true);
+  assert.equal(valid.spec.questions.length, 4);
+  assert.equal(valid.spec.questions[0].kind, 'mcq');
+  assert.equal(valid.spec.questions[1].kind, 'truefalse');
+  assert.equal(valid.spec.questions[1].answer, 0);
+  assert.equal(valid.spec.questions[2].kind, 'multi');
+  assert.equal(valid.spec.questions[3].kind, 'short');
+
+  assert.equal(parseQuizSpec(JSON.stringify([])).ok, false);
+  assert.equal(parseQuizSpec(JSON.stringify([{ q: 'Missing opts', type: 'mcq' }])).ok, false);
 });

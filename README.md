@@ -9,12 +9,13 @@ A Manifest V3 Chrome Extension that renders **OpenIntelligentUI / ChatGPT-style 
   - **`metrics`**: Side-by-side KPI stat cards + color-coded horizontal progress/score bars.
   - **`chart`**: Interactive Chart.js v4 (`bar`, `line`, `area`, `pie`, `doughnut`, `radar`, `scatter`) with optional header/footer KPIs, live type switcher, **Table** toggle, and PNG export.
   - **`table`**: Sortable, filterable dark-mode data tables with CSV export and **1-click `Table | Bar | Line | Radar | Pie` comparison switcher**.
+  - **`quiz`**: Interactive multi-type quiz runner (**Multiple Choice**, **True / False**, **Multi-Select**, **Short Answer**) with instant explanations and **"Retry Mistakes"** mode.
   - **`flashcards`**: Keyboard-navigable (`←`, `→`, `Space`) 3D flip-card study deck with progress & review counters.
   - **`markmap`**: Interactive, collapsible, zoomable radial/tree mind maps.
   - **`mermaid`**: Hand-drawn (`look: 'handDrawn'`) dark-mode diagrams with pan/zoom and PNG export.
   - **`html` / `svg`**: Self-contained interactive HTML/Tailwind/JS widgets (auto-rendered when starting with `<!-- gemini-ui -->` or `<!DOCTYPE html>`, or via a non-intrusive `"Render UI"` button).
 - **Inline Controls**: Every widget includes `Code / UI` toggle, `Reload`, `Fullscreen` modal (`Esc` to close), and `Download .html`.
-- **Quick-Prompt Chips**: 1-click study chips above Gemini's composer (`Visual Scheme`, `Mind Map`, `Flashcards`, `Flow / Metrics / Chart`, `Interactive Simulator`).
+- **Quick-Prompt Chips**: 1-click study chips above Gemini's composer (`Visual Scheme`, `Mind Map`, `Flashcards`, `Quiz`, `Flow / Metrics / Chart`, `Interactive Simulator`).
 
 ## Security Architecture
 
