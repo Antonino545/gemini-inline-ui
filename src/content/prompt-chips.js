@@ -3,32 +3,19 @@
 
   const CHIPS = [
     {
-      label: 'Visual Scheme',
+      label: 'Chart',
       directive:
-        'Do NOT generate an image. Output a self-contained html code block starting with <!-- gemini-ui --> as a dark-mode interactive visual scheme.'
-    },
-    {
-      label: 'Mind Map',
-      directive: 'Do NOT generate an image. Output a markmap code block with a clean hierarchical bullet outline.'
-    },
-    {
-      label: 'Flashcards',
-      directive: 'Do NOT generate an image. Output a flashcards code block containing a JSON array of [{ "front": "...", "back": "...", "tag": "..." }].'
+        'Do NOT generate an image. Output a compact `chart` JSON block inline: {"type":"line|bar|pie|area","title":"...","labels":[...],"datasets":[{"label":"...","data":[...]}]}.'
     },
     {
       label: 'Quiz',
       directive:
-        'Do NOT generate an image. Output a `quiz` JSON block mixing question types: [{"type":"mcq","q":"...","options":["A","B","C"],"answer":0,"explanation":"..."},{"type":"truefalse","q":"...","answer":true,"explanation":"..."},{"type":"multi","q":"...","options":["..."],"answers":[0,1],"explanation":"..."},{"type":"short","q":"...","answer":"...","hint":"...","explanation":"..."}].'
+        'Do NOT generate an image. Output a `quiz` JSON block mixing question types: [{"type":"mcq","q":"...","options":["A","B","C"],"answer":0,"explanation":"..."},{"type":"truefalse","q":"...","answer":true,"explanation":"..."},{"type":"short","q":"...","answer":"...","hint":"...","explanation":"..."}].'
     },
     {
-      label: 'Flow / Metrics / Chart',
+      label: 'Flashcards',
       directive:
-        'Do NOT generate an image. Use compact JSON code blocks inline: `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area","title","labels":[],"datasets":[{"label","data":[]}]}), or `table` ({"title","columns":[],"rows":[[]]}).'
-    },
-    {
-      label: 'Interactive Simulator',
-      directive:
-        'Do NOT generate an image. Output a self-contained html code block starting with <!-- gemini-ui --> featuring interactive controls, sliders, or step-by-step simulation.'
+        'Do NOT generate an image. Output a flashcards code block containing a JSON array of [{ "front": "...", "back": "...", "tag": "..." }].'
     }
   ];
 
