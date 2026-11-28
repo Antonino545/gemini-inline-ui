@@ -6,6 +6,8 @@ const {
   CHANNEL,
   MESSAGE_TYPES,
   DEFAULT_SETTINGS,
+  FONT_PRESETS,
+  COLOR_PALETTES,
   isAllowedHostOrigin,
   clampHeight,
   createMessage,
@@ -470,4 +472,83 @@ test('parseRecipeSpec: validates ingredients, steps, auto-timers and classifies 
   assert.equal(parseRecipeSpec('{"ingredients":["Eggs"],"steps":["Beat"],"image":"https://example.com/pasta.jpg"}').spec.image, 'https://example.com/pasta.jpg');
   assert.equal(parseRecipeSpec('{"ingredients":["Eggs"],"steps":["Beat"],"image":"data:image/jpeg;base64,AA=="}').spec.image, 'data:image/jpeg;base64,AA==');
   assert.equal(parseRecipeSpec('{"ingredients":[]}').ok, false);
+});
+
+test('parseFlowSpec: preserves sanitized step, group, item, and top-level images', () => {
+  const res = parseFlowSpec(JSON.stringify({
+    title: 'Day Trips',
+    image: 'https://example.com/milan.jpg',
+    imageCaption: 'Milan',
+    steps: [
+      { title: 'Overview', desc: 'Pick a route', image: 'javascript:alert(1)' },
+      {
+        title: 'Option 1: Lake Como',
+        items: [
+          { text: 'Morning in Varenna', image: 'https://lh3.googleusercontent.com/varenna.jpg', caption: 'Varenna' },
+          'Afternoon ferry'
+        ]
+      },
+      {
+        loop: 'Repeat stops',
+        image: 'data:image/png;base64,AA==',
+        items: [{ text: 'Take photo', photo: 'http://insecure.example/x.jpg' }]
+      }
+    ]
+  }));
+  assert.equal(res.ok, true);
+  assert.equal(res.spec.image, 'https://example.com/milan.jpg');
+  assert.equal(res.spec.imageCaption, 'Milan');
+  assert.equal(res.spec.steps[0].image, undefined);
+  assert.deepEqual(res.spec.steps[1].items[0], {
+    text: 'Morning in Varenna',
+    image: 'https://lh3.googleusercontent.com/varenna.jpg',
+    caption: 'Varenna'
+  });
+  assert.equal(res.spec.steps[1].items[1], 'Afternoon ferry');
+  assert.equal(res.spec.steps[2].image, 'data:image/png;base64,AA==');
+  assert.equal(res.spec.steps[2].items[0], 'Take photo');
+});
+
+test('autoConvertAll: disabled by default and auto-renders svg, plain html, and mermaid when enabled', () => {
+  assert.equal(DEFAULT_SETTINGS.autoConvertAll, false);
+  assert.equal(classifyCodeBlock('svg', '<svg><circle/></svg>', DEFAULT_SETTINGS).mode, 'manual-button');
+  assert.equal(classifyCodeBlock('html', '<div>snippet</div>', DEFAULT_SETTINGS).mode, 'manual-button');
+
+  const allOn = Object.assign({}, DEFAULT_SETTINGS, { autoRender: false, autoRenderMermaid: false, autoConvertAll: true });
+  assert.equal(classifyCodeBlock('svg', '<svg><circle/></svg>', allOn).mode, 'auto-render');
+  assert.equal(classifyCodeBlock('html', '<div>snippet</div>', allOn).mode, 'auto-render');
+  assert.equal(classifyCodeBlock('mermaid', 'graph TD\nA-->B', allOn).mode, 'auto-render');
+  assert.equal(classifyCodeBlock('chart', '{"type":"bar","labels":["a"],"datasets":[{"label":"s","data":[1]}]}', allOn).mode, 'auto-render');
+});
+
+test('FONT_PRESETS and COLOR_PALETTES: defaults and RENDER_PAYLOAD validation', () => {
+  assert.equal(DEFAULT_SETTINGS.font, 'sans');
+  assert.equal(DEFAULT_SETTINGS.palette, 'violet');
+  assert.ok(FONT_PRESETS.dyslexic && /OpenDyslexic/.test(FONT_PRESETS.dyslexic.stack));
+  assert.ok(FONT_PRESETS.dyslexic.letterSpacing);
+  assert.ok(COLOR_PALETTES.emerald && COLOR_PALETTES.emerald.primary === '#10b981');
+
+  const valid = validateMessage(
+    createMessage(MESSAGE_TYPES.RENDER_PAYLOAD, {
+      instanceId: 'w1',
+      format: 'chart',
+      code: '{}',
+      theme: 'dark',
+      palette: 'emerald',
+      font: 'dyslexic'
+    }),
+    'w1'
+  );
+  assert.equal(valid.ok, true);
+
+  const badPalette = validateMessage(
+    createMessage(MESSAGE_TYPES.RENDER_PAYLOAD, {
+      instanceId: 'w1',
+      format: 'chart',
+      code: '{}',
+      palette: 123
+    }),
+    'w1'
+  );
+  assert.equal(badPalette.ok, false);
 });

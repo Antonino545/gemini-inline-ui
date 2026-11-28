@@ -1,5 +1,28 @@
+@font-face {
+  font-family: "OpenDyslexic";
+  src: url("../fonts/OpenDyslexic-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "OpenDyslexic";
+  src: url("../fonts/OpenDyslexic-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 * {
   box-sizing: border-box;
+}
+
+body,
+body * {
+  font-family: var(--giu-font, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif) !important;
+  letter-spacing: var(--giu-letter-spacing, normal) !important;
+  word-spacing: var(--giu-word-spacing, normal) !important;
 }
 
 body {
@@ -7,7 +30,6 @@ body {
   width: 320px;
   background: #0d0d12;
   color: #ececf1;
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 .popup-shell {
@@ -25,12 +47,12 @@ body {
   padding-bottom: 12px;
 }
 
-.logo-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #8b5cf6, #22d3ee);
+.popup-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   flex-shrink: 0;
+  display: block;
 }
 
 .popup-header h1 {
@@ -68,113 +90,53 @@ body {
   border-radius: 6px;
   padding: 3px 6px;
   font-size: 12px;
+  font-family: inherit;
+}
+
+.toggle-row select:focus {
+  outline: none;
+  border-color: var(--giu-accent, #8b5cf6);
 }
 
 .toggle-row input[type="checkbox"] {
-  accent-color: #8b5cf6;
+  accent-color: var(--giu-accent, #8b5cf6);
   width: 16px;
   height: 16px;
   cursor: pointer;
 }
 
-.actions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid #242134;
+.toggle-row-palette {
+  cursor: default;
 }
 
-.primary-btn {
-  width: 100%;
-  background: rgba(139, 92, 246, 0.22);
-  color: #ede9fe;
-  border: 1px solid rgba(139, 92, 246, 0.5);
-  border-radius: 8px;
-  padding: 9px 12px;
-  font-size: 12.5px;
-  font-weight: 600;
+.palette-swatches {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.swatch-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  padding: 0;
   cursor: pointer;
-  transition: background 140ms ease;
+  transition: transform 120ms ease, box-shadow 120ms ease;
 }
 
-.primary-btn:hover {
-  background: rgba(139, 92, 246, 0.34);
+.swatch-btn:hover {
+  transform: scale(1.1);
 }
 
-.copy-status {
-  min-height: 16px;
-  font-size: 11px;
-  text-align: center;
-  color: #34d399;
+.swatch-btn.active {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px var(--giu-accent, #8b5cf6);
 }
 
-.skill-hint {
-  margin: 0 0 4px;
-  font-size: 11px;
-  line-height: 1.45;
-  color: #9ca3af;
-}
-
-.skill-hint code {
-  background: #1b1b29;
-  color: #ddd6fe;
-  padding: 1px 4px;
-  border-radius: 4px;
-  font-size: 10.5px;
-}
-
-.setup-banner {
-  background: rgba(139, 92, 246, 0.12);
-  border: 1px solid rgba(139, 92, 246, 0.35);
-  border-radius: 10px;
-  padding: 10px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.setup-banner.hidden {
-  display: none;
-}
-
-.setup-banner-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: #ede9fe;
-}
-
-.setup-banner-text {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.45;
-  color: #d7d7e6;
-}
-
-.setup-banner-text code {
-  background: #1b1b29;
-  color: #ddd6fe;
-  padding: 1px 4px;
-  border-radius: 4px;
-  font-size: 10.5px;
-}
-
-.setup-banner-actions {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.setup-dismiss-btn {
-  background: rgba(139, 92, 246, 0.25);
-  color: #ede9fe;
-  border: 1px solid rgba(139, 92, 246, 0.5);
-  border-radius: 6px;
-  padding: 4px 10px;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.setup-dismiss-btn:hover {
-  background: rgba(139, 92, 246, 0.38);
-}
+.swatch-violet { background: linear-gradient(135deg, #8b5cf6, #22d3ee); }
+.swatch-ocean { background: linear-gradient(135deg, #3b82f6, #2dd4bf); }
+.swatch-emerald { background: linear-gradient(135deg, #10b981, #38bdf8); }
+.swatch-amber { background: linear-gradient(135deg, #f59e0b, #fb7185); }
+.swatch-rose { background: linear-gradient(135deg, #f43f5e, #a78bfa); }
+.swatch-slate { background: linear-gradient(135deg, #64748b, #38bdf8); }

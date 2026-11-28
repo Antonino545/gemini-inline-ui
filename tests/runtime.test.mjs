@@ -63,6 +63,55 @@ test('buildFlowSpecFromBlocks: converts structured markdown sections and loops i
 
   // Short/trivial lists should not trigger the flow button.
   assert.equal(buildFlowSpecFromBlocks([{ kind: 'list', items: ['Milk', 'Eggs', 'Bread'] }]), null);
+
+  // Colons inside $...$ math must not split a standalone list step in half.
+  const mathList = buildFlowSpecFromBlocks([
+    { kind: 'text', text: `${'Intro '.repeat(26)}$a + b + c + d + e$` },
+    { kind: 'list', items: [
+      'Map $f: A \\to B$ for every node in the graph',
+      'Check $g: X \\to Y$ before pushing to queue',
+      'Prune if $t + h(u) > T_{\\max}$ across all edges',
+      'Stop when destination $v = v_{\\text{target}}$ is popped'
+    ] }
+  ]);
+  assert.ok(mathList);
+  assert.equal(mathList.steps[0].title, 'Map $f: A \\to B$ for every node in the graph');
+  assert.equal(mathList.steps[0].desc, '');
+  assert.ok(!mathList.subtitle.endsWith('$a…') && !/\$(?:[^$]*)$/.test(mathList.subtitle.replace(/\$\$/g, '')), 'subtitle must not leave an unclosed $');
+
+  // Images before headings, before list items, and inside standalone image-only sections.
+  const imgFlow = buildFlowSpecFromBlocks([
+    { kind: 'image', url: 'https://example.com/hero.jpg', caption: 'Milan' },
+    { kind: 'text', text: 'Three day-trip options from Milan.' },
+    { kind: 'heading', text: 'Option 1: Lake Como' },
+    { kind: 'text', text: 'Lakeside drive and ferry.' },
+    { kind: 'image', url: 'https://example.com/varenna.jpg', caption: 'Varenna' },
+    { kind: 'list', items: ['Morning: Drive to Varenna'] },
+    { kind: 'image', url: 'https://example.com/bellagio.jpg', caption: 'Bellagio' },
+    { kind: 'list', items: ['Midday: Ferry to Bellagio', 'Afternoon: Return'] },
+    { kind: 'heading', text: 'Option 2: Bergamo' },
+    { kind: 'image', url: 'https://example.com/bergamo.jpg', caption: 'Città Alta' },
+    { kind: 'heading', text: 'Option 3: Lake Iseo' },
+    { kind: 'list', items: ['Ferry to Monte Isola'] }
+  ]);
+  assert.ok(imgFlow);
+  assert.equal(imgFlow.image, 'https://example.com/hero.jpg');
+  assert.equal(imgFlow.imageCaption, 'Milan');
+  assert.equal(imgFlow.steps.length, 3);
+  assert.deepEqual(imgFlow.steps[0].items[0], {
+    text: 'Morning: Drive to Varenna',
+    image: 'https://example.com/varenna.jpg',
+    caption: 'Varenna'
+  });
+  assert.deepEqual(imgFlow.steps[0].items[1], {
+    text: 'Midday: Ferry to Bellagio',
+    image: 'https://example.com/bellagio.jpg',
+    caption: 'Bellagio'
+  });
+  assert.equal(imgFlow.steps[0].items[2], 'Afternoon: Return');
+  assert.equal(imgFlow.steps[1].kind, undefined);
+  assert.equal(imgFlow.steps[1].image, 'https://example.com/bergamo.jpg');
+  assert.equal(imgFlow.steps[1].caption, 'Città Alta');
 });
 
 test('insertIntoFullDocument: inserts right after <head>', () => {
@@ -82,6 +131,7 @@ test('insertIntoFullDocument: keeps doctype first when there is no head or body'
   assert.ok(out.startsWith('<!DOCTYPE html>\n<script>'), out);
 });
 
+require('../src/shared/dyslexic-font.js');
 require('../src/sandbox/theme.js');
 const { applyTheme, lightColor } = globalThis.GeminiInlineTheme;
 
@@ -118,6 +168,27 @@ test('theme: light flips tinted dark rgba surfaces but only softens black shadow
   const [, r, g, b, a] = toLight('rgba(22, 22, 34, 0.92)').match(/rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/);
   assert.ok(Math.min(r, g, b) > 220, 'toolbar surface becomes light');
   assert.equal(a, '0.92');
+});
+
+test('theme: applyTheme applies color palette and dyslexia/serif font presets cleanly', () => {
+  const sample = '<!DOCTYPE html><html><head><style>body{background:#0d0d12;color:#ececf1;font-family:Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;border-color:#8b5cf6;background:rgba(139, 92, 246, 0.24);}</style></head><body><p>Hi</p></body></html>';
+  assert.equal(applyTheme(sample, { theme: 'dark', palette: 'violet', font: 'sans' }), sample);
+
+  const emeraldDyslexic = applyTheme(sample, { theme: 'dark', palette: 'emerald', font: 'dyslexic' });
+  assert.ok(emeraldDyslexic.includes('#10b981'));
+  assert.ok(emeraldDyslexic.includes('rgba(16, 185, 129, 0.24)'));
+  assert.ok(!emeraldDyslexic.includes('#8b5cf6'));
+  assert.ok(emeraldDyslexic.includes('OpenDyslexic'));
+  assert.ok(emeraldDyslexic.includes('data:font/woff2;base64,'));
+  assert.ok(emeraldDyslexic.includes('!important'));
+  assert.ok(emeraldDyslexic.includes('svg text, svg tspan'));
+  assert.ok(emeraldDyslexic.includes('Chart.defaults.font.family'));
+  assert.ok(emeraldDyslexic.includes('letter-spacing: 0.035em !important'));
+
+  const roseLight = applyTheme(sample, { theme: 'light', palette: 'rose', font: 'serif' });
+  assert.ok(!roseLight.includes('#8b5cf6'));
+  assert.ok(!roseLight.includes('#f43f5e'), 'rose dark primary gets light-adjusted');
+  assert.ok(roseLight.includes('Georgia'));
 });
 
 test('fix request names the format, quotes the error and the start of the block', () => {

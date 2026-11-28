@@ -110,9 +110,76 @@
       .replace(/color-scheme:\s*dark/g, 'color-scheme: light');
   }
 
-  function applyTheme(html, theme) {
-    return theme === 'light' ? toLight(html) : html;
+  const VIOLET_ACCENT_RE = /#(?:8b5cf6|a78bfa|c4b5fd|ddd6fe|ede9fe|251e3e|22d3ee)\b/gi;
+  const VIOLET_RGBA_RE = /rgba\(\s*139\s*,\s*92\s*,\s*246\s*,\s*([\d.]+)\s*\)/g;
+
+  function applyPalette(html, paletteId) {
+    const P = root.GeminiInlineUIProtocol;
+    const palettes = P && P.COLOR_PALETTES;
+    const pal = palettes && paletteId && palettes[paletteId];
+    if (!pal || pal.id === 'violet') {
+      return String(html);
+    }
+    const map = {
+      '#8b5cf6': pal.primary,
+      '#a78bfa': pal.soft,
+      '#c4b5fd': pal.bright,
+      '#ddd6fe': pal.muted,
+      '#ede9fe': pal.tint,
+      '#251e3e': pal.surface,
+      '#22d3ee': pal.secondary
+    };
+    return String(html)
+      .replace(VIOLET_ACCENT_RE, (hex) => map[hex.toLowerCase()] || hex)
+      .replace(VIOLET_RGBA_RE, (_, a) => `rgba(${pal.rgb}, ${a})`);
   }
 
-  root.GeminiInlineTheme = { applyTheme, lightColor, toLight };
+  function applyFont(html, fontId) {
+    const P = root.GeminiInlineUIProtocol;
+    const fonts = P && P.FONT_PRESETS;
+    const preset = fonts && fontId && fonts[fontId];
+    if (!preset || preset.id === 'sans') {
+      return String(html);
+    }
+    let out = String(html)
+      .replace(/Inter,\s*-apple-system,\s*BlinkMacSystemFont,\s*"Segoe UI",\s*Roboto,\s*sans-serif/g, preset.stack)
+      .replace(/Inter,\s*system-ui,\s*sans-serif/g, preset.stack)
+      .replace(/ui-monospace,\s*monospace/g, preset.stack);
+    const dyslexicCss =
+      preset.id === 'dyslexic' && root.GeminiInlineDyslexicFont && root.GeminiInlineDyslexicFont.css
+        ? `${root.GeminiInlineDyslexicFont.css} `
+        : '';
+    const rules = [
+      `${dyslexicCss}html, body, body *:not(.katex):not(.katex *), svg text, svg tspan { font-family: ${preset.stack} !important; }`
+    ];
+    if (preset.letterSpacing || preset.wordSpacing) {
+      const sp = [];
+      if (preset.letterSpacing) sp.push(`letter-spacing: ${preset.letterSpacing} !important;`);
+      if (preset.wordSpacing) sp.push(`word-spacing: ${preset.wordSpacing} !important;`);
+      rules.push(`html, body, body *:not(.katex):not(.katex *), svg text, svg tspan { ${sp.join(' ')} }`);
+    }
+    if (preset.lineHeight) {
+      rules.push(`body { line-height: ${preset.lineHeight} !important; }`);
+    }
+    const styleTag = `<style id="giu-font-override">${rules.join(' ')}</style>`;
+    const chartScript = `<script>if (window.Chart && Chart.defaults && Chart.defaults.font) { Chart.defaults.font.family = ${JSON.stringify(preset.stack)}; }</script>`;
+    const inject = `${styleTag}\n${chartScript}`;
+    if (/<\/head>/i.test(out)) {
+      out = out.replace(/<\/head>/i, `${inject}\n</head>`);
+    } else {
+      out = `${inject}\n${out}`;
+    }
+    return out;
+  }
+
+  function applyTheme(html, themeOrOptions) {
+    const opts = typeof themeOrOptions === 'string'
+      ? { theme: themeOrOptions }
+      : (themeOrOptions && typeof themeOrOptions === 'object' ? themeOrOptions : {});
+    let out = applyPalette(html, opts.palette);
+    out = applyFont(out, opts.font);
+    return opts.theme === 'light' ? toLight(out) : out;
+  }
+
+  root.GeminiInlineTheme = { applyTheme, applyPalette, applyFont, lightColor, toLight };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

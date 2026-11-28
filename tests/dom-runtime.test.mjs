@@ -59,6 +59,12 @@ function createMockDom() {
     if (sel.startsWith('.')) {
       return el.classList.contains(sel.slice(1));
     }
+    const attrIdx = sel.indexOf('[');
+    if (attrIdx > 0 && sel.endsWith(']')) {
+      const base = sel.slice(0, attrIdx);
+      const attrPart = sel.slice(attrIdx);
+      return matchesSimple(el, base) && matchesSimple(el, attrPart);
+    }
     if (sel.startsWith('[')) {
       const m = sel.match(/^\[([^\]=]+)(?:="([^"]*)")?\]$/);
       if (!m) return false;
@@ -534,6 +540,12 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
     assert.equal(doc.documentElement.classList.contains('giu-theme-light'), true);
     assert.equal(rec.iframe.contentWindow.posted.at(-1).theme, 'light');
 
+    // Palette & font switch triggers re-render with updated appearance
+    M.setAppearance({ theme: 'light', palette: 'emerald', font: 'dyslexic' });
+    await Promise.resolve();
+    assert.equal(rec.iframe.contentWindow.posted.at(-1).palette, 'emerald');
+    assert.equal(rec.iframe.contentWindow.posted.at(-1).font, 'dyslexic');
+
     // RENDER_ERROR shows error banner
     win.dispatchMessage(
       P.createMessage(P.MESSAGE_TYPES.RENDER_ERROR, { instanceId: rec.instanceId, message: 'Bad JSON', line: 3 }),
@@ -740,4 +752,363 @@ test('base.js PHOTO_BANNER_JS: gates https images behind click and loads data:im
   const dataHost = doc.createElement('div');
   win.giuRenderBannerPhoto(dataHost, 'data:image/png;base64,AA==', 'Inline');
   assert.ok(dataHost.querySelector('img'));
+});
+
+test('detector.js: restores KaTeX / math-inline formulas cleanly in structured flows and tables', () => {
+  const { doc } = createMockDom();
+  const prevDoc = globalThis.document;
+  globalThis.document = doc;
+  try {
+    delete require.cache[require.resolve('../src/content/detector.js')];
+    require('../src/content/detector.js');
+    const { createDetector } = globalThis.GeminiInlineUIDetector;
+
+    function makeKatex(tex, { useDataMath = true, display = false } = {}) {
+      const wrap = doc.createElement(display ? 'math-block' : 'math-inline');
+      if (useDataMath) wrap.setAttribute('data-math', tex);
+      const katex = doc.createElement('span');
+      katex.className = display ? 'katex-display' : 'katex';
+      const mathml = doc.createElement('span');
+      mathml.className = 'katex-mathml';
+      const math = doc.createElement('math');
+      const ann = doc.createElement('annotation');
+      ann.setAttribute('encoding', 'application/x-tex');
+      ann.textContent = tex;
+      math.appendChild(doc.createTextNode('rendered-mathml'));
+      math.appendChild(ann);
+      mathml.appendChild(math);
+      const html = doc.createElement('span');
+      html.className = 'katex-html';
+      html.textContent = 'rendered-html';
+      katex.appendChild(mathml);
+      katex.appendChild(html);
+      wrap.appendChild(katex);
+      return wrap;
+    }
+
+    const resp = doc.createElement('model-response');
+    const md = doc.createElement('div');
+    md.className = 'markdown';
+
+    const sections = [
+      { h: '1. Fiumicino (FCO)', liTex: 't + t_{\\text{volo}} + h(\\text{Londra} \\rightarrow \\text{Roma})' },
+      { h: '2. Roma Termini', liTex: '\\Delta t > 0' },
+      { h: '3. Filtri WBS 4.2', liTex: 'v \\neq \\text{Roma Termini}', useDataMath: false }
+    ];
+    sections.forEach((s) => {
+      const h3 = doc.createElement('h3');
+      h3.textContent = s.h;
+      const p = doc.createElement('p');
+      p.appendChild(doc.createTextNode('Valore '));
+      p.appendChild(makeKatex('h(u)', { useDataMath: s.useDataMath !== false }));
+      p.appendChild(doc.createTextNode(' calcolato.'));
+      const ul = doc.createElement('ul');
+      const li = doc.createElement('li');
+      li.appendChild(doc.createTextNode('Formula: '));
+      li.appendChild(makeKatex(s.liTex, { useDataMath: s.useDataMath !== false }));
+      ul.appendChild(li);
+      md.appendChild(h3);
+      md.appendChild(p);
+      md.appendChild(ul);
+    });
+    resp.appendChild(md);
+
+    // Table with KaTeX formula in cell
+    const tbl = doc.createElement('table');
+    const tr1 = doc.createElement('tr');
+    const th1 = doc.createElement('th'); th1.textContent = 'Filter';
+    const th2 = doc.createElement('th'); th2.textContent = 'Condition';
+    tr1.appendChild(th1); tr1.appendChild(th2);
+    const tr2 = doc.createElement('tr');
+    const td1 = doc.createElement('td'); td1.textContent = 'Target Pruning';
+    const td2 = doc.createElement('td');
+    td2.appendChild(makeKatex('t + h(v) \\le t_{\\text{best}}'));
+    tr2.appendChild(td1); tr2.appendChild(td2);
+    tbl.appendChild(tr1); tbl.appendChild(tr2);
+    resp.appendChild(tbl);
+
+    doc.body.appendChild(resp);
+
+    const readyFlows = [];
+    const readyTables = [];
+    const detector = createDetector({
+      getSettings: () => P.DEFAULT_SETTINGS,
+      onFlowReady: (info) => readyFlows.push(info),
+      onTableReady: (info) => readyTables.push(info)
+    });
+    detector.scan();
+
+    assert.equal(readyFlows.length, 1);
+    const { spec } = readyFlows[0];
+    assert.equal(spec.steps[0].desc, 'Valore $h(u)$ calcolato.');
+    assert.equal(spec.steps[0].items[0], 'Formula: $t + t_{\\text{volo}} + h(\\text{Londra} \\rightarrow \\text{Roma})$');
+    assert.equal(spec.steps[1].items[0], 'Formula: $\\Delta t > 0$');
+    assert.equal(spec.steps[2].items[0], 'Formula: $v \\neq \\text{Roma Termini}$');
+    assert.ok(!JSON.stringify(spec).includes('rendered-mathml'));
+    assert.ok(!JSON.stringify(spec).includes('rendered-html'));
+
+    assert.equal(readyTables.length, 1);
+    assert.equal(readyTables[0].spec.rows[0][1], '$t + h(v) \\le t_{\\text{best}}$');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+test('detector.js: structured flow extracts rich-list-card & figure images while ignoring Google Maps chrome & hidden map tables', () => {
+  const { doc } = createMockDom();
+  const prevDoc = globalThis.document;
+  globalThis.document = doc;
+  try {
+    delete require.cache[require.resolve('../src/content/detector.js')];
+    require('../src/content/detector.js');
+    const { createDetector } = globalThis.GeminiInlineUIDetector;
+
+    const resp = doc.createElement('model-response');
+    const md = doc.createElement('div');
+    md.className = 'markdown markdown-main-panel';
+
+    // 1. Google Maps attachment with map tiles, tool logo, pins, and hidden shortcuts table
+    const mapAttach = doc.createElement('div');
+    mapAttach.className = 'attachment-container';
+    const mapRespEl = doc.createElement('response-element');
+    const mapsEl = doc.createElement('maps');
+    const attr = doc.createElement('attribution-container');
+    const logo = doc.createElement('img');
+    logo.className = 'tool-logo';
+    logo.setAttribute('src', 'https://www.gstatic.com/images/branding/productlogos/maps_2025/logo.png');
+    attr.appendChild(logo);
+    const gmStyle = doc.createElement('div');
+    gmStyle.className = 'gm-style';
+    const tile = doc.createElement('img');
+    tile.setAttribute('src', 'https://maps.googleapis.com/maps/vt?pb=123');
+    const pin = doc.createElement('img');
+    pin.setAttribute('src', 'https://maps.gstatic.com/mapfiles/api-3/images/spotlight-poi3_hdpi.png');
+    gmStyle.appendChild(tile);
+    gmStyle.appendChild(pin);
+    const mapShortcuts = doc.createElement('div');
+    mapShortcuts.className = 'LGLeeN-keyboard-shortcuts-view';
+    const mapTbl = doc.createElement('table');
+    const mtr1 = doc.createElement('tr');
+    const mth1 = doc.createElement('th'); mth1.textContent = 'Keystroke';
+    const mth2 = doc.createElement('th'); mth2.textContent = 'Action';
+    mtr1.appendChild(mth1); mtr1.appendChild(mth2);
+    const mtr2 = doc.createElement('tr');
+    const mtd1 = doc.createElement('td'); mtd1.textContent = '←';
+    const mtd2 = doc.createElement('td'); mtd2.textContent = 'Move left';
+    mtr2.appendChild(mtd1); mtr2.appendChild(mtd2);
+    mapTbl.appendChild(mtr1); mapTbl.appendChild(mtr2);
+    mapShortcuts.appendChild(mapTbl);
+    mapsEl.appendChild(attr);
+    mapsEl.appendChild(gmStyle);
+    mapsEl.appendChild(mapShortcuts);
+    mapRespEl.appendChild(mapsEl);
+    mapAttach.appendChild(mapRespEl);
+    md.appendChild(mapAttach);
+
+    const intro = doc.createElement('p');
+    intro.textContent = 'Three distinct day-trip options leaving from Milan.';
+    md.appendChild(intro);
+
+    function makePlaceCard(titleText, thumbUrl) {
+      const wrap = doc.createElement('div');
+      wrap.className = 'attachment-container';
+      const re = doc.createElement('response-element');
+      const card = doc.createElement('rich-list-card');
+      const tw = doc.createElement('div');
+      tw.className = 'thumbnail-wrapper';
+      const img = doc.createElement('img');
+      img.className = 'thumbnail';
+      img.setAttribute('src', thumbUrl);
+      tw.appendChild(img);
+      const details = doc.createElement('div');
+      details.className = 'details';
+      const titleDiv = doc.createElement('div');
+      titleDiv.className = 'title';
+      titleDiv.textContent = titleText;
+      const star = doc.createElement('img');
+      star.className = 'row-icon';
+      star.setAttribute('src', 'https://www.gstatic.com/gemini/maps/star.png');
+      details.appendChild(titleDiv);
+      details.appendChild(star);
+      card.appendChild(tw);
+      card.appendChild(details);
+      re.appendChild(card);
+      wrap.appendChild(re);
+      return wrap;
+    }
+
+    // Option 1 with 2 place cards paired to list items
+    const h1 = doc.createElement('h3');
+    h1.textContent = 'Option 1: Lake Como';
+    const p1 = doc.createElement('p');
+    p1.textContent = 'Scenic lakeside drive and ferry.';
+    md.appendChild(h1);
+    md.appendChild(p1);
+    md.appendChild(makePlaceCard('Varenna', 'https://lh3.googleusercontent.com/varenna'));
+    const ul1 = doc.createElement('ul');
+    const li1 = doc.createElement('li'); li1.textContent = 'Morning: Drive north to Varenna';
+    ul1.appendChild(li1);
+    md.appendChild(ul1);
+    md.appendChild(makePlaceCard('Bellagio', 'https://lh3.googleusercontent.com/bellagio'));
+    const ul2 = doc.createElement('ul');
+    const li2 = doc.createElement('li'); li2.textContent = 'Midday: Ferry to Bellagio';
+    ul2.appendChild(li2);
+    md.appendChild(ul2);
+
+    // Option 2 with standalone figure image
+    const h2 = doc.createElement('h3');
+    h2.textContent = 'Option 2: Bergamo Alta';
+    const fig = doc.createElement('figure');
+    const figImg = doc.createElement('img');
+    figImg.setAttribute('src', 'https://lh3.googleusercontent.com/bergamo');
+    const figCap = doc.createElement('figcaption');
+    figCap.textContent = 'Mura Veneziane';
+    fig.appendChild(figImg);
+    fig.appendChild(figCap);
+    const ul3 = doc.createElement('ul');
+    const li3 = doc.createElement('li'); li3.textContent = 'Walk along the Venetian walls';
+    ul3.appendChild(li3);
+    md.appendChild(h2);
+    md.appendChild(fig);
+    md.appendChild(ul3);
+
+    // Option 3 text-only
+    const h3 = doc.createElement('h3');
+    h3.textContent = 'Option 3: Franciacorta';
+    const p3 = doc.createElement('p');
+    p3.textContent = 'Vineyards and Lake Iseo.';
+    md.appendChild(h3);
+    md.appendChild(p3);
+
+    resp.appendChild(md);
+    doc.body.appendChild(resp);
+
+    const readyFlows = [];
+    const readyTables = [];
+    const detector = createDetector({
+      getSettings: () => P.DEFAULT_SETTINGS,
+      onFlowReady: (info) => readyFlows.push(info),
+      onTableReady: (info) => readyTables.push(info)
+    });
+    detector.scan();
+
+    assert.equal(readyTables.length, 0, 'tables inside <maps> must be ignored');
+    assert.equal(readyFlows.length, 1);
+    const { spec } = readyFlows[0];
+    assert.equal(spec.image, undefined, 'maps chrome images must not become hero image');
+    assert.equal(spec.steps.length, 3);
+    assert.deepEqual(spec.steps[0].items, [
+      { text: 'Morning: Drive north to Varenna', image: 'https://lh3.googleusercontent.com/varenna', caption: 'Varenna' },
+      { text: 'Midday: Ferry to Bellagio', image: 'https://lh3.googleusercontent.com/bellagio', caption: 'Bellagio' }
+    ]);
+    assert.deepEqual(spec.steps[1].items, [
+      { text: 'Walk along the Venetian walls', image: 'https://lh3.googleusercontent.com/bergamo', caption: 'Mura Veneziane' }
+    ]);
+    const json = JSON.stringify(spec);
+    assert.ok(!json.includes('star.png'));
+    assert.ok(!json.includes('maps.googleapis.com/maps/vt'));
+    assert.ok(!json.includes('spotlight-poi3'));
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+test('content.js: autoConvertAll mounts tables, flows, and manual blocks without clicking buttons, and upgrades existing buttons when toggled on', () => {
+  const { doc, win } = createMockDom();
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevNode = globalThis.Node;
+  const prevChrome = globalThis.chrome;
+  const prevMO = globalThis.MutationObserver;
+  const prevStarted = globalThis.__giuContentStarted;
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+
+  let stored = Object.assign({}, P.DEFAULT_SETTINGS);
+  let onChangedListener = null;
+  globalThis.document = doc;
+  globalThis.window = win;
+  globalThis.Node = { ELEMENT_NODE: 1 };
+  globalThis.getComputedStyle = () => ({ backgroundColor: 'rgb(13, 13, 18)', marginLeft: '0px', marginRight: '0px' });
+  globalThis.MutationObserver = class { observe() {} disconnect() {} };
+  globalThis.__giuContentStarted = false;
+  globalThis.chrome = {
+    runtime: { id: 'ext-test', getURL: (p) => `chrome-extension://ext-test/${p}` },
+    storage: {
+      local: {
+        get: (defaults, cb) => cb(Object.assign({}, defaults, stored)),
+        set: () => Promise.resolve()
+      },
+      onChanged: {
+        addListener: (fn) => { onChangedListener = fn; }
+      }
+    }
+  };
+
+  try {
+    // 1. Response with a table and a separate response with a structured flow while autoConvertAll = false
+    const respTable = doc.createElement('model-response');
+    const tbl = doc.createElement('table');
+    const r1 = doc.createElement('tr');
+    const th1 = doc.createElement('th'); th1.textContent = 'A';
+    const th2 = doc.createElement('th'); th2.textContent = 'B';
+    r1.appendChild(th1); r1.appendChild(th2);
+    const r2 = doc.createElement('tr');
+    const td1 = doc.createElement('td'); td1.textContent = '1';
+    const td2 = doc.createElement('td'); td2.textContent = '2';
+    r2.appendChild(td1); r2.appendChild(td2);
+    tbl.appendChild(r1); tbl.appendChild(r2);
+    respTable.appendChild(tbl);
+    doc.body.appendChild(respTable);
+
+    const respFlow = doc.createElement('model-response');
+    const md = doc.createElement('div');
+    md.className = 'markdown';
+    ['1. First', '2. Second', '3. Third'].forEach((h) => {
+      const h3 = doc.createElement('h3'); h3.textContent = h;
+      const p = doc.createElement('p'); p.textContent = `Step ${h}`;
+      md.appendChild(h3); md.appendChild(p);
+    });
+    respFlow.appendChild(md);
+    doc.body.appendChild(respFlow);
+
+    delete require.cache[require.resolve('../src/content/detector.js')];
+    delete require.cache[require.resolve('../src/content/ui-mount.js')];
+    delete require.cache[require.resolve('../src/content/content.js')];
+    require('../src/content/detector.js');
+    require('../src/content/ui-mount.js');
+    require('../src/content/content.js');
+
+    // Default (autoConvertAll: false): manual enhancer buttons appear, no widgets mounted yet.
+    assert.equal(doc.querySelectorAll('.giu-manual-render-btn').length, 2);
+    assert.equal(doc.querySelectorAll('.giu-widget').length, 0);
+
+    // Toggling autoConvertAll ON immediately upgrades existing buttons AND auto-mounts new tables/flows.
+    stored.autoConvertAll = true;
+    onChangedListener({ autoConvertAll: { oldValue: false, newValue: true } }, 'local');
+    assert.equal(doc.querySelectorAll('.giu-manual-render-btn').length, 0);
+    assert.equal(doc.querySelectorAll('.giu-widget').length, 2);
+
+    const respFlow2 = doc.createElement('model-response');
+    const md2 = doc.createElement('div');
+    md2.className = 'markdown';
+    ['1. Alpha', '2. Beta', '3. Gamma'].forEach((h) => {
+      const h3 = doc.createElement('h3'); h3.textContent = h;
+      const p = doc.createElement('p'); p.textContent = `Body ${h}`;
+      md2.appendChild(h3); md2.appendChild(p);
+    });
+    respFlow2.appendChild(md2);
+    doc.body.appendChild(respFlow2);
+
+    onChangedListener({ widerChat: { oldValue: false, newValue: true } }, 'local');
+    assert.equal(doc.querySelectorAll('.giu-manual-render-btn').length, 0);
+    assert.equal(doc.querySelectorAll('.giu-widget').length, 3);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.Node = prevNode;
+    globalThis.chrome = prevChrome;
+    globalThis.MutationObserver = prevMO;
+    globalThis.__giuContentStarted = prevStarted;
+    globalThis.getComputedStyle = prevGetComputedStyle;
+  }
 });

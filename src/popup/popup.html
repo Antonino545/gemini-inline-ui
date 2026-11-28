@@ -9,31 +9,21 @@
   <body>
     <div class="popup-shell">
       <header class="popup-header">
-        <div class="logo-dot"></div>
+        <img class="popup-logo" src="../icons/icon48.png" alt="Gemini Inline UI" width="28" height="28" />
         <div>
           <h1>Gemini Inline UI</h1>
           <p class="subtitle">Interactive generative widgets on gemini.google.com</p>
         </div>
       </header>
 
-      <aside id="setup-banner" class="setup-banner hidden" aria-label="First-run setup">
-        <div class="setup-banner-title">Quick setup for Auto-UI</div>
-        <p class="setup-banner-text">
-          <strong>Auto-UI</strong> sends <code>@inline-ui</code> on your prompts. Import <code>gemini-inline-ui-skill.zip</code> in <strong>Gemini → Customize → Skills</strong>, or click <strong>Copy Compact Skill / Prompt</strong> below for Saved Info.
-        </p>
-        <div class="setup-banner-actions">
-          <button id="dismiss-setup-btn" type="button" class="setup-dismiss-btn">Got it</button>
-        </div>
-      </aside>
-
       <section class="toggles">
         <label class="toggle-row">
-          <span>Auto-render Gemini UI blocks</span>
+          <span>Auto-render Gemini UI &amp; Mermaid</span>
           <input type="checkbox" id="opt-autoRender" />
         </label>
         <label class="toggle-row">
-          <span>Auto-render Mermaid (Hand-Drawn)</span>
-          <input type="checkbox" id="opt-autoRenderMermaid" />
+          <span>Auto-convert all (tables, flows, SVG/HTML)</span>
+          <input type="checkbox" id="opt-autoConvertAll" />
         </label>
         <label class="toggle-row">
           <span>Widen Gemini chat column (1080px)</span>
@@ -44,10 +34,6 @@
           <input type="checkbox" id="opt-showPromptChips" />
         </label>
         <label class="toggle-row">
-          <span>Auto-insert @inline-ui skill</span>
-          <input type="checkbox" id="opt-autoUiPrompt" />
-        </label>
-        <label class="toggle-row">
           <span>Widget theme</span>
           <select id="opt-theme">
             <option value="auto">Match Gemini</option>
@@ -55,16 +41,27 @@
             <option value="light">Light</option>
           </select>
         </label>
-      </section>
-
-      <section class="actions">
-        <p class="skill-hint">
-          Import <code>gemini-inline-ui-skill.zip</code> in <strong>Gemini → Customize → Skills</strong> as <code>@inline-ui</code>, then keep <em>Auto-insert @inline-ui skill</em> ON.
-        </p>
-        <button id="copy-prompt-btn" type="button" class="primary-btn">
-          Copy Compact Skill / Prompt
-        </button>
-        <span id="copy-status" class="copy-status"></span>
+        <label class="toggle-row">
+          <span>Font</span>
+          <select id="opt-font">
+            <option value="sans">Sans (Default)</option>
+            <option value="rounded">Rounded</option>
+            <option value="serif">Serif</option>
+            <option value="mono">Monospace</option>
+            <option value="dyslexic">Dyslexia-friendly</option>
+          </select>
+        </label>
+        <div class="toggle-row toggle-row-palette">
+          <span>Primary color</span>
+          <div id="opt-palette" class="palette-swatches" role="radiogroup" aria-label="Primary color palette">
+            <button type="button" class="swatch-btn swatch-violet" data-palette="violet" title="Violet" aria-label="Violet" aria-checked="true"></button>
+            <button type="button" class="swatch-btn swatch-ocean" data-palette="ocean" title="Ocean" aria-label="Ocean" aria-checked="false"></button>
+            <button type="button" class="swatch-btn swatch-emerald" data-palette="emerald" title="Emerald" aria-label="Emerald" aria-checked="false"></button>
+            <button type="button" class="swatch-btn swatch-amber" data-palette="amber" title="Amber" aria-label="Amber" aria-checked="false"></button>
+            <button type="button" class="swatch-btn swatch-rose" data-palette="rose" title="Rose" aria-label="Rose" aria-checked="false"></button>
+            <button type="button" class="swatch-btn swatch-slate" data-palette="slate" title="Slate" aria-label="Slate" aria-checked="false"></button>
+          </div>
+        </div>
       </section>
     </div>
     <script src="../shared/protocol.js"></script>

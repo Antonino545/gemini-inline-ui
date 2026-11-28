@@ -104,15 +104,25 @@
     const builder = BUILDERS[payload.format];
 
     if (!builder) {
-      // 'html': the LLM wrote the whole page, so it keeps its own colours and policy.
-      return { ok: true, html: injectShimIntoHtml(code, instanceId, payload.savedState), standalone: code };
+      // 'html': the LLM wrote the whole page, so it keeps its own colours and policy,
+      // while still honouring the user's selected UI font.
+      const withShim = injectShimIntoHtml(code, instanceId, payload.savedState);
+      return {
+        ok: true,
+        html: theme.applyFont(withShim, payload.font),
+        standalone: theme.applyFont(code, payload.font)
+      };
     }
 
     const built = builder(code);
     if (!built.ok) {
       return built;
     }
-    const themed = theme.applyTheme(built.html, payload.theme);
+    const themed = theme.applyTheme(built.html, {
+      theme: payload.theme,
+      palette: payload.palette,
+      font: payload.font
+    });
     const withShim = injectShimIntoHtml(themed, instanceId, payload.savedState);
     // `standalone` is what "Download .html" saves: the rendered widget without the shim,
     // which only makes sense inside the extension.

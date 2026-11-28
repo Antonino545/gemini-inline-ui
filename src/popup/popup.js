@@ -6,18 +6,29 @@
     return;
   }
 
-  const { DEFAULT_SETTINGS, SAVED_INFO_PROMPT } = protocol;
-  const keys = ['autoRender', 'autoRenderMermaid', 'widerChat', 'showPromptChips', 'autoUiPrompt'];
-  const SETUP_DISMISSED_KEY = 'giuSetupDismissed';
+  const { DEFAULT_SETTINGS, FONT_PRESETS, COLOR_PALETTES } = protocol;
+  const keys = ['autoRender', 'autoConvertAll', 'widerChat', 'showPromptChips'];
 
-  const copyBtn = document.getElementById('copy-prompt-btn');
-  const copyStatus = document.getElementById('copy-status');
-  const setupBanner = document.getElementById('setup-banner');
-  const dismissSetupBtn = document.getElementById('dismiss-setup-btn');
+  function applyPopupAppearance(fontId, paletteId) {
+    const rootStyle = document.documentElement.style;
+    const preset = (FONT_PRESETS && FONT_PRESETS[fontId]) || (FONT_PRESETS && FONT_PRESETS.sans);
+    if (preset) {
+      rootStyle.setProperty('--giu-font', preset.stack);
+      rootStyle.setProperty('--giu-letter-spacing', preset.letterSpacing || 'normal');
+      rootStyle.setProperty('--giu-word-spacing', preset.wordSpacing || 'normal');
+    }
+    const pal = (COLOR_PALETTES && COLOR_PALETTES[paletteId]) || (COLOR_PALETTES && COLOR_PALETTES.violet);
+    if (pal) {
+      rootStyle.setProperty('--giu-accent', pal.primary);
+    }
+  }
 
-  function syncSetupBanner(autoUiPrompt, dismissed) {
-    if (!setupBanner) return;
-    setupBanner.classList.toggle('hidden', Boolean(dismissed) || !autoUiPrompt);
+  function syncPaletteButtons(buttons, activeId) {
+    buttons.forEach((btn) => {
+      const isMatch = btn.dataset.palette === activeId;
+      btn.classList.toggle('active', isMatch);
+      btn.setAttribute('aria-checked', isMatch ? 'true' : 'false');
+    });
   }
 
   function bindSettings() {
@@ -25,31 +36,23 @@
       return;
     }
 
-    const storageQuery = Object.assign({ [SETUP_DISMISSED_KEY]: false }, DEFAULT_SETTINGS);
-    chrome.storage.local.get(storageQuery, (stored) => {
+    chrome.storage.local.get(DEFAULT_SETTINGS, (stored) => {
       const merged = Object.assign({}, DEFAULT_SETTINGS, stored || {});
-      let dismissed = Boolean(stored && stored[SETUP_DISMISSED_KEY]);
-      syncSetupBanner(merged.autoUiPrompt, dismissed);
+      let curFont = merged.font || 'sans';
+      let curPalette = merged.palette || 'violet';
+      applyPopupAppearance(curFont, curPalette);
 
       keys.forEach((key) => {
         const el = document.getElementById(`opt-${key}`);
         if (!el) return;
         el.checked = Boolean(merged[key]);
         el.addEventListener('change', () => {
-          chrome.storage.local.set({ [key]: el.checked });
-          if (key === 'autoUiPrompt') {
-            syncSetupBanner(el.checked, dismissed);
-          }
+          const patch = key === 'autoRender'
+            ? { autoRender: el.checked, autoRenderMermaid: el.checked }
+            : { [key]: el.checked };
+          chrome.storage.local.set(patch);
         });
       });
-
-      if (dismissSetupBtn) {
-        dismissSetupBtn.addEventListener('click', () => {
-          dismissed = true;
-          syncSetupBanner(false, true);
-          chrome.storage.local.set({ [SETUP_DISMISSED_KEY]: true });
-        });
-      }
 
       const themeSelect = document.getElementById('opt-theme');
       if (themeSelect) {
@@ -58,20 +61,27 @@
           chrome.storage.local.set({ theme: themeSelect.value });
         });
       }
-    });
-  }
 
-  if (copyBtn) {
-    copyBtn.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(SAVED_INFO_PROMPT);
-        copyStatus.textContent = 'Copied to clipboard!';
-        setTimeout(() => {
-          copyStatus.textContent = '';
-        }, 2000);
-      } catch (_) {
-        copyStatus.textContent = 'Clipboard permission denied.';
+      const fontSelect = document.getElementById('opt-font');
+      if (fontSelect) {
+        fontSelect.value = curFont;
+        fontSelect.addEventListener('change', () => {
+          curFont = fontSelect.value;
+          applyPopupAppearance(curFont, curPalette);
+          chrome.storage.local.set({ font: curFont });
+        });
       }
+
+      const swatchBtns = Array.from(document.querySelectorAll('#opt-palette .swatch-btn'));
+      syncPaletteButtons(swatchBtns, curPalette);
+      swatchBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          curPalette = btn.dataset.palette || 'violet';
+          syncPaletteButtons(swatchBtns, curPalette);
+          applyPopupAppearance(curFont, curPalette);
+          chrome.storage.local.set({ palette: curPalette });
+        });
+      });
     });
   }
 

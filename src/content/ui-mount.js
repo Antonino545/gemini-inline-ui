@@ -93,8 +93,11 @@
     attachedUi.delete(blockRoot);
     return true;
   }
-  // Effective theme ('dark' | 'light') sent with every render; set by content.js via setTheme().
+  // Effective appearance ('dark'|'light', palette id, font id) sent with every render;
+  // set by content.js via setAppearance() / setTheme().
   let currentTheme = 'dark';
+  let currentPalette = 'violet';
+  let currentFont = 'sans';
   let messageListenerAttached = false;
   let activeModal = null;
 
@@ -612,6 +615,8 @@
     let loadTimeout = null;
     let bridgeReady = false;
     let renderedTheme = null;
+    let renderedPalette = null;
+    let renderedFont = null;
     const progressStore = root.GeminiInlineProgressStore;
     const progressKey = progressStore ? progressStore.widgetKey(format, currentCode) : null;
 
@@ -700,6 +705,8 @@
       resetLoadTimeout();
 
       renderedTheme = currentTheme;
+      renderedPalette = currentPalette;
+      renderedFont = currentFont;
       // Always read fresh progress so Reload and theme switches resume where the user was.
       const savedState = progressKey ? await progressStore.load(progressKey) : null;
       if (!iframe.contentWindow) {
@@ -710,6 +717,8 @@
         format,
         code: currentCode,
         theme: renderedTheme,
+        palette: renderedPalette,
+        font: renderedFont,
         savedState
       });
       iframe.contentWindow.postMessage(msg, '*');
@@ -860,9 +869,9 @@
       iframe,
       wrapper,
       detachedSince: null,
-      // Re-renders with the current theme if this widget was drawn with another one.
+      // Re-renders with the current theme/palette/font if this widget was drawn with another one.
       refreshTheme() {
-        if (bridgeReady && renderedTheme !== currentTheme) {
+        if (bridgeReady && (renderedTheme !== currentTheme || renderedPalette !== currentPalette || renderedFont !== currentFont)) {
           sendPayload();
         }
       },
@@ -1075,19 +1084,29 @@
     });
   }
 
-  // Applies the page theme to the widget chrome (content.css) and re-renders widgets
-  // that were drawn in the other theme.
-  function setTheme(theme) {
-    const next = theme === 'light' ? 'light' : 'dark';
-    document.documentElement.classList.toggle('giu-theme-light', next === 'light');
-    if (next === currentTheme) {
+  // Applies the page theme, palette and font to the widget chrome and re-renders widgets
+  // whose appearance changed.
+  function setAppearance(opts) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const nextTheme = o.theme === 'light' ? 'light' : 'dark';
+    const nextPalette = typeof o.palette === 'string' && o.palette ? o.palette : 'violet';
+    const nextFont = typeof o.font === 'string' && o.font ? o.font : 'sans';
+    document.documentElement.classList.toggle('giu-theme-light', nextTheme === 'light');
+    if (nextTheme === currentTheme && nextPalette === currentPalette && nextFont === currentFont) {
       return;
     }
-    currentTheme = next;
+    currentTheme = nextTheme;
+    currentPalette = nextPalette;
+    currentFont = nextFont;
     activeWidgets.forEach((widget) => widget.refreshTheme());
   }
 
+  function setTheme(theme) {
+    setAppearance({ theme, palette: currentPalette, font: currentFont });
+  }
+
   root.GeminiInlineUIMount = {
+    setAppearance,
     setTheme,
     buildFixRequest,
     hasLiveUi,
