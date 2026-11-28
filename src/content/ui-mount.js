@@ -598,22 +598,9 @@
     wrapper.appendChild(viewport);
 
     if (blockRoot.parentNode) {
-      // If blockRoot (e.g. Gemini's .markdown) is narrower than its parent, preserve its column width
-      // before hiding it so the widget doesn't stretch across the entire viewport.
-      try {
-        const rect = blockRoot.getBoundingClientRect();
-        const parentRect = blockRoot.parentElement ? blockRoot.parentElement.getBoundingClientRect() : null;
-        if (rect.width > 200 && parentRect && rect.width < parentRect.width - 20) {
-          wrapper.style.maxWidth = `${Math.round(rect.width)}px`;
-          const cs = getComputedStyle(blockRoot);
-          if (cs.marginLeft === cs.marginRight && parseFloat(cs.marginLeft) > 8) {
-            wrapper.style.marginLeft = 'auto';
-            wrapper.style.marginRight = 'auto';
-          }
-        }
-      } catch (_) {
-        // Ignore layout read errors in non-DOM test contexts.
-      }
+      // Read the chat column before hiding the block, so the widget doesn't stretch across
+      // the entire viewport.
+      keepInColumn(wrapper, blockRoot);
       blockRoot.parentNode.insertBefore(wrapper, blockRoot);
     }
     blockRoot.classList.add('giu-hidden-code');
@@ -996,6 +983,42 @@
     return widgetRecord;
   }
 
+  // The width limit Gemini puts on the content of a response, for UI inserted next to
+  // `target`. Gemini's .markdown is full width and caps each paragraph and list inside it;
+  // other blocks are themselves narrower than their parent.
+  function readColumn(target) {
+    const isCentered = (cs) => cs.marginLeft === cs.marginRight && parseFloat(cs.marginLeft) > 8;
+    for (const child of Array.from(target.children || [])) {
+      if (!/^(P|UL|OL|H[1-6])$/.test(child.tagName)) continue;
+      const cs = getComputedStyle(child);
+      const limit = /px$/.test(cs.maxWidth) ? parseFloat(cs.maxWidth) : 0;
+      if (limit > 200) {
+        return { maxWidth: Math.round(limit), centered: isCentered(cs) };
+      }
+    }
+    const rect = target.getBoundingClientRect();
+    const parentRect = target.parentElement ? target.parentElement.getBoundingClientRect() : null;
+    if (rect.width > 200 && parentRect && rect.width < parentRect.width - 20) {
+      return { maxWidth: Math.round(rect.width), centered: isCentered(getComputedStyle(target)) };
+    }
+    return null;
+  }
+
+  function keepInColumn(el, target) {
+    let column = null;
+    try {
+      column = readColumn(target);
+    } catch (_) {
+      // Ignore layout read errors in non-DOM test contexts.
+    }
+    if (!column) return;
+    el.style.maxWidth = `${column.maxWidth}px`;
+    if (column.centered) {
+      el.style.marginLeft = 'auto';
+      el.style.marginRight = 'auto';
+    }
+  }
+
   function attachEnhancerButton(targetEl, flagName, label, onTrigger) {
     if (!targetEl || targetEl.dataset[flagName] === '1') {
       return;
@@ -1017,6 +1040,7 @@
 
     bar.appendChild(btn);
     if (targetEl.parentNode) {
+      keepInColumn(bar, targetEl);
       targetEl.parentNode.insertBefore(bar, targetEl);
     }
   }
