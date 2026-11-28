@@ -23,7 +23,9 @@
     quiz: 'Interactive Quiz',
     schema: 'Relational Schema',
     plot: 'Math & Bode Plot',
-    trace: 'Algorithm Trace'
+    trace: 'Algorithm Trace',
+    travel: 'Travel Itinerary',
+    recipe: 'Recipe Card'
   };
 
   // Covers bridge load -> sandbox render, including cold CDN downloads (mermaid is ~3.5 MB).
@@ -46,7 +48,9 @@
     flow: 280,
     metrics: 260,
     quiz: 320,
-    flashcards: 300
+    flashcards: 300,
+    travel: 420,
+    recipe: 400
   };
   const DEFAULT_IFRAME_HEIGHT = 320;
 
@@ -556,6 +560,22 @@
     wrapper.appendChild(viewport);
 
     if (blockRoot.parentNode) {
+      // If blockRoot (e.g. Gemini's .markdown) is narrower than its parent, preserve its column width
+      // before hiding it so the widget doesn't stretch across the entire viewport.
+      try {
+        const rect = blockRoot.getBoundingClientRect();
+        const parentRect = blockRoot.parentElement ? blockRoot.parentElement.getBoundingClientRect() : null;
+        if (rect.width > 200 && parentRect && rect.width < parentRect.width - 20) {
+          wrapper.style.maxWidth = `${Math.round(rect.width)}px`;
+          const cs = getComputedStyle(blockRoot);
+          if (cs.marginLeft === cs.marginRight && parseFloat(cs.marginLeft) > 8) {
+            wrapper.style.marginLeft = 'auto';
+            wrapper.style.marginRight = 'auto';
+          }
+        }
+      } catch (_) {
+        // Ignore layout read errors in non-DOM test contexts.
+      }
       blockRoot.parentNode.insertBefore(wrapper, blockRoot);
     }
     blockRoot.classList.add('giu-hidden-code');
@@ -896,11 +916,11 @@
     return widgetRecord;
   }
 
-  function attachTableEnhancer(tableEl, onTrigger) {
-    if (!tableEl || tableEl.dataset.giuTableAttached === '1') {
+  function attachEnhancerButton(targetEl, flagName, label, onTrigger) {
+    if (!targetEl || targetEl.dataset[flagName] === '1') {
       return;
     }
-    tableEl.dataset.giuTableAttached = '1';
+    targetEl.dataset[flagName] = '1';
 
     const bar = document.createElement('div');
     bar.className = 'giu-manual-bar';
@@ -908,7 +928,7 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'giu-manual-render-btn';
-    btn.textContent = 'Chart / Interactive Table';
+    btn.textContent = label;
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       bar.remove();
@@ -916,9 +936,17 @@
     });
 
     bar.appendChild(btn);
-    if (tableEl.parentNode) {
-      tableEl.parentNode.insertBefore(bar, tableEl);
+    if (targetEl.parentNode) {
+      targetEl.parentNode.insertBefore(bar, targetEl);
     }
+  }
+
+  function attachTableEnhancer(tableEl, onTrigger) {
+    attachEnhancerButton(tableEl, 'giuTableAttached', 'Chart / Interactive Table', onTrigger);
+  }
+
+  function attachFlowEnhancer(targetEl, onTrigger) {
+    attachEnhancerButton(targetEl, 'giuFlowAttached', 'Visualize as Flow', onTrigger);
   }
 
   // Text for the "Fix with Gemini" button. Quotes the start of the block so Gemini can tell
@@ -963,6 +991,7 @@
     mountWidget,
     attachManualButton,
     attachTableEnhancer,
+    attachFlowEnhancer,
     setStreamingBadge,
     pruneDetachedWidgets
   };

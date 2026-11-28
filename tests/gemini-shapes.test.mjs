@@ -244,3 +244,30 @@ test('mermaid gantt in a "Code snippet" block is detected', () => {
   const g = 'gantt\n  dateFormat YYYY-MM-DD\n  section Design\n  Spec :a1, 2026-01-01, 10d';
   assert.equal(P.classifyCodeBlock('Code', g, S).format, 'mermaid');
 });
+
+test('travel and recipe aliases in Italian/English are normalized', () => {
+  const travel = P.parseTravelSpec(JSON.stringify({
+    viaggio: {
+      destinazione: 'Giappone',
+      giorni: [{ giorno: 1, tema: 'Arrivo', tappe: [{ ora: '15:00', attivita: 'Check-in', tipo: 'stay', zona: 'Shinjuku' }] }],
+      bagaglio: ['Passaporto']
+    }
+  }));
+  assert.ok(travel.ok, travel.error);
+  assert.equal(travel.spec.destination, 'Giappone');
+  assert.equal(travel.spec.days[0].items[0].location, 'Shinjuku');
+  assert.deepEqual(travel.spec.checklist, ['Passaporto']);
+
+  const recipe = P.parseRecipeSpec(JSON.stringify({
+    ricetta: {
+      titolo: 'Tiramisu',
+      porzioni: 6,
+      ingredienti: [{ nome: 'Mascarpone', quantita: 500, unita: 'g' }],
+      procedimento: [{ descrizione: 'Monta i tuorli', minuti: 5 }]
+    }
+  }));
+  assert.ok(recipe.ok, recipe.error);
+  assert.equal(recipe.spec.title, 'Tiramisu');
+  assert.equal(recipe.spec.servings, 6);
+  assert.equal(recipe.spec.steps[0].timerSec, 300);
+});

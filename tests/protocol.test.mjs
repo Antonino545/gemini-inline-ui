@@ -20,6 +20,8 @@ const {
   parseQuizSpec,
   parsePlotSpec,
   parseTraceSpec,
+  parseTravelSpec,
+  parseRecipeSpec,
   looksLikeStreamingInteractiveBlock,
   detectIntentDirective,
   resolveAutoPromptDirective
@@ -269,14 +271,17 @@ test('parseFlowSpec: validates vertical flow + loop blocks and classifies flow',
       title: 'Nel nostro notebook',
       steps: [
         '100 simulazioni iniziali LHS',
+        { title: '1. Handover', items: ['Trasferimento dati CRM', 'Assegnazione team'] },
         { loop: 'Ripetuto 8 volte', items: ['Addestriamo il surrogate', 'Eseguiamo NSGA-II'] }
       ]
     })
   );
   assert.equal(valid.ok, true);
   assert.equal(valid.spec.steps[0].kind, 'step');
-  assert.equal(valid.spec.steps[1].kind, 'loop');
-  assert.equal(valid.spec.steps[1].items.length, 2);
+  assert.equal(valid.spec.steps[1].kind, 'group');
+  assert.deepEqual(valid.spec.steps[1].items, ['Trasferimento dati CRM', 'Assegnazione team']);
+  assert.equal(valid.spec.steps[2].kind, 'loop');
+  assert.equal(valid.spec.steps[2].items.length, 2);
 
   assert.equal(parseFlowSpec(JSON.stringify({ steps: [] })).ok, false);
 });
@@ -490,4 +495,38 @@ test('parseTraceSpec: validates algorithm trace steps and classifies trace block
   assert.equal(classifyCodeBlock('code', '{"steps":[{"array":[1,2],"pointers":{"i":0},"note":"x"}]}', DEFAULT_SETTINGS).format, 'trace');
   assert.match(detectIntentDirective('Plot a Bode diagram for H(s) = 1/(s+1)'), /`plot` JSON/);
   assert.match(detectIntentDirective('Trace binary search step by step'), /`trace` JSON/);
+});
+
+test('parseTravelSpec: validates itinerary days and checklist and classifies travel blocks', () => {
+  const tr = parseTravelSpec(JSON.stringify({
+    title: 'Japan Trip',
+    destination: 'Tokyo & Kyoto',
+    days: [{ day: 1, title: 'Arrival', items: [{ time: '14:00', title: 'Narita Express', type: 'transport', cost: '¥3,250' }] }],
+    checklist: ['Passport', 'Suica']
+  }));
+  assert.equal(tr.ok, true);
+  assert.equal(tr.spec.days.length, 1);
+  assert.equal(tr.spec.days[0].items[0].type, 'transport');
+  assert.deepEqual(tr.spec.checklist, ['Passport', 'Suica']);
+  assert.equal(classifyCodeBlock('travel', '{"days":[{"items":["Walk"]}]}', DEFAULT_SETTINGS).format, 'travel');
+  assert.equal(classifyCodeBlock('Code', '{"destination":"Rome","days":[{"items":["Colosseum"]}]}', DEFAULT_SETTINGS).format, 'travel');
+  assert.match(detectIntentDirective('Organizza un viaggio di 5 giorni in Giappone'), /`travel` JSON/);
+  assert.equal(parseTravelSpec('{"days":[]}').ok, false);
+});
+
+test('parseRecipeSpec: validates ingredients, steps, auto-timers and classifies recipe blocks', () => {
+  const rc = parseRecipeSpec(JSON.stringify({
+    title: 'Carbonara',
+    servings: 4,
+    ingredients: [{ name: 'Rigatoni', amount: 360, unit: 'g' }, '4 egg yolks'],
+    steps: [{ text: 'Boil pasta for 10 min' }, { text: 'Crisp guanciale', timerSec: 480 }]
+  }));
+  assert.equal(rc.ok, true);
+  assert.equal(rc.spec.servings, 4);
+  assert.equal(rc.spec.steps[0].timerSec, 600);
+  assert.equal(rc.spec.steps[1].timerSec, 480);
+  assert.equal(classifyCodeBlock('recipe', '{"ingredients":["Eggs"],"steps":["Beat"]}', DEFAULT_SETTINGS).format, 'recipe');
+  assert.equal(classifyCodeBlock('Code', '{"ingredients":[{"name":"Flour","amount":200,"unit":"g"}],"steps":["Mix"]}', DEFAULT_SETTINGS).format, 'recipe');
+  assert.match(detectIntentDirective('Dammi la ricetta della carbonara'), /`recipe` JSON/);
+  assert.equal(parseRecipeSpec('{"ingredients":[]}').ok, false);
 });

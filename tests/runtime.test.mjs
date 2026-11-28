@@ -9,7 +9,8 @@ require('../src/content/selectors.js');
 require('../src/content/detector.js');
 require('../src/sandbox/runtime-shim.js');
 
-const { shouldFinalize, isBlockCompleteForEarlyRender, STUCK_FINALIZE_MS } = globalThis.GeminiInlineUIDetector;
+const { shouldFinalize, isBlockCompleteForEarlyRender, buildFlowSpecFromBlocks, STUCK_FINALIZE_MS } =
+  globalThis.GeminiInlineUIDetector;
 const { insertIntoFullDocument } = globalThis.GeminiInlineRuntimeShim;
 const SHIM = '<script>/*shim*/</script>';
 
@@ -40,6 +41,28 @@ test('isBlockCompleteForEarlyRender: detects complete html, svg, and JSON widget
   assert.equal(isBlockCompleteForEarlyRender('chart', '{"type":"bar","labels":["a"],"datasets":[{"label":"s","data":[1]}]}'), true);
   assert.equal(isBlockCompleteForEarlyRender('chart', '{"type":"bar","labels":["a"]'), false);
   assert.equal(isBlockCompleteForEarlyRender('mermaid', 'flowchart TD\nA-->B'), false);
+});
+
+test('buildFlowSpecFromBlocks: converts structured markdown sections and loops into a flow spec', () => {
+  const spec = buildFlowSpecFromBlocks([
+    { kind: 'text', text: 'Il flusso di onboarding B2B trasforma un prospect in utente attivo.' },
+    { kind: 'heading', text: '1. Handover' },
+    { kind: 'list', items: ['Trasferimento dati CRM', 'Evitare che il cliente debba ripetere informazioni'] },
+    { kind: 'heading', text: '2. Configurazione' },
+    { kind: 'list', items: ['Provisioning', 'Integrazione ERP'] },
+    { kind: 'heading', text: '3. Ciclo di Revisione UAT' },
+    { kind: 'text', text: 'Fase iterativa prima del lancio.' },
+    { kind: 'list', ordered: true, items: ['Rilascio test', 'Verifica: se emergono errori, torna al punto 1'] }
+  ]);
+  assert.ok(spec);
+  assert.equal(spec.steps.length, 3);
+  assert.equal(spec.steps[0].loop, undefined);
+  assert.equal(spec.steps[0].title, '1. Handover');
+  assert.deepEqual(spec.steps[0].items, ['Trasferimento dati CRM', 'Evitare che il cliente debba ripetere informazioni']);
+  assert.equal(spec.steps[2].loop, '3. Ciclo di Revisione UAT');
+
+  // Short/trivial lists should not trigger the flow button.
+  assert.equal(buildFlowSpecFromBlocks([{ kind: 'list', items: ['Milk', 'Eggs', 'Bread'] }]), null);
 });
 
 test('insertIntoFullDocument: inserts right after <head>', () => {

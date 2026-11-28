@@ -38,6 +38,16 @@
         'Do NOT generate an image. Output a compact `table` JSON block inline: {"title":"...","columns":[...],"rows":[[...]]}.'
     },
     {
+      label: 'Travel Itinerary',
+      directive:
+        'Do NOT generate an image. Output a compact `travel` JSON block inline: {"title":"...","destination":"...","duration":"5 days","budget":"...","days":[{"day":1,"title":"...","items":[{"time":"09:00","title":"...","type":"transport|stay|food|sight|activity","location":"...","cost":"...","note":"..."}]}],"checklist":["..."]}.'
+    },
+    {
+      label: 'Recipe Card',
+      directive:
+        'Do NOT generate an image. Output a compact `recipe` JSON block inline: {"title":"...","servings":4,"prepTime":"10 min","cookTime":"15 min","difficulty":"Medium","ingredients":[{"name":"...","amount":200,"unit":"g"}],"steps":[{"text":"...","timerSec":480}],"tips":["..."]}.'
+    },
+    {
       label: 'Network Graph',
       directive:
         'Do NOT generate an image. Output a compact `graph` JSON block inline: {"title":"...","layout":"dag","nodes":[{"id":"...","label":"..."}],"edges":[{"from":"...","to":"...","label":"..."}]}.'

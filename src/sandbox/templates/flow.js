@@ -23,7 +23,8 @@
     border-radius: 14px;
     padding: 16px;
     width: 100%;
-    max-width: 680px;
+    max-width: 100%;
+    box-sizing: border-box;
     overflow: hidden;
     margin: 0 auto;
     display: flex;
@@ -42,13 +43,13 @@
   .flow-step-title { font-size: 13.5px; font-weight: 600; color: #f4f4f8; overflow-wrap: anywhere; }
   .flow-step-desc { font-size: 12px; color: #9ca3af; margin-top: 4px; overflow-wrap: anywhere; }
   .flow-arrow { text-align: center; color: #8b8ca3; font-size: 13px; line-height: 1; user-select: none; }
-  .flow-loop {
+  .flow-loop, .flow-group {
     background: #17171f;
     border: 1px solid #2a2a36;
     border-radius: 12px;
     padding: 12px 14px;
   }
-  .loop-badge {
+  .loop-badge, .group-badge {
     display: inline-block;
     font-size: 11px;
     font-weight: 600;
@@ -58,6 +59,11 @@
     border-radius: 6px;
     padding: 2px 8px;
     margin-bottom: 10px;
+  }
+  .group-badge {
+    color: #c4b5fd;
+    background: rgba(139, 92, 246, 0.14);
+    border-color: rgba(139, 92, 246, 0.28);
   }
   .loop-list {
     display: flex;
@@ -101,6 +107,24 @@ ${KATEX_HEAD}
         root.appendChild(sub);
       }
 
+      function appendStepItems(box, items) {
+        var list = document.createElement('div');
+        list.className = 'loop-list';
+        items.forEach(function (item, ii) {
+          var row = document.createElement('div');
+          row.className = 'loop-item';
+          var num = document.createElement('span');
+          num.className = 'loop-num';
+          num.textContent = String(ii + 1);
+          var txt = document.createElement('span');
+          txt.textContent = item;
+          row.appendChild(num);
+          row.appendChild(txt);
+          list.appendChild(row);
+        });
+        box.appendChild(list);
+      }
+
       spec.steps.forEach(function (step, idx) {
         if (idx > 0) {
           var arr = document.createElement('div');
@@ -109,29 +133,21 @@ ${KATEX_HEAD}
           root.appendChild(arr);
         }
 
-        if (step.kind === 'loop') {
+        if (step.kind === 'loop' || step.kind === 'group') {
           var box = document.createElement('div');
-          box.className = 'flow-loop';
+          box.className = step.kind === 'loop' ? 'flow-loop' : 'flow-group';
           var badge = document.createElement('span');
-          badge.className = 'loop-badge';
-          badge.textContent = step.loop;
+          badge.className = step.kind === 'loop' ? 'loop-badge' : 'group-badge';
+          badge.textContent = step.kind === 'loop' ? step.loop : step.title;
           box.appendChild(badge);
-
-          var list = document.createElement('div');
-          list.className = 'loop-list';
-          step.items.forEach(function (item, ii) {
-            var row = document.createElement('div');
-            row.className = 'loop-item';
-            var num = document.createElement('span');
-            num.className = 'loop-num';
-            num.textContent = String(ii + 1);
-            var txt = document.createElement('span');
-            txt.textContent = item;
-            row.appendChild(num);
-            row.appendChild(txt);
-            list.appendChild(row);
-          });
-          box.appendChild(list);
+          if (step.desc) {
+            var gDesc = document.createElement('div');
+            gDesc.className = 'flow-step-desc';
+            gDesc.style.marginBottom = '10px';
+            gDesc.textContent = step.desc;
+            box.appendChild(gDesc);
+          }
+          appendStepItems(box, step.items || []);
           root.appendChild(box);
           return;
         }

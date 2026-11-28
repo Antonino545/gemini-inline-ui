@@ -206,6 +206,16 @@
       name: '15. Algorithm Trace',
       lang: 'trace',
       code: `{"title":"Binary Search","complexity":"O(log n) time · O(1) space","code":["while l <= r:","  mid = (l + r) // 2","  if arr[mid] == target: return mid"],"steps":[{"line":0,"array":[2,5,8,12,16],"pointers":{"l":0,"r":4},"vars":{"target":12},"note":"Initialize bounds"},{"line":1,"array":[2,5,8,12,16],"highlights":[2],"pointers":{"l":0,"mid":2,"r":4},"vars":{"mid":2,"val":8},"note":"8 < 12, search right half"},{"line":2,"array":[2,5,8,12,16],"highlights":[3],"pointers":{"l":3,"mid":3,"r":4},"vars":{"mid":3,"val":12},"note":"Found target at index 3"}]}`
+    },
+    {
+      name: '16. Travel Itinerary',
+      lang: 'travel',
+      code: `{"title":"7 Days in Japan","destination":"Tokyo & Kyoto","duration":"3 days preview","budget":"~€1,900","days":[{"day":1,"title":"Arrival & Shinjuku","items":[{"time":"14:00","title":"Narita Express to Shinjuku","type":"transport","location":"Shinjuku Station","cost":"¥3,250","note":"Pick up IC card at terminal"},{"time":"19:30","title":"Omoide Yokocho dinner","type":"food","location":"Shinjuku","cost":"¥2,500"}]},{"day":2,"title":"Old Tokyo & Shibuya","items":[{"time":"09:00","title":"Senso-ji Temple","type":"sight","location":"Asakusa","cost":"Free"},{"time":"17:30","title":"Shibuya Sky sunset","type":"activity","location":"Shibuya","cost":"¥2,200"}]}],"checklist":["Passport","eSIM","IC Card (Suica)"]}`
+    },
+    {
+      name: '17. Interactive Recipe Card',
+      lang: 'recipe',
+      code: `{"title":"Pasta alla Carbonara","subtitle":"Traditional Roman style","servings":4,"prepTime":"10 min","cookTime":"15 min","difficulty":"Medium","ingredients":[{"name":"Rigatoni","amount":360,"unit":"g"},{"name":"Guanciale","amount":150,"unit":"g","note":"cut into strips"},{"name":"Pecorino Romano DOP","amount":100,"unit":"g","note":"finely grated"},"4 egg yolks"],"steps":[{"title":"Render guanciale","text":"Crisp guanciale in a cold pan over medium-low heat.","timerSec":480},{"title":"Boil pasta","text":"Cook rigatoni in lightly salted boiling water until al dente.","timerSec":600},{"title":"Emulsify","text":"Toss pasta with guanciale off heat, then stir in egg-pecorino cream and pasta water."}],"tips":["Never scramble eggs on direct flame; use warm pasta water."]}`
     }
   ];
 

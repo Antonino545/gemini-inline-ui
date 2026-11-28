@@ -16,10 +16,18 @@ A Manifest V3 Chrome Extension that renders **OpenIntelligentUI / ChatGPT-style 
 | :---: | :---: |
 | ![Flashcards](docs/images/flashcards.png) | ![Metrics and KPIs](docs/images/metrics.png) |
 
+| Travel Itinerary (`travel`) | Interactive Recipe (`recipe`) |
+| :---: | :---: |
+| ![Travel Itinerary](docs/images/travel.png) | ![Interactive Recipe Card](docs/images/recipe.png) |
+
+> See [docs/examples.md](docs/examples.md) for ready-to-paste prompt examples across travel, cooking, finance, planning, architecture, and study.
+
 ## Features
 
 - **Token-Saving Compact Formats** (auto-detected even when Gemini labels blocks as `Code snippet` or `JSON`):
-  - **`flow`**: Vertical step-by-step pipelines with `↓` connectors and nested loop timelines (e.g. `"Repeated 8x"`).
+  - **`flow`**: Vertical step-by-step pipelines with `↓` connectors, grouped bullet cards, and nested loop timelines (e.g. `"Repeated 8x"`), plus a `"Visualize as Flow"` button on structured Markdown responses.
+  - **`travel`**: Day-by-day trip itinerary planner with summary KPIs, day filter tabs, categorized timeline cards (`transport`, `stay`, `food`, `sight`, `activity`), and a persistent packing checklist.
+  - **`recipe`**: Interactive recipe card with live servings scaler (`−`/`+`), checkable ingredients, step completion, and inline step countdown timers with optional audio chime.
   - **`metrics`**: Side-by-side KPI stat cards + color-coded horizontal progress/score bars.
   - **`chart`**: Interactive Chart.js v4 (`bar`, `line`, `area`, `pie`, `doughnut`, `radar`, `scatter`) with optional header/footer KPIs, live type switcher, **Normalize** toggle & `%` ticks on Radar, **Table** toggle, and PNG export.
   - **`plot`**: Interactive math & control-system plotter with a CSP-safe expression parser (no `eval`), parameter sliders, $f'(x)$ derivative toggle, shaded $\int_a^b f(x)\,dx$ Simpson integral, crosshair readout, and **Bode** magnitude/phase plots.
@@ -33,7 +41,7 @@ A Manifest V3 Chrome Extension that renders **OpenIntelligentUI / ChatGPT-style 
   - **`html` / `svg`**: Self-contained interactive HTML/JS simulators (auto-rendered when starting with `<!-- gemini-ui -->` or `<!DOCTYPE html>`, or via a non-intrusive `"Render UI"` button).
 - **KaTeX Math Rendering**: Inline `$...$` and display `$$...$$` LaTeX formulas render cleanly inside `flashcards`, `flow`, `table`, `metrics`, and `quiz`.
 - **Inline Controls**: Every widget includes `Collapse (▾/▸)`, `Code / UI` toggle, inline `Edit → Apply & Re-render`, `Copy`, `Reload`, `Fullscreen` modal (`Esc` to close), and `Export ▾` (`Save as PNG` / `Download .html`).
-- **Compact Prompt Bar**: 3 clean pills above Gemini's composer: `Auto-UI: ON/OFF` (auto-inserts `@inline-ui`), `+ Insert UI ▾` menu (*Visual Scheme*, *Chart*, *Math / Bode Plot*, *Algorithm Trace*, *Flashcards*, *Formula Sheet*), and `Notebook ▾` (`.ipynb` converter with *Explain*, *Audit*, and *Quiz* modes).
+- **Compact Prompt Bar**: 3 clean pills above Gemini's composer: `Auto-UI: ON/OFF` (auto-inserts `@inline-ui`), `+ Insert UI ▾` menu (*Visual / Interactive App*, *Chart*, *Dashboard / KPIs*, *Diagram / Roadmap*, *Workflow / Steps*, *Comparison Table*, *Network Graph*, *Travel Itinerary*, *Recipe Card*, *Math / Bode Plot*, *Algorithm Trace*, *Flashcards*, *Formula Sheet*), and `Notebook ▾` (`.ipynb` converter with *Explain*, *Audit*, and *Quiz* modes).
 
 ## Security Architecture
 

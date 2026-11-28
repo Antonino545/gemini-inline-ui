@@ -76,7 +76,9 @@
     'flow',
     'metrics',
     'quiz',
-    'schema'
+    'schema',
+    'travel',
+    'recipe'
   ]);
 
   const CHART_TYPES = Object.freeze([
@@ -107,7 +109,7 @@
   const SKILL_MENTION = '@inline-ui Do NOT generate an image or open Canvas.';
 
   const SAVED_INFO_PROMPT =
-    'NEVER generate images for charts, diagrams, or visual explanations, and NEVER use Canvas. For any topic (business, finance, planning, architecture, comparisons, workflows, everyday tools, or technical/study), combine compact specialized code blocks inline inside each section: `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `schema` ({"title","tables":[{"id","name","fields":[{"name","key"}]}],"links":[{"from","to","label"}]}), `graph` ({"layout":"force|tree|dag","nodes":[{"id","label"}],"edges":[{"from","to","label"}]}), `mermaid` (flowchart/gantt/sequence), `markmap`, `flashcards`, or `html` starting with <!-- gemini-ui --> (dark #0d0d12) for custom interactive calculators, planners, or simulators.';
+    'NEVER generate images for charts, diagrams, or visual explanations, and NEVER use Canvas. For any topic (business, finance, planning, travel, cooking, architecture, comparisons, workflows, or technical/study), combine compact specialized code blocks inline inside each section: `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` ({"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `mermaid`, `markmap`, `flashcards`, or `html` starting with <!-- gemini-ui --> (dark #0d0d12) for custom interactive calculators or simulators.';
 
   const VALID_TYPE_SET = new Set(Object.values(MESSAGE_TYPES));
   const VALID_FORMAT_SET = new Set(SUPPORTED_FORMATS);
@@ -404,6 +406,20 @@
     if (lang === 'trace' || lang === 'algo') {
       return {
         format: 'trace',
+        mode: cfg.autoRender ? 'auto-render' : 'manual-button'
+      };
+    }
+
+    if (lang === 'travel' || lang === 'itinerary') {
+      return {
+        format: 'travel',
+        mode: cfg.autoRender ? 'auto-render' : 'manual-button'
+      };
+    }
+
+    if (lang === 'recipe' || lang === 'ricetta') {
+      return {
+        format: 'recipe',
         mode: cfg.autoRender ? 'auto-render' : 'manual-button'
       };
     }
@@ -764,18 +780,30 @@
       const s = parsed.steps[i];
       if (typeof s === 'string' && s.trim()) {
         steps.push({ kind: 'step', title: s.trim(), desc: '' });
-      } else if (s && typeof s === 'object' && Array.isArray(s.items) && s.items.length > 0) {
+      } else if (s && typeof s === 'object' && Array.isArray(s.items) && s.items.length > 0 && (typeof s.loop === 'string' || typeof s.title !== 'string' || !s.title.trim())) {
         steps.push({
           kind: 'loop',
           loop: typeof s.loop === 'string' && s.loop.trim() ? s.loop.trim() : 'Loop',
           items: s.items.map((it) => String(it).trim()).filter(Boolean)
         });
       } else if (s && typeof s === 'object' && typeof s.title === 'string' && s.title.trim()) {
-        steps.push({
-          kind: 'step',
-          title: s.title.trim(),
-          desc: typeof s.desc === 'string' ? s.desc.trim() : ''
-        });
+        const items = Array.isArray(s.items)
+          ? s.items.map((it) => String(it).trim()).filter(Boolean)
+          : [];
+        if (items.length > 0) {
+          steps.push({
+            kind: 'group',
+            title: s.title.trim(),
+            desc: typeof s.desc === 'string' ? s.desc.trim() : '',
+            items
+          });
+        } else {
+          steps.push({
+            kind: 'step',
+            title: s.title.trim(),
+            desc: typeof s.desc === 'string' ? s.desc.trim() : ''
+          });
+        }
       } else {
         return { ok: false, error: `Invalid flow step at index ${i}` };
       }
@@ -1225,6 +1253,186 @@
     };
   }
 
+  const TRAVEL_TYPES = new Set(['transport', 'stay', 'food', 'sight', 'activity']);
+
+  function parseTravelSpec(codeText) {
+    if (typeof codeText !== 'string' || codeText.trim().length === 0) {
+      return { ok: false, error: 'Travel payload is empty' };
+    }
+    let parsed;
+    try {
+      parsed = readJson(codeText, 'travel');
+    } catch (err) {
+      return {
+        ok: false,
+        error: `Invalid travel JSON: ${err && err.message ? err.message : 'parse error'}`
+      };
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: 'Travel JSON must be an object' };
+    }
+    if (!Array.isArray(parsed.days) || parsed.days.length === 0) {
+      return { ok: false, error: 'Travel JSON must include a non-empty "days" array' };
+    }
+
+    const days = parsed.days
+      .filter((d) => d && typeof d === 'object')
+      .map((d, idx) => {
+        const rawItems = Array.isArray(d.items) ? d.items : [];
+        const items = rawItems
+          .map((it) => {
+            if (typeof it === 'string' && it.trim()) {
+              return { time: '', title: it.trim(), type: 'activity', location: '', cost: '', note: '' };
+            }
+            if (!it || typeof it !== 'object') return null;
+            const title = typeof it.title === 'string' ? it.title.trim() : '';
+            if (!title) return null;
+            const rawType = typeof it.type === 'string' ? it.type.trim().toLowerCase() : 'activity';
+            return {
+              time: typeof it.time === 'string' ? it.time.trim() : '',
+              title,
+              type: TRAVEL_TYPES.has(rawType) ? rawType : 'activity',
+              location: typeof it.location === 'string' ? it.location.trim() : '',
+              cost: typeof it.cost === 'string' ? it.cost.trim() : '',
+              note: typeof it.note === 'string' ? it.note.trim() : ''
+            };
+          })
+          .filter(Boolean);
+        return {
+          day: typeof d.day === 'number' && Number.isFinite(d.day) ? d.day : idx + 1,
+          title: typeof d.title === 'string' ? d.title.trim() : '',
+          date: typeof d.date === 'string' ? d.date.trim() : '',
+          items
+        };
+      })
+      .filter((d) => d.items.length > 0 || d.title);
+
+    if (days.length === 0) {
+      return { ok: false, error: 'Travel JSON has no valid day entries' };
+    }
+
+    const checklist = Array.isArray(parsed.checklist)
+      ? parsed.checklist.map((c) => String(c || '').trim()).filter(Boolean)
+      : [];
+
+    return {
+      ok: true,
+      spec: {
+        title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : 'Travel Itinerary',
+        destination: typeof parsed.destination === 'string' ? parsed.destination.trim() : '',
+        duration: typeof parsed.duration === 'string' ? parsed.duration.trim() : `${days.length} days`,
+        budget: typeof parsed.budget === 'string' ? parsed.budget.trim() : '',
+        travelers: typeof parsed.travelers === 'string' ? parsed.travelers.trim() : '',
+        days,
+        checklist
+      }
+    };
+  }
+
+  function parseRecipeTimerSeconds(stepObj, text) {
+    if (typeof stepObj.timerSec === 'number' && Number.isFinite(stepObj.timerSec) && stepObj.timerSec > 0) {
+      return Math.round(stepObj.timerSec);
+    }
+    const m = String(text || '').match(/\b(\d{1,3})\s*(?:min(?:uti|utes?|s)?|m)\b/i);
+    if (m) {
+      const mins = Number(m[1]);
+      if (mins >= 1 && mins <= 240) return mins * 60;
+    }
+    return null;
+  }
+
+  function parseRecipeSpec(codeText) {
+    if (typeof codeText !== 'string' || codeText.trim().length === 0) {
+      return { ok: false, error: 'Recipe payload is empty' };
+    }
+    let parsed;
+    try {
+      parsed = readJson(codeText, 'recipe');
+    } catch (err) {
+      return {
+        ok: false,
+        error: `Invalid recipe JSON: ${err && err.message ? err.message : 'parse error'}`
+      };
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: 'Recipe JSON must be an object' };
+    }
+    if (!Array.isArray(parsed.ingredients) || parsed.ingredients.length === 0) {
+      return { ok: false, error: 'Recipe JSON must include a non-empty "ingredients" array' };
+    }
+    if (!Array.isArray(parsed.steps) || parsed.steps.length === 0) {
+      return { ok: false, error: 'Recipe JSON must include a non-empty "steps" array' };
+    }
+
+    const ingredients = parsed.ingredients
+      .map((ing) => {
+        if (typeof ing === 'string' && ing.trim()) {
+          return { name: ing.trim(), amount: null, unit: '', note: '', raw: true };
+        }
+        if (!ing || typeof ing !== 'object') return null;
+        const name = typeof ing.name === 'string' ? ing.name.trim() : '';
+        if (!name) return null;
+        const rawAmt = ing.amount;
+        const amount = typeof rawAmt === 'number' && Number.isFinite(rawAmt)
+          ? rawAmt
+          : typeof rawAmt === 'string' && /^\s*\d+(?:[.,]\d+)?\s*$/.test(rawAmt)
+            ? Number(rawAmt.replace(',', '.'))
+            : null;
+        return {
+          name,
+          amount,
+          amountText: amount === null && typeof rawAmt === 'string' ? rawAmt.trim() : '',
+          unit: typeof ing.unit === 'string' ? ing.unit.trim() : '',
+          note: typeof ing.note === 'string' ? ing.note.trim() : '',
+          raw: false
+        };
+      })
+      .filter(Boolean);
+
+    const steps = parsed.steps
+      .map((s) => {
+        if (typeof s === 'string' && s.trim()) {
+          const text = s.trim();
+          return { title: '', text, timerSec: parseRecipeTimerSeconds({}, text), note: '' };
+        }
+        if (!s || typeof s !== 'object') return null;
+        const text = typeof s.text === 'string' ? s.text.trim() : '';
+        if (!text) return null;
+        return {
+          title: typeof s.title === 'string' ? s.title.trim() : '',
+          text,
+          timerSec: parseRecipeTimerSeconds(s, text),
+          note: typeof s.note === 'string' ? s.note.trim() : ''
+        };
+      })
+      .filter(Boolean);
+
+    if (ingredients.length === 0 || steps.length === 0) {
+      return { ok: false, error: 'Recipe JSON requires at least one valid ingredient and step' };
+    }
+
+    const rawServings = Number(parsed.servings);
+    const servings = Number.isFinite(rawServings) && rawServings > 0 && rawServings <= 100
+      ? Math.round(rawServings)
+      : 2;
+
+    return {
+      ok: true,
+      spec: {
+        title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : 'Recipe',
+        subtitle: typeof parsed.subtitle === 'string' ? parsed.subtitle.trim() : '',
+        servings,
+        prepTime: typeof parsed.prepTime === 'string' ? parsed.prepTime.trim() : '',
+        cookTime: typeof parsed.cookTime === 'string' ? parsed.cookTime.trim() : '',
+        totalTime: typeof parsed.totalTime === 'string' ? parsed.totalTime.trim() : '',
+        difficulty: typeof parsed.difficulty === 'string' ? parsed.difficulty.trim() : '',
+        ingredients,
+        steps,
+        tips: Array.isArray(parsed.tips) ? parsed.tips.map((t) => String(t || '').trim()).filter(Boolean) : []
+      }
+    };
+  }
+
   function looksLikeStreamingInteractiveBlock(languageLabel, codeText) {
     const lang = typeof languageLabel === 'string' ? languageLabel.trim().toLowerCase() : '';
     if (
@@ -1254,6 +1462,8 @@
     if (/^\s*\{[\s\S]*"(tables|tabelle|entities|entita)"\s*:/i.test(head)) return 'schema';
     if (/^\s*\{[\s\S]*"(functions|bode)"\s*:/i.test(head)) return 'plot';
     if (/^\s*\{[\s\S]*"(pointers|stack|queue|complexity)"\s*:/i.test(head)) return 'trace';
+    if (/^\s*\{[\s\S]*"(ingredients|ingredienti)"\s*:/i.test(head)) return 'recipe';
+    if (/^\s*\{[\s\S]*"(days|giorni|destination|destinazione)"\s*:/i.test(head)) return 'travel';
     if (/^\s*\{[\s\S]*"(nodes|nodi|edges|links|collegamenti)"\s*:/i.test(head)) return 'graph';
     if (/^\s*\{[\s\S]*"(steps|passi)"\s*:/i.test(head)) return 'flow';
     if (/^\s*\{[\s\S]*"(kpis|bars)"\s*:/i.test(head)) return 'metrics';
@@ -1282,8 +1492,10 @@
   const TABLE_RE = /\b(tabella|tabelle|confronta|confronto|differenz\w*|compare|comparison|table|vs\.?|versus|pro e contro|pros and cons|lato a lato|side by side|breakdown|riepilogo|summary table)\b/i;
   // Metrics/KPI: "kpi", "metriche", "metrics", "punteggi", "score", "dashboard", "obiettivi"
   const METRICS_RE = /\b(kpi|metriche|metrics|punteggi|score|scores|dashboard|obiettivi|goals?|targets?|progress|performance|indicatori)\b/i;
-  // Flow/pipeline: explicit step-by-step procedures, instructions, recipes, sequences
-  const FLOW_RE = /\b(steps?|passi|procedura|procedure|step-by-step|recipe|ricetta|istruzioni|instructions|sequenza|sequence|walk(?: |-)?me through)\b/i;
+  // Flow/pipeline: explicit step-by-step procedures, instructions, sequences
+  const FLOW_RE = /\b(steps?|passi|procedura|procedure|step-by-step|istruzioni|instructions|sequenza|sequence|walk(?: |-)?me through)\b/i;
+  const TRAVEL_RE = /\b(travel|trip|itinerary|itinerario|viaggio|vacanza|vacation|day-by-day|giorno per giorno)\b/i;
+  const RECIPE_RE = /\b(recipe|ricetta|ricette|ingredients|ingredienti|cook|cooking|cucina|cucinare|piatto)\b/i;
   // Explain/visual: "spiega", "explain", "how does", "come funziona", "passo passo", "fammi vedere"
   const EXPLAIN_RE = /\b(spiega|spiegami|come funziona|passo passo|flusso|processo|ciclo|explain|how does|how do|pipeline|teorema|theorem|fammi vedere|show how|step by step|step-by-step|walk(?: |-)?me through|dimostrami|demonstrate)\b/i;
 
@@ -1339,6 +1551,12 @@
     }
     if (TRACE_RE.test(lower)) {
       return 'Do NOT generate an image. Output a compact `trace` JSON block inline: {"title":"...","complexity":"O(n log n) time · O(1) space","code":["line 0","line 1"],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}.';
+    }
+    if (RECIPE_RE.test(lower)) {
+      return 'Do NOT generate an image. Output a compact `recipe` JSON block inline: {"title":"...","servings":4,"prepTime":"10 min","cookTime":"15 min","difficulty":"Medium","ingredients":[{"name":"...","amount":200,"unit":"g"}],"steps":[{"text":"...","timerSec":480}],"tips":["..."]}.';
+    }
+    if (TRAVEL_RE.test(lower)) {
+      return 'Do NOT generate an image. Output a compact `travel` JSON block inline: {"title":"...","destination":"...","duration":"5 days","budget":"...","days":[{"day":1,"title":"...","items":[{"time":"09:00","title":"...","type":"transport|stay|food|sight|activity","location":"...","cost":"...","note":"..."}]}],"checklist":["..."]}.';
     }
     // "scheme/diagram of how X works" (English and Italian variants not covered above).
     if (DIAGRAM_RE.test(lower)) {
@@ -1416,6 +1634,8 @@
     parseSchemaSpec,
     parsePlotSpec,
     parseTraceSpec,
+    parseTravelSpec,
+    parseRecipeSpec,
     looksLikeStreamingInteractiveBlock,
     detectIntentDirective,
     resolveAutoPromptDirective

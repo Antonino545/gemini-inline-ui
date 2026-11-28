@@ -323,10 +323,14 @@
     if (Array.isArray(items) && (loop !== undefined || !pick(s, ['title', 'label', 'name', 'step', 'text']))) {
       return { loop: asText(loop) || asText(pick(s, ['title', 'label', 'name'])) || 'Loop', items: items.map((it) => asText(it)) };
     }
-    return {
+    const out = {
       title: asText(pick(s, ['title', 'label', 'name', 'step', 'text', 'action'])),
       desc: asText(pick(s, ['desc', 'description', 'detail', 'details', 'note']))
     };
+    if (Array.isArray(items) && items.length > 0) {
+      out.items = items.map((it) => asText(it));
+    }
+    return out;
   }
 
   function normalizeFlow(value) {
@@ -384,6 +388,96 @@
     return out;
   }
 
+  function normalizeTravelItem(it) {
+    if (typeof it === 'string') return { title: it.trim() };
+    if (!it || typeof it !== 'object') return it;
+    return {
+      time: asText(pick(it, ['time', 'ora', 'orario', 'when', 'hour'])),
+      title: asText(pick(it, ['title', 'name', 'activity', 'place', 'stop', 'text', 'titolo', 'attivita'])),
+      type: asText(pick(it, ['type', 'category', 'kind', 'categoria', 'tipo'])),
+      location: asText(pick(it, ['location', 'place', 'area', 'neighborhood', 'luogo', 'zona', 'address'])),
+      cost: asText(pick(it, ['cost', 'price', 'budget', 'costo', 'prezzo'])),
+      note: asText(pick(it, ['note', 'notes', 'desc', 'description', 'tip', 'details', 'consiglio']))
+    };
+  }
+
+  function normalizeTravel(value) {
+    const v = unwrap(value, ['travel', 'itinerary', 'trip', 'viaggio']);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+    const rawDays = pick(v, ['days', 'itinerary', 'giorni', 'schedule', 'plan']);
+    const days = Array.isArray(rawDays)
+      ? rawDays.map((d, idx) => {
+          if (!d || typeof d !== 'object') return d;
+          const items = pick(d, ['items', 'activities', 'stops', 'events', 'places', 'plan', 'tappe', 'attivita']);
+          return {
+            day: typeof d.day === 'number' ? d.day : typeof d.giorno === 'number' ? d.giorno : idx + 1,
+            title: asText(pick(d, ['title', 'label', 'name', 'summary', 'theme', 'tema', 'titolo'])),
+            date: asText(pick(d, ['date', 'data'])),
+            items: Array.isArray(items) ? items.map(normalizeTravelItem) : []
+          };
+        })
+      : rawDays;
+    const rawCheck = pick(v, ['checklist', 'packing', 'packingList', 'bagaglio', 'todo']);
+    return Object.assign({}, v, {
+      title: asText(pick(v, ['title', 'name', 'titolo'])),
+      destination: asText(pick(v, ['destination', 'destinazione', 'place', 'city', 'country', 'luogo'])),
+      duration: asText(pick(v, ['duration', 'durata', 'length'])),
+      budget: asText(pick(v, ['budget', 'cost', 'estimatedCost', 'costo'])),
+      travelers: asText(pick(v, ['travelers', 'people', 'guests', 'viaggiatori'])),
+      days,
+      checklist: Array.isArray(rawCheck) ? rawCheck.map((c) => asText(c)).filter(Boolean) : []
+    });
+  }
+
+  function normalizeRecipe(value) {
+    const v = unwrap(value, ['recipe', 'ricetta', 'dish']);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+    const rawIng = pick(v, ['ingredients', 'ingredienti']);
+    const rawSteps = pick(v, ['steps', 'instructions', 'directions', 'procedimento', 'preparazione', 'passaggi']);
+    const rawTips = pick(v, ['tips', 'notes', 'consigli', 'note']);
+    return Object.assign({}, v, {
+      title: asText(pick(v, ['title', 'name', 'dish', 'titolo'])),
+      subtitle: asText(pick(v, ['subtitle', 'description', 'desc', 'sottotitolo'])),
+      servings: pick(v, ['servings', 'porzioni', 'yield', 'persone']),
+      prepTime: asText(pick(v, ['prepTime', 'prep_time', 'prep', 'preparazioneTempo'])),
+      cookTime: asText(pick(v, ['cookTime', 'cook_time', 'cook', 'cottura'])),
+      totalTime: asText(pick(v, ['totalTime', 'total_time', 'time', 'tempo'])),
+      difficulty: asText(pick(v, ['difficulty', 'difficolta', 'level'])),
+      ingredients: Array.isArray(rawIng)
+        ? rawIng.map((ing) => {
+            if (typeof ing === 'string') return ing.trim();
+            if (!ing || typeof ing !== 'object') return ing;
+            return {
+              name: asText(pick(ing, ['name', 'item', 'ingredient', 'nome', 'ingrediente'])),
+              amount: pick(ing, ['amount', 'qty', 'quantity', 'quantita']),
+              unit: asText(pick(ing, ['unit', 'unita', 'measure'])),
+              note: asText(pick(ing, ['note', 'notes', 'prep', 'nota']))
+            };
+          })
+        : rawIng,
+      steps: Array.isArray(rawSteps)
+        ? rawSteps.map((s) => {
+            if (typeof s === 'string') return s.trim();
+            if (!s || typeof s !== 'object') return s;
+            const mins = pick(s, ['minutes', 'min', 'minuti']);
+            const rawTimer = pick(s, ['timerSec', 'timer_sec', 'timer', 'seconds', 'durationSec']);
+            const timerSec = typeof rawTimer === 'number'
+              ? rawTimer
+              : typeof mins === 'number'
+                ? Math.round(mins * 60)
+                : undefined;
+            return {
+              title: asText(pick(s, ['title', 'heading', 'phase', 'titolo'])),
+              text: asText(pick(s, ['text', 'instruction', 'desc', 'description', 'step', 'action', 'descrizione'])),
+              timerSec,
+              note: asText(pick(s, ['note', 'tip', 'nota']))
+            };
+          })
+        : rawSteps,
+      tips: Array.isArray(rawTips) ? rawTips.map((t) => asText(t)).filter(Boolean) : []
+    });
+  }
+
   const NORMALIZERS = {
     quiz: normalizeQuiz,
     flashcards: normalizeFlashcards,
@@ -391,7 +485,9 @@
     table: normalizeTable,
     flow: normalizeFlow,
     metrics: normalizeMetrics,
-    graph: normalizeGraph
+    graph: normalizeGraph,
+    travel: normalizeTravel,
+    recipe: normalizeRecipe
   };
 
   function normalizeSpec(format, value) {
@@ -410,10 +506,12 @@
       return null;
     }
     if (!v || typeof v !== 'object') return null;
-    const inner = unwrap(v, ['quiz', 'flashcards', 'deck', 'chart', 'table', 'flow', 'graph', 'network', 'data']);
-    if (inner !== v) return guessJsonFormat(inner) || (pick(v, ['quiz']) ? 'quiz' : pick(v, ['flashcards', 'deck']) ? 'flashcards' : pick(v, ['chart']) ? 'chart' : pick(v, ['table']) ? 'table' : pick(v, ['flow']) ? 'flow' : pick(v, ['graph', 'network']) ? 'graph' : null);
+    const inner = unwrap(v, ['quiz', 'flashcards', 'deck', 'chart', 'table', 'flow', 'graph', 'network', 'travel', 'itinerary', 'trip', 'recipe', 'ricetta', 'data']);
+    if (inner !== v) return guessJsonFormat(inner) || (pick(v, ['quiz']) ? 'quiz' : pick(v, ['flashcards', 'deck']) ? 'flashcards' : pick(v, ['chart']) ? 'chart' : pick(v, ['table']) ? 'table' : pick(v, ['flow']) ? 'flow' : pick(v, ['graph', 'network']) ? 'graph' : pick(v, ['travel', 'itinerary', 'trip']) ? 'travel' : pick(v, ['recipe', 'ricetta']) ? 'recipe' : null);
     if (Array.isArray(v.functions) || (v.bode && typeof v.bode === 'object')) return 'plot';
     if (Array.isArray(v.steps) && v.steps.length > 0 && v.steps[0] && typeof v.steps[0] === 'object' && ('array' in v.steps[0] || 'vars' in v.steps[0] || 'stack' in v.steps[0] || 'queue' in v.steps[0] || 'pointers' in v.steps[0] || 'line' in v.steps[0])) return 'trace';
+    if (Array.isArray(pick(v, ['ingredients', 'ingredienti'])) && Array.isArray(pick(v, ['steps', 'instructions', 'directions', 'procedimento', 'preparazione']))) return 'recipe';
+    if (Array.isArray(pick(v, ['days', 'giorni'])) || (pick(v, ['destination', 'destinazione']) && Array.isArray(pick(v, ['itinerary', 'schedule', 'plan'])))) return 'travel';
     if (Array.isArray(pick(v, ['steps', 'stages', 'phases', 'pipeline']))) return 'flow';
     if (Array.isArray(pick(v, ['kpis', 'kpi', 'stats'])) || Array.isArray(pick(v, ['bars', 'progress', 'progressBars']))) return 'metrics';
     if (Array.isArray(pick(v, ['datasets', 'series']))) return 'chart';

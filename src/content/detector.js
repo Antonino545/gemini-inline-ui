@@ -30,7 +30,9 @@
     flow: 'parseFlowSpec',
     metrics: 'parseMetricsSpec',
     quiz: 'parseQuizSpec',
-    schema: 'parseSchemaSpec'
+    schema: 'parseSchemaSpec',
+    travel: 'parseTravelSpec',
+    recipe: 'parseRecipeSpec'
   };
 
   function hasMeaningfulContent(node) {
@@ -103,7 +105,9 @@
       format === 'flow' ||
       format === 'metrics' ||
       format === 'quiz' ||
-      format === 'flashcards'
+      format === 'flashcards' ||
+      format === 'travel' ||
+      format === 'recipe'
     ) {
       return /[}\]]\s*$/.test(trimmed);
     }
@@ -197,10 +201,121 @@
     return results;
   }
 
+  const FLOW_LOOP_TITLE_RE = /\b(ciclo|loop|iterativ\w*|ripetut\w*|repeat(?:ed|s)?|while|until)\b/i;
+  const FLOW_LOOP_BODY_RE = /\b(torna al (?:punto|step|passo)|loop back|repeat until|fino a quando|fino alla risoluzione)\b/i;
+
+  function splitColonStep(text) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return null;
+    const idx = clean.indexOf(':');
+    if (idx >= 2 && idx <= 52 && idx < clean.length - 3) {
+      return { title: clean.slice(0, idx).trim(), desc: clean.slice(idx + 1).trim() };
+    }
+    return { title: clean, desc: '' };
+  }
+
+  function buildFlowSpecFromBlocks(blocks) {
+    if (!Array.isArray(blocks) || blocks.length === 0) return null;
+
+    const sections = [];
+    let intro = '';
+    let current = null;
+
+    blocks.forEach((b) => {
+      if (!b || !b.kind) return;
+      if (b.kind === 'heading') {
+        const title = String(b.text || '').replace(/\s+/g, ' ').trim();
+        if (!title) return;
+        current = { title, desc: '', items: [] };
+        sections.push(current);
+      } else if (b.kind === 'text') {
+        const txt = String(b.text || '').replace(/\s+/g, ' ').trim();
+        if (!txt) return;
+        if (!current) {
+          if (!intro) intro = txt;
+        } else if (!current.desc) {
+          current.desc = txt;
+        }
+      } else if (b.kind === 'list' && Array.isArray(b.items)) {
+        const cleanItems = b.items.map((it) => String(it || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+        if (cleanItems.length === 0) return;
+        if (current) {
+          current.items.push(...cleanItems);
+        } else {
+          sections.push({ title: '', desc: '', items: cleanItems, standaloneList: true });
+        }
+      }
+    });
+
+    const headed = sections.filter((s) => !s.standaloneList && (s.desc || s.items.length > 0));
+    if (headed.length >= 3 && headed.length <= 25) {
+      const steps = headed.map((sec) => {
+        const isLoop =
+          sec.items.length > 0 &&
+          (FLOW_LOOP_TITLE_RE.test(`${sec.title} ${sec.desc}`) || FLOW_LOOP_BODY_RE.test(sec.items.join(' ')));
+        if (isLoop) {
+          return { loop: sec.title, items: sec.items };
+        }
+        if (sec.items.length > 0) {
+          const out = { title: sec.title, items: sec.items };
+          if (sec.desc) out.desc = sec.desc;
+          return out;
+        }
+        return { title: sec.title, desc: sec.desc };
+      });
+      const subtitle = intro.length > 160 ? `${intro.slice(0, 157)}…` : intro;
+      return { title: 'Process Flow', subtitle, steps };
+    }
+
+    if (headed.length === 0) {
+      const allItems = [];
+      sections.forEach((s) => {
+        if (s.standaloneList) allItems.push(...s.items);
+      });
+      if (allItems.length >= 4 && allItems.length <= 20) {
+        const avgLen = allItems.reduce((sum, s) => sum + s.length, 0) / allItems.length;
+        if (avgLen >= 18) {
+          const subtitle = intro.length > 160 ? `${intro.slice(0, 157)}…` : intro;
+          return {
+            title: 'Process Flow',
+            subtitle,
+            steps: allItems.map(splitColonStep).filter(Boolean)
+          };
+        }
+      }
+    }
+
+    return null;
+  }
+
+  function extractStructuredFlow(container) {
+    if (!container || container.querySelector('.giu-widget, code-block, pre')) {
+      return null;
+    }
+    const blocks = [];
+    const children = Array.from(container.children || []);
+    children.forEach((el) => {
+      const tag = el.tagName;
+      if (tag === 'H2' || tag === 'H3' || tag === 'H4') {
+        blocks.push({ kind: 'heading', text: el.textContent || '' });
+      } else if (tag === 'P') {
+        blocks.push({ kind: 'text', text: el.textContent || '' });
+      } else if (tag === 'UL' || tag === 'OL') {
+        const items = Array.from(el.children)
+          .filter((li) => li.tagName === 'LI')
+          .map((li) => (li.textContent || '').replace(/\s+/g, ' ').trim())
+          .filter(Boolean);
+        blocks.push({ kind: 'list', ordered: tag === 'OL', items });
+      }
+    });
+    return buildFlowSpecFromBlocks(blocks);
+  }
+
   function createDetector(options) {
     const getSettings = (options && options.getSettings) || (() => DEFAULT_SETTINGS);
     const onBlockReady = options && options.onBlockReady;
     const onTableReady = options && options.onTableReady;
+    const onFlowReady = options && options.onFlowReady;
     const onStreamingState = options && options.onStreamingState;
 
     const tracked = new WeakMap();
@@ -208,6 +323,7 @@
     // When it isn't, the block is processed again from scratch.
     const isUiAlive = (options && options.isUiAlive) || (() => true);
     const trackedTables = new WeakSet();
+    const trackedFlows = new WeakSet();
 
     function evaluateBlock(blockRoot, codeEl) {
       let state = tracked.get(blockRoot);
@@ -382,12 +498,31 @@
       });
     }
 
+    function scanStructuredFlows() {
+      if (!onFlowReady) return;
+      const containers = document.querySelectorAll(S.MODEL_RESPONSE);
+      const stopVisible = isStopButtonVisible();
+      containers.forEach((container) => {
+        if (isGenerationActive(container, stopVisible)) return;
+        const targetEl = container.querySelector('.markdown, .markdown-main-panel') || container;
+        if (!targetEl.parentNode) return;
+        if (trackedFlows.has(targetEl) || targetEl.dataset.giuFlowAttached === '1' || targetEl.dataset.giuMounted === '1') {
+          return;
+        }
+        const spec = extractStructuredFlow(targetEl);
+        if (!spec) return;
+        trackedFlows.add(targetEl);
+        onFlowReady({ targetEl, spec });
+      });
+    }
+
     function scan() {
       const blocks = collectCodeBlocks(document, isUiAlive);
       for (let i = 0; i < blocks.length; i += 1) {
         evaluateBlock(blocks[i].blockRoot, blocks[i].codeEl);
       }
       scanTables();
+      scanStructuredFlows();
     }
 
     return {
@@ -401,6 +536,7 @@
     createDetector,
     shouldFinalize,
     isBlockCompleteForEarlyRender,
+    buildFlowSpecFromBlocks,
     STUCK_FINALIZE_MS
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
