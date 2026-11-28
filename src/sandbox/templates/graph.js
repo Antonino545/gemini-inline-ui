@@ -211,7 +211,7 @@
         Object.keys(buckets).forEach(function (rKey) {
           var list = buckets[rKey];
           var rNum = Number(rKey);
-          var xPos = 80 + (rNum / maxRank) * (width - 160);
+          var xPos = 90 + (rNum / maxRank) * (width - 180);
           list.forEach(function (n, idx) {
             n.dagX = xPos;
             n.dagY = ((idx + 1) / (list.length + 1)) * height;
@@ -222,9 +222,9 @@
       }
 
       var simulation = d3.forceSimulation(nodes)
-        .force('link', d3.forceLink(links).id(function (d) { return d.id; }).distance(120))
-        .force('charge', d3.forceManyBody().strength(-340))
-        .force('collide', d3.forceCollide(36));
+        .force('link', d3.forceLink(links).id(function (d) { return d.id; }).distance(145))
+        .force('charge', d3.forceManyBody().strength(-380))
+        .force('collide', d3.forceCollide(54));
 
       if (spec.layout === 'dag' || spec.layout === 'tree') {
         simulation
@@ -249,7 +249,11 @@
         .text(function (d) { return d.label; })
         .attr('font-size', 10)
         .attr('fill', '#9ca3af')
-        .attr('text-anchor', 'middle');
+        .attr('text-anchor', 'middle')
+        .style('paint-order', 'stroke')
+        .style('stroke', '#0d0d12')
+        .style('stroke-width', '4px')
+        .style('stroke-linejoin', 'round');
 
       var node = g.append('g')
         .selectAll('g')
@@ -280,11 +284,16 @@
 
       node.append('text')
         .text(function (d) { return d.label; })
-        .attr('x', 20)
-        .attr('y', 4)
+        .attr('x', 0)
+        .attr('y', 29)
+        .attr('text-anchor', 'middle')
         .attr('font-size', 12)
         .attr('font-weight', 500)
-        .attr('fill', '#ececf1');
+        .attr('fill', '#ececf1')
+        .style('paint-order', 'stroke')
+        .style('stroke', '#0d0d12')
+        .style('stroke-width', '4px')
+        .style('stroke-linejoin', 'round');
 
       var infoEl = document.getElementById('node-info');
       node.on('click', function (_, d) {
@@ -307,7 +316,7 @@
 
         linkLabel
           .attr('x', function (d) { return (d.source.x + d.target.x) / 2; })
-          .attr('y', function (d) { return (d.source.y + d.target.y) / 2 - 4; });
+          .attr('y', function (d) { return (d.source.y + d.target.y) / 2 - 10; });
 
         node.attr('transform', function (d) { return 'translate(' + d.x + ',' + d.y + ')'; });
       });
