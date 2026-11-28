@@ -314,21 +314,47 @@
     return Object.assign({}, Array.isArray(v) ? {} : v, { columns, rows });
   }
 
+  function normalizeFlowItem(it) {
+    if (!it || typeof it !== 'object') return asText(it);
+    const text = asText(it) || '';
+    const img = pick(it, ['image', 'img', 'photo', 'thumbnail', 'url']);
+    if (typeof img === 'string' && img.trim()) {
+      const caption = pick(it, ['caption', 'imageCaption', 'alt']);
+      const out = { text, image: img.trim() };
+      if (typeof caption === 'string' && caption.trim()) {
+        out.caption = caption.trim();
+      }
+      return out;
+    }
+    return text;
+  }
+
   function normalizeFlowStep(s) {
     // "1. Agency Export: compiles timetables…" -> { title: 'Agency Export', desc: 'compiles…' }
     if (typeof s === 'string') return stepFrom(s) || s;
     if (!s || typeof s !== 'object') return s;
     const items = pick(s, ['items', 'substeps', 'sub_steps', 'children']);
     const loop = pick(s, ['loop', 'repeat', 'repeated', 'iterate']);
+    const img = pick(s, ['image', 'img', 'photo', 'thumbnail']);
+    const caption = pick(s, ['caption', 'imageCaption', 'alt']);
     if (Array.isArray(items) && (loop !== undefined || !pick(s, ['title', 'label', 'name', 'step', 'text']))) {
-      return { loop: asText(loop) || asText(pick(s, ['title', 'label', 'name'])) || 'Loop', items: items.map((it) => asText(it)) };
+      const out = { loop: asText(loop) || asText(pick(s, ['title', 'label', 'name'])) || 'Loop', items: items.map(normalizeFlowItem) };
+      if (typeof img === 'string' && img.trim()) out.image = img.trim();
+      if (typeof caption === 'string' && caption.trim()) out.caption = caption.trim();
+      return out;
     }
     const out = {
       title: asText(pick(s, ['title', 'label', 'name', 'step', 'text', 'action'])),
       desc: asText(pick(s, ['desc', 'description', 'detail', 'details', 'note']))
     };
+    if (typeof img === 'string' && img.trim()) {
+      out.image = img.trim();
+    }
+    if (typeof caption === 'string' && caption.trim()) {
+      out.caption = caption.trim();
+    }
     if (Array.isArray(items) && items.length > 0) {
-      out.items = items.map((it) => asText(it));
+      out.items = items.map(normalizeFlowItem);
     }
     return out;
   }
@@ -337,7 +363,15 @@
     const v = unwrap(value, ['flow', 'pipeline_spec']);
     const steps = Array.isArray(v) ? v : pick(v, ['steps', 'stages', 'items', 'pipeline', 'phases', 'nodes']);
     if (!Array.isArray(steps)) return v;
-    return Object.assign({}, Array.isArray(v) ? {} : v, { steps: steps.map(normalizeFlowStep) });
+    const base = Array.isArray(v) ? {} : v;
+    const extra = { steps: steps.map(normalizeFlowStep) };
+    if (!Array.isArray(v)) {
+      const img = pick(v, ['image', 'img', 'photo', 'banner']);
+      if (typeof img === 'string' && img.trim()) {
+        extra.image = img.trim();
+      }
+    }
+    return Object.assign({}, base, extra);
   }
 
   function normalizeMetrics(value) {

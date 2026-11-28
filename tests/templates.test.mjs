@@ -124,4 +124,34 @@ test('PHOTO_BANNER_JS gates https images behind click-to-load while rendering da
   assert.ok(travelHtml.includes('Load image'));
   assert.ok(travelHtml.includes("url.indexOf('https://') === 0"));
   assert.ok(!/<img[^>]+src="https:/i.test(travelHtml));
+
+  const flowWithPhotos = T.buildFlowHtml(parsed(P.parseFlowSpec, {
+    title: 'Lake Como',
+    image: 'https://example.com/como.jpg',
+    steps: [
+      { title: 'Option 1', items: [{ text: 'Varenna', image: 'https://example.com/varenna.jpg', caption: 'Varenna' }] },
+      { title: 'Summary', image: 'data:image/png;base64,AA==' }
+    ]
+  }));
+  assert.ok(flowWithPhotos.includes('Load image'));
+  assert.ok(flowWithPhotos.includes('Load all images'));
+  assert.ok(!/<img[^>]+src="https:/i.test(flowWithPhotos));
+  for (const code of inlineScripts(flowWithPhotos)) {
+    assert.doesNotThrow(() => new vm.Script(code));
+  }
+});
+
+test('popup.html and popup.js include opt-autoConvertAll, font, and palette controls', () => {
+  const html = readFileSync(new URL('../src/popup/popup.html', import.meta.url), 'utf8');
+  const js = readFileSync(new URL('../src/popup/popup.js', import.meta.url), 'utf8');
+  assert.ok(html.includes('id="opt-autoConvertAll"'));
+  assert.ok(html.includes('id="opt-font"'));
+  assert.ok(html.includes('value="dyslexic"'));
+  assert.ok(html.includes('id="opt-palette"'));
+  assert.ok(!html.includes('id="opt-autoRenderMermaid"'));
+  assert.ok(!html.includes('id="copy-prompt-btn"'));
+  assert.ok(!html.includes('id="opt-autoUiPrompt"'));
+  assert.ok(js.includes("'autoConvertAll'"));
+  assert.ok(js.includes('autoRenderMermaid: el.checked'));
+  assert.ok(js.includes('palette'));
 });

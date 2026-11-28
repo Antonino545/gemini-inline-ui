@@ -204,20 +204,202 @@
   const FLOW_LOOP_TITLE_RE = /\b(ciclo|loop|iterativ\w*|ripetut\w*|repeat(?:ed|s)?|while|until)\b/i;
   const FLOW_LOOP_BODY_RE = /\b(torna al (?:punto|step|passo)|loop back|repeat until|fino a quando|fino alla risoluzione)\b/i;
 
+  function isDisplayMathElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tag = el.tagName;
+    if (tag === 'MATH-BLOCK') return true;
+    if (el.classList && (el.classList.contains('math-block') || el.classList.contains('katex-display'))) {
+      return true;
+    }
+    return tag === 'MATH' && el.getAttribute && el.getAttribute('display') === 'block';
+  }
+
+  function isMathContainer(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tag = el.tagName;
+    if (tag === 'MATH-INLINE' || tag === 'MATH-BLOCK' || tag === 'MATH') return true;
+    if (el.hasAttribute && el.hasAttribute('data-math')) return true;
+    if (el.classList) {
+      return (
+        el.classList.contains('math-inline') ||
+        el.classList.contains('math-block') ||
+        el.classList.contains('katex-display') ||
+        el.classList.contains('katex')
+      );
+    }
+    return false;
+  }
+
+  function extractTexFromMathEl(el) {
+    const attrTex = el.getAttribute ? el.getAttribute('data-math') : '';
+    let tex = typeof attrTex === 'string' ? attrTex.trim() : '';
+    if (!tex && el.querySelector) {
+      const ann = el.querySelector('annotation[encoding="application/x-tex"], annotation');
+      if (ann && ann.textContent) {
+        tex = ann.textContent.trim();
+      }
+    }
+    if (!tex) return null;
+    if (tex.startsWith('$$') && tex.endsWith('$$') && tex.length > 4) {
+      tex = tex.slice(2, -2).trim();
+    } else if (tex.startsWith('$') && tex.endsWith('$') && tex.length > 2) {
+      tex = tex.slice(1, -1).trim();
+    }
+    if (!tex) return null;
+    if (isDisplayMathElement(el)) {
+      return `$$${tex}$$`;
+    }
+    return `$${tex.replace(/\s*\n\s*/g, ' ').trim()}$`;
+  }
+
+  // Reads text from Gemini's rendered Markdown DOM while restoring KaTeX / <math-inline>
+  // elements back to $...$ / $$...$$ TeX instead of concatenating MathML + HTML glyphs.
+  function extractTextWithMath(node) {
+    if (!node) return '';
+    if (node.nodeType === 3) {
+      return node.textContent || '';
+    }
+    if (node.nodeType !== 1) return '';
+    if (node.classList && node.classList.contains('katex-mathml')) {
+      return '';
+    }
+    if (isMathContainer(node)) {
+      const wrapped = extractTexFromMathEl(node);
+      if (wrapped !== null) return wrapped;
+    }
+    const children = node.children || (node.childNodes ? Array.from(node.childNodes) : []);
+    if (children.length === 0) {
+      return node.textContent || '';
+    }
+    const parts = [];
+    const childNodes = node.childNodes ? Array.from(node.childNodes) : children;
+    for (let i = 0; i < childNodes.length; i += 1) {
+      const ch = childNodes[i];
+      if (ch.nodeType === 1 && ch.tagName === 'BR') {
+        parts.push(' ');
+        continue;
+      }
+      const chunk = extractTextWithMath(ch);
+      if (!chunk) continue;
+      const isBlock = ch.nodeType === 1 && /^(P|DIV|BLOCKQUOTE|H[1-6]|LI)$/.test(ch.tagName);
+      if (isBlock && parts.length > 0) parts.push(' ');
+      parts.push(chunk);
+      if (isBlock) parts.push(' ');
+    }
+    return parts.join('');
+  }
+
+  function truncatePreservingMath(text, maxLen) {
+    if (text.length <= maxLen) return text;
+    let cut = maxLen - 3;
+    // Avoid slicing inside an open $...$ or $$...$$ span.
+    let inMath = false;
+    let delimLen = 0;
+    let openIdx = -1;
+    for (let i = 0; i < cut; i += 1) {
+      if (text[i] === '\\') {
+        i += 1;
+        continue;
+      }
+      if (text[i] === '$') {
+        const isDouble = text[i + 1] === '$';
+        const len = isDouble ? 2 : 1;
+        if (!inMath) {
+          inMath = true;
+          delimLen = len;
+          openIdx = i;
+        } else if (len === delimLen) {
+          inMath = false;
+          openIdx = -1;
+        }
+        if (isDouble) i += 1;
+      }
+    }
+    if (inMath && openIdx > 0) {
+      cut = openIdx;
+    }
+    return `${text.slice(0, cut).trimEnd()}…`;
+  }
+
   function splitColonStep(text) {
     const clean = String(text || '').replace(/\s+/g, ' ').trim();
     if (!clean) return null;
-    const idx = clean.indexOf(':');
-    if (idx >= 2 && idx <= 52 && idx < clean.length - 3) {
-      return { title: clean.slice(0, idx).trim(), desc: clean.slice(idx + 1).trim() };
+    let inMath = false;
+    let delimLen = 0;
+    for (let idx = 0; idx < clean.length; idx += 1) {
+      const ch = clean[idx];
+      if (ch === '\\') {
+        idx += 1;
+        continue;
+      }
+      if (ch === '$') {
+        const isDouble = clean[idx + 1] === '$';
+        const len = isDouble ? 2 : 1;
+        if (!inMath) {
+          inMath = true;
+          delimLen = len;
+        } else if (len === delimLen) {
+          inMath = false;
+        }
+        if (isDouble) idx += 1;
+        continue;
+      }
+      if (ch === ':' && !inMath && idx >= 2 && idx <= 52 && idx < clean.length - 3) {
+        return { title: clean.slice(0, idx).trim(), desc: clean.slice(idx + 1).trim() };
+      }
     }
     return { title: clean, desc: '' };
+  }
+
+  function itemTextOf(item) {
+    if (typeof item === 'string') return item;
+    return item && typeof item.text === 'string' ? item.text : '';
+  }
+
+  function normalizeFlowBlockItem(it) {
+    if (typeof it === 'string') {
+      return it.replace(/\s+/g, ' ').trim();
+    }
+    if (it && typeof it === 'object') {
+      const text = String(it.text || '').replace(/\s+/g, ' ').trim();
+      const image = typeof it.image === 'string' ? it.image.trim() : '';
+      const caption = typeof it.caption === 'string' ? it.caption.replace(/\s+/g, ' ').trim() : '';
+      if (!text && !image) return null;
+      if (!image) return text;
+      return caption ? { text, image, caption } : { text, image };
+    }
+    return '';
+  }
+
+  function attachImageToFlowItem(item, img) {
+    if (!img || !img.url) return item;
+    const caption = img.caption ? img.caption.replace(/\s+/g, ' ').trim() : '';
+    if (typeof item === 'string') {
+      return caption ? { text: item, image: img.url, caption } : { text: item, image: img.url };
+    }
+    if (item && typeof item === 'object' && !item.image) {
+      const out = { text: item.text || '', image: img.url };
+      const finalCap = item.caption || caption;
+      if (finalCap) out.caption = finalCap;
+      return out;
+    }
+    return item;
+  }
+
+  function attachPendingImagesToItems(items, pendingImages) {
+    if (!pendingImages || pendingImages.length === 0) return items;
+    return items.map((item) => {
+      if (pendingImages.length === 0) return item;
+      if (typeof item === 'object' && item.image) return item;
+      return attachImageToFlowItem(item, pendingImages.shift());
+    });
   }
 
   function buildFlowSpecFromBlocks(blocks) {
     if (!Array.isArray(blocks) || blocks.length === 0) return null;
 
     const sections = [];
+    const preHeadingImages = [];
     let intro = '';
     let current = null;
 
@@ -226,8 +408,17 @@
       if (b.kind === 'heading') {
         const title = String(b.text || '').replace(/\s+/g, ' ').trim();
         if (!title) return;
-        current = { title, desc: '', items: [] };
+        current = { title, desc: '', items: [], pendingImages: [] };
         sections.push(current);
+      } else if (b.kind === 'image') {
+        const url = typeof b.url === 'string' ? b.url.trim() : '';
+        if (!url) return;
+        const img = { url, caption: typeof b.caption === 'string' ? b.caption.replace(/\s+/g, ' ').trim() : '' };
+        if (current) {
+          current.pendingImages.push(img);
+        } else {
+          preHeadingImages.push(img);
+        }
       } else if (b.kind === 'text') {
         const txt = String(b.text || '').replace(/\s+/g, ' ').trim();
         if (!txt) return;
@@ -237,34 +428,43 @@
           current.desc = txt;
         }
       } else if (b.kind === 'list' && Array.isArray(b.items)) {
-        const cleanItems = b.items.map((it) => String(it || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+        const cleanItems = b.items.map(normalizeFlowBlockItem).filter(Boolean);
         if (cleanItems.length === 0) return;
         if (current) {
-          current.items.push(...cleanItems);
+          current.items.push(...attachPendingImagesToItems(cleanItems, current.pendingImages));
         } else {
-          sections.push({ title: '', desc: '', items: cleanItems, standaloneList: true });
+          const attached = attachPendingImagesToItems(cleanItems, preHeadingImages);
+          sections.push({ title: '', desc: '', items: attached, standaloneList: true });
         }
       }
     });
 
-    const headed = sections.filter((s) => !s.standaloneList && (s.desc || s.items.length > 0));
+    const headed = sections.filter((s) => !s.standaloneList && (s.desc || s.items.length > 0 || s.pendingImages.length > 0));
     if (headed.length >= 3 && headed.length <= 25) {
       const steps = headed.map((sec) => {
+        const itemsText = sec.items.map(itemTextOf).join(' ');
         const isLoop =
           sec.items.length > 0 &&
-          (FLOW_LOOP_TITLE_RE.test(`${sec.title} ${sec.desc}`) || FLOW_LOOP_BODY_RE.test(sec.items.join(' ')));
+          (FLOW_LOOP_TITLE_RE.test(`${sec.title} ${sec.desc}`) || FLOW_LOOP_BODY_RE.test(itemsText));
+        const img = sec.pendingImages[0];
+        const imgFields = img ? (img.caption ? { image: img.url, caption: img.caption } : { image: img.url }) : {};
         if (isLoop) {
-          return { loop: sec.title, items: sec.items };
+          return Object.assign({ loop: sec.title, items: sec.items }, imgFields);
         }
         if (sec.items.length > 0) {
-          const out = { title: sec.title, items: sec.items };
+          const out = Object.assign({ title: sec.title, items: sec.items }, imgFields);
           if (sec.desc) out.desc = sec.desc;
           return out;
         }
-        return { title: sec.title, desc: sec.desc };
+        return Object.assign({ title: sec.title, desc: sec.desc }, imgFields);
       });
-      const subtitle = intro.length > 160 ? `${intro.slice(0, 157)}…` : intro;
-      return { title: 'Process Flow', subtitle, steps };
+      const subtitle = truncatePreservingMath(intro, 160);
+      const spec = { title: 'Process Flow', subtitle, steps };
+      if (preHeadingImages.length > 0) {
+        spec.image = preHeadingImages[0].url;
+        if (preHeadingImages[0].caption) spec.imageCaption = preHeadingImages[0].caption;
+      }
+      return spec;
     }
 
     if (headed.length === 0) {
@@ -273,19 +473,96 @@
         if (s.standaloneList) allItems.push(...s.items);
       });
       if (allItems.length >= 4 && allItems.length <= 20) {
-        const avgLen = allItems.reduce((sum, s) => sum + s.length, 0) / allItems.length;
+        const avgLen = allItems.reduce((sum, it) => sum + itemTextOf(it).length, 0) / allItems.length;
         if (avgLen >= 18) {
-          const subtitle = intro.length > 160 ? `${intro.slice(0, 157)}…` : intro;
-          return {
-            title: 'Process Flow',
-            subtitle,
-            steps: allItems.map(splitColonStep).filter(Boolean)
-          };
+          const subtitle = truncatePreservingMath(intro, 160);
+          const steps = allItems.map((it) => {
+            if (typeof it === 'string') return splitColonStep(it);
+            const base = splitColonStep(it.text) || { title: it.caption || 'Step', desc: '' };
+            if (it.image) base.image = it.image;
+            if (it.caption) base.caption = it.caption;
+            return base;
+          }).filter(Boolean);
+          const spec = { title: 'Process Flow', subtitle, steps };
+          if (preHeadingImages.length > 0) {
+            spec.image = preHeadingImages[0].url;
+            if (preHeadingImages[0].caption) spec.imageCaption = preHeadingImages[0].caption;
+          }
+          return spec;
         }
       }
     }
 
     return null;
+  }
+
+  const IGNORED_IMAGE_SRC_RE = /^(?:https:\/\/maps\.googleapis\.com\/maps\/vt|https:\/\/maps\.gstatic\.com\/mapfiles\/|https:\/\/www\.gstatic\.com\/gemini\/maps\/star\.png|https:\/\/www\.gstatic\.com\/images\/branding\/productlogos\/maps_)/i;
+
+  function isExtractableImageSrc(src) {
+    if (typeof src !== 'string') return false;
+    const trimmed = src.trim();
+    if (!trimmed) return false;
+    if (trimmed.startsWith('data:image/')) {
+      return !trimmed.startsWith('data:image/svg+xml');
+    }
+    if (!/^https:\/\/[^\s"'<>]+$/i.test(trimmed)) return false;
+    return !IGNORED_IMAGE_SRC_RE.test(trimmed);
+  }
+
+  function isIgnoredImageElement(img) {
+    if (!img || img.nodeType !== 1) return true;
+    if (img.classList && (img.classList.contains('row-icon') || img.classList.contains('tool-logo'))) {
+      return true;
+    }
+    if (img.closest && img.closest('maps, .gm-style, attribution-container, gmp-internal-camera-control, .tool-attribution, .row-icon-wrapper, .giu-widget')) {
+      return true;
+    }
+    return false;
+  }
+
+  function extractImagesFromElement(el) {
+    if (!el || el.nodeType !== 1) return [];
+    const results = [];
+    const seen = new Set();
+
+    function pushImage(url, caption) {
+      const cleanUrl = String(url || '').trim();
+      if (!cleanUrl || seen.has(cleanUrl)) return;
+      seen.add(cleanUrl);
+      results.push({
+        url: cleanUrl,
+        caption: String(caption || '').replace(/\s+/g, ' ').trim()
+      });
+    }
+
+    const cards = el.tagName === 'RICH-LIST-CARD'
+      ? [el]
+      : (el.querySelectorAll ? Array.from(el.querySelectorAll('rich-list-card')) : []);
+    cards.forEach((card) => {
+      const thumb = (card.querySelector && card.querySelector('img.thumbnail, .thumbnail-wrapper img')) || null;
+      if (!thumb || isIgnoredImageElement(thumb)) return;
+      const src = thumb.getAttribute('src') || thumb.src || '';
+      if (!isExtractableImageSrc(src)) return;
+      const titleEl = card.querySelector && card.querySelector('.title, .card-info .title');
+      const caption = titleEl ? extractTextWithMath(titleEl) : (thumb.getAttribute('alt') || '');
+      pushImage(src, caption);
+    });
+
+    const imgs = el.tagName === 'IMG'
+      ? [el]
+      : (el.querySelectorAll ? Array.from(el.querySelectorAll('img')) : []);
+    imgs.forEach((img) => {
+      if (img.closest && img.closest('rich-list-card')) return;
+      if (isIgnoredImageElement(img)) return;
+      const src = img.getAttribute('src') || img.src || '';
+      if (!isExtractableImageSrc(src)) return;
+      const fig = img.closest && img.closest('figure');
+      const figCap = fig && fig.querySelector && fig.querySelector('figcaption');
+      const caption = figCap ? extractTextWithMath(figCap) : (img.getAttribute('alt') || '');
+      pushImage(src, caption);
+    });
+
+    return results;
   }
 
   function extractStructuredFlow(container) {
@@ -297,15 +574,35 @@
     children.forEach((el) => {
       const tag = el.tagName;
       if (tag === 'H2' || tag === 'H3' || tag === 'H4') {
-        blocks.push({ kind: 'heading', text: el.textContent || '' });
-      } else if (tag === 'P') {
-        blocks.push({ kind: 'text', text: el.textContent || '' });
+        blocks.push({ kind: 'heading', text: extractTextWithMath(el) });
+      } else if (tag === 'P' || isDisplayMathElement(el)) {
+        const text = extractTextWithMath(el);
+        if (/\S/.test(text)) {
+          blocks.push({ kind: 'text', text });
+        }
+        extractImagesFromElement(el).forEach((img) => {
+          blocks.push({ kind: 'image', url: img.url, caption: img.caption });
+        });
       } else if (tag === 'UL' || tag === 'OL') {
         const items = Array.from(el.children)
           .filter((li) => li.tagName === 'LI')
-          .map((li) => (li.textContent || '').replace(/\s+/g, ' ').trim())
+          .map((li) => {
+            const text = extractTextWithMath(li).replace(/\s+/g, ' ').trim();
+            const imgs = extractImagesFromElement(li);
+            if (!text && imgs.length === 0) return null;
+            if (imgs.length > 0) {
+              const out = { text, image: imgs[0].url };
+              if (imgs[0].caption) out.caption = imgs[0].caption;
+              return out;
+            }
+            return text;
+          })
           .filter(Boolean);
         blocks.push({ kind: 'list', ordered: tag === 'OL', items });
+      } else {
+        extractImagesFromElement(el).forEach((img) => {
+          blocks.push({ kind: 'image', url: img.url, caption: img.caption });
+        });
       }
     });
     return buildFlowSpecFromBlocks(blocks);
@@ -365,7 +662,7 @@
 
       const active = isGenerationActive(blockRoot);
       let streamingFormat = classification.mode === 'auto-render' ? classification.format : null;
-      if (!streamingFormat && active && getSettings().autoRender && looksLikeStreamingInteractiveBlock) {
+      if (!streamingFormat && active && (getSettings().autoRender || getSettings().autoConvertAll) && looksLikeStreamingInteractiveBlock) {
         streamingFormat = looksLikeStreamingInteractiveBlock(lang, codeText);
       }
 
@@ -468,13 +765,13 @@
 
       const headerCells = Array.from(rowsEls[0].querySelectorAll('th, td'));
       if (headerCells.length < 2) return null;
-      const columns = headerCells.map((c) => (c.textContent || '').trim());
+      const columns = headerCells.map((c) => extractTextWithMath(c).replace(/\s+/g, ' ').trim());
 
       const rows = [];
       for (let i = 1; i < rowsEls.length; i += 1) {
         const cells = Array.from(rowsEls[i].querySelectorAll('td, th'));
         if (cells.length === 0) continue;
-        rows.push(cells.map((c) => (c.textContent || '').trim()));
+        rows.push(cells.map((c) => extractTextWithMath(c).replace(/\s+/g, ' ').trim()));
       }
       if (rows.length === 0) return null;
 
@@ -489,7 +786,7 @@
         if (isGenerationActive(container, stopVisible)) return;
         const tables = container.querySelectorAll('table:not([data-giu-table-attached])');
         tables.forEach((tbl) => {
-          if (trackedTables.has(tbl) || tbl.closest('.giu-widget')) return;
+          if (trackedTables.has(tbl) || (tbl.dataset && tbl.dataset.giuMounted === '1') || tbl.closest('.giu-widget, maps, .gm-style')) return;
           const spec = extractTableSpec(tbl);
           if (!spec) return;
           trackedTables.add(tbl);
@@ -537,6 +834,7 @@
     shouldFinalize,
     isBlockCompleteForEarlyRender,
     buildFlowSpecFromBlocks,
+    extractTextWithMath,
     STUCK_FINALIZE_MS
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -5,7 +5,7 @@
   if (!T) {
     return;
   }
-  const { BASE_DARK_CSS, KATEX_HEAD, KATEX_RENDER_JS } = T;
+  const { BASE_DARK_CSS, KATEX_HEAD, KATEX_RENDER_JS, PHOTO_BANNER_CSS, PHOTO_BANNER_JS } = T;
 
   function buildFlowHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
@@ -31,8 +31,27 @@
     flex-direction: column;
     gap: 10px;
   }
+  .flow-head-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
   .flow-title { font-size: 15px; font-weight: 600; color: #f4f4f8; margin: 0; overflow-wrap: anywhere; }
   .flow-sub { font-size: 12px; color: #8b8ca3; margin: 2px 0 6px; overflow-wrap: anywhere; }
+  .flow-load-all {
+    background: #26263b;
+    color: #ede9fe;
+    border: 1px solid #3c3658;
+    border-radius: 7px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .flow-load-all:hover { background: #31314d; border-color: #8b5cf6; }
   .flow-step {
     background: #1c1c24;
     border: 1px solid #2b2b38;
@@ -42,6 +61,7 @@
   }
   .flow-step-title { font-size: 13.5px; font-weight: 600; color: #f4f4f8; overflow-wrap: anywhere; }
   .flow-step-desc { font-size: 12px; color: #9ca3af; margin-top: 4px; overflow-wrap: anywhere; }
+  .flow-step-photo { margin-top: 8px; text-align: left; }
   .flow-arrow { text-align: center; color: #8b8ca3; font-size: 13px; line-height: 1; user-select: none; }
   .flow-loop, .flow-group {
     background: #17171f;
@@ -74,6 +94,9 @@
     padding-left: 14px;
   }
   .loop-item { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: #e5e7eb; position: relative; }
+  .loop-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .loop-item-caption { font-size: 11.5px; font-weight: 600; color: #c4b5fd; overflow-wrap: anywhere; }
+  .flow-item-photo .giu-photo-img { max-height: 170px; }
   .loop-num {
     position: absolute;
     left: -21px;
@@ -83,28 +106,73 @@
     font-family: ui-monospace, monospace;
     padding: 1px 4px;
   }
+  ${PHOTO_BANNER_CSS}
 </style>
 ${KATEX_HEAD}
 </head>
 <body>
   <div class="flow-shell" id="flow-root"></div>
+  ${PHOTO_BANNER_JS}
   ${KATEX_RENDER_JS}
   <script>
     (function () {
       var spec = ${serialized};
       var root = document.getElementById('flow-root');
 
-      if (spec.title) {
-        var h = document.createElement('h2');
-        h.className = 'flow-title';
-        h.textContent = spec.title;
-        root.appendChild(h);
+      function isExternalUrl(url) {
+        return typeof url === 'string' && url.indexOf('https://') === 0;
+      }
+
+      var externalCount = 0;
+      if (isExternalUrl(spec.image)) externalCount += 1;
+      (spec.steps || []).forEach(function (st) {
+        if (isExternalUrl(st.image)) externalCount += 1;
+        (st.items || []).forEach(function (it) {
+          if (it && typeof it === 'object' && isExternalUrl(it.image)) externalCount += 1;
+        });
+      });
+
+      if (spec.title || externalCount >= 2) {
+        var headRow = document.createElement('div');
+        headRow.className = 'flow-head-row';
+        if (spec.title) {
+          var h = document.createElement('h2');
+          h.className = 'flow-title';
+          h.textContent = spec.title;
+          headRow.appendChild(h);
+        }
+        if (externalCount >= 2) {
+          var loadAllBtn = document.createElement('button');
+          loadAllBtn.type = 'button';
+          loadAllBtn.className = 'flow-load-all';
+          loadAllBtn.textContent = 'Load all images (' + externalCount + ')';
+          loadAllBtn.addEventListener('click', function () {
+            Array.prototype.slice.call(root.querySelectorAll('.giu-photo-btn')).forEach(function (btn) {
+              btn.click();
+            });
+            if (loadAllBtn.parentNode) loadAllBtn.parentNode.removeChild(loadAllBtn);
+          });
+          headRow.appendChild(loadAllBtn);
+        }
+        root.appendChild(headRow);
       }
       if (spec.subtitle) {
         var sub = document.createElement('p');
         sub.className = 'flow-sub';
         sub.textContent = spec.subtitle;
         root.appendChild(sub);
+      }
+
+      function renderPhoto(host, url, altText, cls) {
+        if (!url || !window.giuRenderBannerPhoto) return;
+        var wrap = document.createElement('div');
+        wrap.className = cls || 'flow-step-photo';
+        window.giuRenderBannerPhoto(wrap, url, altText || 'Flow image');
+        host.appendChild(wrap);
+      }
+
+      if (spec.image) {
+        renderPhoto(root, spec.image, spec.imageCaption || spec.title, 'flow-hero-photo');
       }
 
       function appendStepItems(box, items) {
@@ -116,10 +184,32 @@ ${KATEX_HEAD}
           var num = document.createElement('span');
           num.className = 'loop-num';
           num.textContent = String(ii + 1);
-          var txt = document.createElement('span');
-          txt.textContent = item;
           row.appendChild(num);
-          row.appendChild(txt);
+
+          if (item && typeof item === 'object') {
+            var body = document.createElement('div');
+            body.className = 'loop-item-body';
+            if (item.caption) {
+              var cap = document.createElement('div');
+              cap.className = 'loop-item-caption';
+              cap.textContent = item.caption;
+              body.appendChild(cap);
+            }
+            if (item.text) {
+              var txt = document.createElement('span');
+              txt.textContent = item.text;
+              body.appendChild(txt);
+            }
+            if (item.image) {
+              renderPhoto(body, item.image, item.caption || item.text, 'flow-item-photo');
+            }
+            row.appendChild(body);
+          } else {
+            var plain = document.createElement('span');
+            plain.textContent = item;
+            row.appendChild(plain);
+          }
+
           list.appendChild(row);
         });
         box.appendChild(list);
@@ -147,6 +237,9 @@ ${KATEX_HEAD}
             gDesc.textContent = step.desc;
             box.appendChild(gDesc);
           }
+          if (step.image) {
+            renderPhoto(box, step.image, step.caption || step.title || step.loop, 'flow-step-photo');
+          }
           appendStepItems(box, step.items || []);
           root.appendChild(box);
           return;
@@ -154,15 +247,20 @@ ${KATEX_HEAD}
 
         var card = document.createElement('div');
         card.className = 'flow-step';
-        var title = document.createElement('div');
-        title.className = 'flow-step-title';
-        title.textContent = step.title;
-        card.appendChild(title);
+        if (step.title) {
+          var title = document.createElement('div');
+          title.className = 'flow-step-title';
+          title.textContent = step.title;
+          card.appendChild(title);
+        }
         if (step.desc) {
           var desc = document.createElement('div');
           desc.className = 'flow-step-desc';
           desc.textContent = step.desc;
           card.appendChild(desc);
+        }
+        if (step.image) {
+          renderPhoto(card, step.image, step.caption || step.title, 'flow-step-photo');
         }
         root.appendChild(card);
       });

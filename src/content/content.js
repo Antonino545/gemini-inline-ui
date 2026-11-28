@@ -24,14 +24,14 @@
   const GIU_FLAGS = ['giuDone', 'giuMounted', 'giuManualAttached', 'giuTableAttached', 'giuFlowAttached'];
   function removeStaleUi() {
     document.querySelectorAll(STALE_UI).forEach((el) => el.remove());
-    document.querySelectorAll('[data-giu-done], [data-giu-mounted], [data-giu-manual-attached], [data-giu-table-attached], .giu-hidden-code').forEach((el) => {
+    document.querySelectorAll('[data-giu-done], [data-giu-mounted], [data-giu-manual-attached], [data-giu-table-attached], [data-giu-flow-attached], .giu-hidden-code').forEach((el) => {
       GIU_FLAGS.forEach((f) => delete el.dataset[f]);
       el.classList.remove('giu-hidden-code');
     });
   }
   removeStaleUi();
 
-  const { DEFAULT_SETTINGS } = protocol;
+  const { DEFAULT_SETTINGS, FONT_PRESETS, COLOR_PALETTES } = protocol;
   let currentSettings = Object.assign({}, DEFAULT_SETTINGS);
   let scanTimer = null;
   const observers = [];
@@ -110,9 +110,37 @@
   }
 
   function applySettingsToDom() {
+    const theme = effectiveTheme();
+    const paletteId = currentSettings.palette || 'violet';
+    const fontId = currentSettings.font || 'sans';
+    const rootStyle = document.documentElement.style;
+    const preset = (FONT_PRESETS && FONT_PRESETS[fontId]) || (FONT_PRESETS && FONT_PRESETS.sans);
+    if (preset) {
+      rootStyle.setProperty('--giu-font', preset.stack);
+      rootStyle.setProperty(
+        '--giu-code-font',
+        preset.id === 'dyslexic' || preset.id === 'mono'
+          ? preset.stack
+          : 'ui-monospace, SFMono-Regular, Menlo, monospace'
+      );
+      rootStyle.setProperty('--giu-letter-spacing', preset.letterSpacing || 'normal');
+      rootStyle.setProperty('--giu-word-spacing', preset.wordSpacing || 'normal');
+    }
+    const pal = (COLOR_PALETTES && COLOR_PALETTES[paletteId]) || (COLOR_PALETTES && COLOR_PALETTES.violet);
+    if (pal) {
+      const isLight = theme === 'light';
+      rootStyle.setProperty('--giu-accent', isLight ? pal.lightPrimary : pal.primary);
+      rootStyle.setProperty('--giu-accent-soft', isLight ? pal.lightPrimary : pal.soft);
+      rootStyle.setProperty('--giu-accent-muted', isLight ? pal.lightText : pal.muted);
+      rootStyle.setProperty('--giu-accent-tint', isLight ? pal.lightText : pal.tint);
+      rootStyle.setProperty('--giu-accent-rgb', pal.rgb);
+    }
+
     document.documentElement.classList.toggle('giu-wider-chat', Boolean(currentSettings.widerChat));
-    if (mountMod.setTheme) {
-      mountMod.setTheme(effectiveTheme());
+    if (mountMod.setAppearance) {
+      mountMod.setAppearance({ theme, palette: paletteId, font: fontId });
+    } else if (mountMod.setTheme) {
+      mountMod.setTheme(theme);
     }
     if (chipsMod) {
       chipsMod.syncPromptChips(
@@ -150,7 +178,7 @@
       mountMod.setStreamingBadge(blockRoot, isStreaming, format);
     },
     onBlockReady(info) {
-      if (info.mode === 'auto-render') {
+      if (info.mode === 'auto-render' || currentSettings.autoConvertAll) {
         mountMod.mountWidget({
           blockRoot: info.blockRoot,
           format: info.format,
@@ -167,6 +195,14 @@
       }
     },
     onTableReady(info) {
+      if (currentSettings.autoConvertAll) {
+        mountMod.mountWidget({
+          blockRoot: info.tableEl,
+          format: 'table',
+          code: JSON.stringify(info.spec)
+        });
+        return;
+      }
       if (!mountMod.attachTableEnhancer) return;
       mountMod.attachTableEnhancer(info.tableEl, () => {
         mountMod.mountWidget({
@@ -177,6 +213,14 @@
       });
     },
     onFlowReady(info) {
+      if (currentSettings.autoConvertAll) {
+        mountMod.mountWidget({
+          blockRoot: info.targetEl,
+          format: 'flow',
+          code: JSON.stringify(info.spec)
+        });
+        return;
+      }
       if (!mountMod.attachFlowEnhancer) return;
       mountMod.attachFlowEnhancer(info.targetEl, () => {
         mountMod.mountWidget({
@@ -233,6 +277,9 @@
       });
       applySettingsToDom();
       detector.scan();
+      if (changes.autoConvertAll && changes.autoConvertAll.newValue) {
+        document.querySelectorAll('.giu-manual-render-btn').forEach((btn) => btn.click());
+      }
     });
   }
 

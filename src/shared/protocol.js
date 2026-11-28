@@ -96,14 +96,135 @@
   const MIN_HEIGHT = 120;
   const MAX_HEIGHT = 2400;
 
+  const FONT_PRESETS = Object.freeze({
+    sans: Object.freeze({
+      id: 'sans',
+      label: 'Sans (Default)',
+      stack: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+    }),
+    rounded: Object.freeze({
+      id: 'rounded',
+      label: 'Rounded',
+      stack: '"SF Pro Rounded", ui-rounded, "Nunito", "Arial Rounded MT", Calibri, sans-serif'
+    }),
+    serif: Object.freeze({
+      id: 'serif',
+      label: 'Serif',
+      stack: 'Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, serif'
+    }),
+    mono: Object.freeze({
+      id: 'mono',
+      label: 'Monospace',
+      stack: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
+    }),
+    dyslexic: Object.freeze({
+      id: 'dyslexic',
+      label: 'Dyslexia-friendly',
+      stack: '"OpenDyslexic", "Lexend", "Comic Sans MS", Verdana, Tahoma, sans-serif',
+      letterSpacing: '0.035em',
+      wordSpacing: '0.1em',
+      lineHeight: '1.7'
+    })
+  });
+
+  const COLOR_PALETTES = Object.freeze({
+    violet: Object.freeze({
+      id: 'violet',
+      label: 'Violet',
+      primary: '#8b5cf6',
+      rgb: '139, 92, 246',
+      soft: '#a78bfa',
+      bright: '#c4b5fd',
+      muted: '#ddd6fe',
+      tint: '#ede9fe',
+      surface: '#251e3e',
+      secondary: '#22d3ee',
+      lightPrimary: '#6d28d9',
+      lightText: '#4c1d95'
+    }),
+    ocean: Object.freeze({
+      id: 'ocean',
+      label: 'Ocean',
+      primary: '#3b82f6',
+      rgb: '59, 130, 246',
+      soft: '#60a5fa',
+      bright: '#93c5fd',
+      muted: '#bfdbfe',
+      tint: '#dbeafe',
+      surface: '#172554',
+      secondary: '#2dd4bf',
+      lightPrimary: '#2563eb',
+      lightText: '#1e40af'
+    }),
+    emerald: Object.freeze({
+      id: 'emerald',
+      label: 'Emerald',
+      primary: '#10b981',
+      rgb: '16, 185, 129',
+      soft: '#34d399',
+      bright: '#6ee7b7',
+      muted: '#a7f3d0',
+      tint: '#d1fae5',
+      surface: '#132d25',
+      secondary: '#38bdf8',
+      lightPrimary: '#059669',
+      lightText: '#065f46'
+    }),
+    amber: Object.freeze({
+      id: 'amber',
+      label: 'Amber',
+      primary: '#f59e0b',
+      rgb: '245, 158, 11',
+      soft: '#fbbf24',
+      bright: '#fcd34d',
+      muted: '#fde68a',
+      tint: '#fef3c7',
+      surface: '#342411',
+      secondary: '#fb7185',
+      lightPrimary: '#d97706',
+      lightText: '#92400e'
+    }),
+    rose: Object.freeze({
+      id: 'rose',
+      label: 'Rose',
+      primary: '#f43f5e',
+      rgb: '244, 63, 94',
+      soft: '#fb7185',
+      bright: '#fda4af',
+      muted: '#fecdd3',
+      tint: '#ffe4e6',
+      surface: '#351724',
+      secondary: '#a78bfa',
+      lightPrimary: '#e11d48',
+      lightText: '#9f1239'
+    }),
+    slate: Object.freeze({
+      id: 'slate',
+      label: 'Slate',
+      primary: '#64748b',
+      rgb: '100, 116, 139',
+      soft: '#94a3b8',
+      bright: '#cbd5e1',
+      muted: '#e2e8f0',
+      tint: '#f1f5f9',
+      surface: '#1e293b',
+      secondary: '#38bdf8',
+      lightPrimary: '#475569',
+      lightText: '#1e293b'
+    })
+  });
+
   const DEFAULT_SETTINGS = Object.freeze({
     autoRender: true,
     autoRenderMermaid: true,
+    autoConvertAll: false,
     widerChat: false,
     showPromptChips: true,
     autoUiPrompt: true,
     // 'auto' follows Gemini's own light/dark mode; 'dark' / 'light' force one.
-    theme: 'auto'
+    theme: 'auto',
+    font: 'sans',
+    palette: 'violet'
   });
 
   const SKILL_MENTION = '@inline-ui Do NOT generate an image or open Canvas.';
@@ -180,6 +301,12 @@
         }
         if (data.theme !== undefined && typeof data.theme !== 'string') {
           return { ok: false, error: 'Theme must be a string' };
+        }
+        if (data.palette !== undefined && typeof data.palette !== 'string') {
+          return { ok: false, error: 'Palette must be a string' };
+        }
+        if (data.font !== undefined && typeof data.font !== 'string') {
+          return { ok: false, error: 'Font must be a string' };
         }
         if (
           data.savedState !== undefined &&
@@ -309,6 +436,10 @@
 
   function classifyCodeBlock(languageLabel, codeText, settings) {
     const cfg = Object.assign({}, DEFAULT_SETTINGS, settings || {});
+    if (cfg.autoConvertAll) {
+      cfg.autoRender = true;
+      cfg.autoRenderMermaid = true;
+    }
     const lang = typeof languageLabel === 'string' ? languageLabel.trim().toLowerCase() : '';
     const code = typeof codeText === 'string' ? codeText : '';
     const first5Lines = code.split(/\r?\n/).slice(0, 5).join('\n');
@@ -331,14 +462,14 @@
       }
       return {
         format: 'html',
-        mode: 'manual-button'
+        mode: cfg.autoConvertAll ? 'auto-render' : 'manual-button'
       };
     }
 
     if (lang === 'svg') {
       return {
         format: 'svg',
-        mode: 'manual-button'
+        mode: cfg.autoConvertAll ? 'auto-render' : 'manual-button'
       };
     }
 
@@ -768,6 +899,34 @@
     };
   }
 
+  function sanitizeImageUrl(raw) {
+    if (typeof raw !== 'string') return '';
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('data:image/') || /^https:\/\/[^\s"'<>]+$/i.test(trimmed)) {
+      return trimmed;
+    }
+    return '';
+  }
+
+  function normalizeFlowItemEntry(it) {
+    if (typeof it === 'string') {
+      const t = it.trim();
+      return t || null;
+    }
+    if (it && typeof it === 'object') {
+      const text = typeof it.text === 'string' ? it.text.trim() : typeof it.title === 'string' ? it.title.trim() : '';
+      const image = sanitizeImageUrl(it.image);
+      const caption = typeof it.caption === 'string' ? it.caption.trim() : '';
+      if (!text && !image) return null;
+      if (!image) return text;
+      const entry = { text, image };
+      if (caption) entry.caption = caption;
+      return entry;
+    }
+    const t = String(it).trim();
+    return t || null;
+  }
+
   function parseFlowSpec(codeText) {
     if (typeof codeText !== 'string' || codeText.trim().length === 0) {
       return { ok: false, error: 'Flow payload is empty' };
@@ -797,41 +956,73 @@
       if (typeof s === 'string' && s.trim()) {
         steps.push({ kind: 'step', title: s.trim(), desc: '' });
       } else if (s && typeof s === 'object' && Array.isArray(s.items) && s.items.length > 0 && (typeof s.loop === 'string' || typeof s.title !== 'string' || !s.title.trim())) {
-        steps.push({
+        const items = s.items.map(normalizeFlowItemEntry).filter(Boolean);
+        if (items.length === 0) {
+          return { ok: false, error: `Invalid flow step at index ${i}` };
+        }
+        const entry = {
           kind: 'loop',
           loop: typeof s.loop === 'string' && s.loop.trim() ? s.loop.trim() : 'Loop',
-          items: s.items.map((it) => String(it).trim()).filter(Boolean)
-        });
-      } else if (s && typeof s === 'object' && typeof s.title === 'string' && s.title.trim()) {
+          items
+        };
+        const img = sanitizeImageUrl(s.image);
+        if (img) {
+          entry.image = img;
+          if (typeof s.caption === 'string' && s.caption.trim()) entry.caption = s.caption.trim();
+        }
+        steps.push(entry);
+      } else if (s && typeof s === 'object' && ((typeof s.title === 'string' && s.title.trim()) || sanitizeImageUrl(s.image))) {
         const items = Array.isArray(s.items)
-          ? s.items.map((it) => String(it).trim()).filter(Boolean)
+          ? s.items.map(normalizeFlowItemEntry).filter(Boolean)
           : [];
+        const img = sanitizeImageUrl(s.image);
+        const caption = typeof s.caption === 'string' ? s.caption.trim() : '';
+        const title = typeof s.title === 'string' && s.title.trim() ? s.title.trim() : caption;
         if (items.length > 0) {
-          steps.push({
+          const entry = {
             kind: 'group',
-            title: s.title.trim(),
+            title,
             desc: typeof s.desc === 'string' ? s.desc.trim() : '',
             items
-          });
+          };
+          if (img) {
+            entry.image = img;
+            if (caption) entry.caption = caption;
+          }
+          steps.push(entry);
         } else {
-          steps.push({
+          const entry = {
             kind: 'step',
-            title: s.title.trim(),
+            title,
             desc: typeof s.desc === 'string' ? s.desc.trim() : ''
-          });
+          };
+          if (img) {
+            entry.image = img;
+            if (caption) entry.caption = caption;
+          }
+          steps.push(entry);
         }
       } else {
         return { ok: false, error: `Invalid flow step at index ${i}` };
       }
     }
 
+    const spec = {
+      title: typeof parsed.title === 'string' ? parsed.title.trim() : '',
+      subtitle: typeof parsed.subtitle === 'string' ? parsed.subtitle.trim() : '',
+      steps
+    };
+    const topImage = sanitizeImageUrl(parsed.image);
+    if (topImage) {
+      spec.image = topImage;
+      if (typeof parsed.imageCaption === 'string' && parsed.imageCaption.trim()) {
+        spec.imageCaption = parsed.imageCaption.trim();
+      }
+    }
+
     return {
       ok: true,
-      spec: {
-        title: typeof parsed.title === 'string' ? parsed.title.trim() : '',
-        subtitle: typeof parsed.subtitle === 'string' ? parsed.subtitle.trim() : '',
-        steps
-      }
+      spec
     };
   }
 
@@ -1271,15 +1462,6 @@
 
   const TRAVEL_TYPES = new Set(['transport', 'stay', 'food', 'sight', 'activity']);
 
-  function sanitizeImageUrl(raw) {
-    if (typeof raw !== 'string') return '';
-    const trimmed = raw.trim();
-    if (trimmed.startsWith('data:image/') || /^https:\/\/[^\s"'<>]+$/i.test(trimmed)) {
-      return trimmed;
-    }
-    return '';
-  }
-
   function parseTravelSpec(codeText) {
     if (typeof codeText !== 'string' || codeText.trim().length === 0) {
       return { ok: false, error: 'Travel payload is empty' };
@@ -1529,6 +1711,8 @@
     MIN_HEIGHT,
     MAX_HEIGHT,
     DEFAULT_SETTINGS,
+    FONT_PRESETS,
+    COLOR_PALETTES,
     SKILL_MENTION,
     SKILL_MENTION_WITH_PHOTO,
     SAVED_INFO_PROMPT,

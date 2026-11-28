@@ -3,6 +3,12 @@
   "name": "Gemini Inline Generative UI",
   "version": "1.0.0",
   "description": "Renders interactive HTML, charts, mind maps, diagrams, and flashcards inline inside Gemini chat messages.",
+  "icons": {
+    "16": "src/icons/icon16.png",
+    "32": "src/icons/icon32.png",
+    "48": "src/icons/icon48.png",
+    "128": "src/icons/icon128.png"
+  },
   "permissions": ["storage", "scripting"],
   "host_permissions": ["https://gemini.google.com/*"],
   "background": {
@@ -10,7 +16,13 @@
   },
   "action": {
     "default_popup": "src/popup/popup.html",
-    "default_title": "Gemini Inline UI"
+    "default_title": "Gemini Inline UI",
+    "default_icon": {
+      "16": "src/icons/icon16.png",
+      "32": "src/icons/icon32.png",
+      "48": "src/icons/icon48.png",
+      "128": "src/icons/icon128.png"
+    }
   },
   "content_scripts": [
     {
@@ -41,6 +53,8 @@
         "src/sandbox/runtime-shim.js",
         "src/sandbox/theme.js",
         "src/shared/protocol.js",
+        "src/shared/dyslexic-font.js",
+        "src/fonts/*.woff2",
         "src/sandbox/templates/*.js"
       ],
       "matches": ["https://gemini.google.com/*"]

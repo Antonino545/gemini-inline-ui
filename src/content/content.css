@@ -1,9 +1,43 @@
+@font-face {
+  font-family: "OpenDyslexic";
+  src: url("../fonts/OpenDyslexic-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "OpenDyslexic";
+  src: url("../fonts/OpenDyslexic-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 .giu-hidden {
   display: none !important;
 }
 
 .giu-hidden-code {
   display: none !important;
+}
+
+.giu-widget,
+.giu-widget *:not(.giu-editor-input),
+.giu-streaming-pill,
+.giu-streaming-pill *,
+.giu-manual-bar,
+.giu-manual-render-btn,
+.giu-modal-dialog,
+.giu-modal-header,
+.giu-modal-header *,
+.giu-chips-bar,
+.giu-chips-bar *,
+.giu-menu,
+.giu-menu * {
+  font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif) !important;
+  letter-spacing: var(--giu-letter-spacing, normal) !important;
+  word-spacing: var(--giu-word-spacing, normal) !important;
 }
 
 .giu-widget {
@@ -25,7 +59,7 @@
   background: rgba(22, 22, 34, 0.92);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid #262235;
-  font-family: Inter, system-ui, -apple-system, sans-serif;
+  font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
   font-size: 12px;
   color: #e2e2ee;
 }
@@ -58,7 +92,7 @@
 }
 
 .giu-dot-pulse {
-  background: #a78bfa;
+  background: var(--giu-accent-soft, #a78bfa);
   animation: giuPulse 1.1s ease-in-out infinite;
 }
 
@@ -69,9 +103,9 @@
 
 .giu-badge {
   font-weight: 600;
-  color: #ddd6fe;
-  background: rgba(139, 92, 246, 0.16);
-  border: 1px solid rgba(139, 92, 246, 0.35);
+  color: var(--giu-accent-muted, #ddd6fe);
+  background: rgba(var(--giu-accent-rgb, 139, 92, 246), 0.16);
+  border: 1px solid rgba(var(--giu-accent-rgb, 139, 92, 246), 0.35);
   border-radius: 999px;
   padding: 2px 8px;
   font-size: 11px;
@@ -89,6 +123,7 @@
   border-radius: 6px;
   padding: 4px 8px;
   font-size: 11px;
+  font-family: inherit;
   font-weight: 500;
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;
@@ -106,8 +141,6 @@
 
 .giu-viewport {
   width: 100%;
-  max-height: 640px;
-  overflow-y: auto;
   background: #0d0d12;
 }
 
@@ -148,9 +181,11 @@
   border-radius: 999px;
   background: #161622;
   border: 1px solid #2e2940;
-  color: #d8d4f0;
+  color: var(--giu-accent-muted, #d8d4f0);
   font-size: 12px;
-  font-family: Inter, system-ui, sans-serif;
+  font-family: var(--giu-font, Inter, system-ui, sans-serif);
+  letter-spacing: var(--giu-letter-spacing, normal);
+  word-spacing: var(--giu-word-spacing, normal);
 }
 
 .giu-loading-card {
@@ -243,11 +278,14 @@
 }
 
 .giu-manual-render-btn {
-  background: rgba(139, 92, 246, 0.16);
-  color: #ddd6fe;
-  border: 1px solid rgba(139, 92, 246, 0.4);
+  background: rgba(var(--giu-accent-rgb, 139, 92, 246), 0.16);
+  color: var(--giu-accent-muted, #ddd6fe);
+  border: 1px solid rgba(var(--giu-accent-rgb, 139, 92, 246), 0.4);
   border-radius: 6px;
   padding: 3px 9px;
+  font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
+  letter-spacing: var(--giu-letter-spacing, normal);
+  word-spacing: var(--giu-word-spacing, normal);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
@@ -255,7 +293,7 @@
 }
 
 .giu-manual-render-btn:hover {
-  background: rgba(139, 92, 246, 0.28);
+  background: rgba(var(--giu-accent-rgb, 139, 92, 246), 0.28);
 }
 
 .giu-modal-overlay {
@@ -290,6 +328,9 @@
   background: #161622;
   border-bottom: 1px solid #2b2638;
   color: #ececf1;
+  font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
+  letter-spacing: var(--giu-letter-spacing, normal);
+  word-spacing: var(--giu-word-spacing, normal);
   font-size: 13px;
   font-weight: 600;
 }
@@ -310,7 +351,6 @@
 .giu-in-modal .giu-viewport {
   flex: 1;
   min-height: 0;
-  max-height: none;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -327,6 +367,9 @@
   flex-wrap: wrap;
   gap: 6px;
   margin: 0 0 8px;
+  font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
+  letter-spacing: var(--giu-letter-spacing, normal);
+  word-spacing: var(--giu-word-spacing, normal);
 }
 
 .giu-chip {
@@ -335,6 +378,7 @@
   border: 1px solid #2b2638;
   border-radius: 999px;
   padding: 4px 10px;
+  font-family: inherit;
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
@@ -343,8 +387,8 @@
 
 .giu-chip:hover {
   background: #222036;
-  border-color: #8b5cf6;
-  color: #ede9fe;
+  border-color: var(--giu-accent, #8b5cf6);
+  color: var(--giu-accent-tint, #ede9fe);
 }
 
 .giu-chip-active {
@@ -370,6 +414,9 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
+  letter-spacing: var(--giu-letter-spacing, normal);
+  word-spacing: var(--giu-word-spacing, normal);
 }
 
 .giu-menu-item {
@@ -380,6 +427,7 @@
   border: 0;
   border-radius: 7px;
   padding: 6px 10px;
+  font-family: inherit;
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
@@ -387,8 +435,8 @@
 }
 
 .giu-menu-item:hover {
-  background: rgba(139, 92, 246, 0.2);
-  color: #ede9fe;
+  background: rgba(var(--giu-accent-rgb, 139, 92, 246), 0.2);
+  color: var(--giu-accent-tint, #ede9fe);
 }
 
 .giu-widget.giu-collapsed .giu-toolbar {
@@ -414,7 +462,7 @@
   border: 1px solid #302c44;
   border-radius: 8px;
   padding: 8px 10px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--giu-code-font, ui-monospace, SFMono-Regular, Menlo, monospace) !important;
   font-size: 12px;
   line-height: 1.45;
   outline: none;
@@ -422,7 +470,7 @@
 }
 
 .giu-editor-input:focus {
-  border-color: #8b5cf6;
+  border-color: var(--giu-accent, #8b5cf6);
 }
 
 .giu-editor-actions {
@@ -432,9 +480,9 @@
 }
 
 .giu-btn-primary {
-  background: rgba(139, 92, 246, 0.24);
-  border-color: #8b5cf6;
-  color: #ede9fe;
+  background: rgba(var(--giu-accent-rgb, 139, 92, 246), 0.24);
+  border-color: var(--giu-accent, #8b5cf6);
+  color: var(--giu-accent-tint, #ede9fe);
 }
 
 html.giu-wider-chat .conversation-container,
@@ -471,11 +519,11 @@ html.giu-theme-light .giu-dot-error {
 }
 
 html.giu-theme-light .giu-dot-pulse {
-  background: #4019b3;
+  background: var(--giu-accent-soft, #4019b3);
 }
 
 html.giu-theme-light .giu-badge {
-  color: #3419b3;
+  color: var(--giu-accent-muted, #3419b3);
 }
 
 html.giu-theme-light .giu-status-text {
@@ -514,7 +562,7 @@ html.giu-theme-light .giu-error-banner {
 html.giu-theme-light .giu-streaming-pill {
   background: #e9e9f1;
   border: 1px solid #cfcbde;
-  color: #433597;
+  color: var(--giu-accent-muted, #433597);
 }
 
 html.giu-theme-light .giu-loading-card {
@@ -532,7 +580,7 @@ html.giu-theme-light .giu-skel {
 }
 
 html.giu-theme-light .giu-manual-render-btn {
-  color: #3419b3;
+  color: var(--giu-accent-muted, #3419b3);
 }
 
 html.giu-theme-light .giu-modal-overlay {
@@ -559,8 +607,8 @@ html.giu-theme-light .giu-chip {
 
 html.giu-theme-light .giu-chip:hover {
   background: #d7d6e7;
-  border-color: #6222f3;
-  color: #3719b3;
+  border-color: var(--giu-accent, #6222f3);
+  color: var(--giu-accent-tint, #3719b3);
 }
 
 html.giu-theme-light .giu-chip-active {
@@ -578,7 +626,7 @@ html.giu-theme-light .giu-menu-item {
 }
 
 html.giu-theme-light .giu-menu-item:hover {
-  color: #3719b3;
+  color: var(--giu-accent-tint, #3719b3);
 }
 
 html.giu-theme-light .giu-editor {
@@ -593,10 +641,10 @@ html.giu-theme-light .giu-editor-input {
 }
 
 html.giu-theme-light .giu-editor-input:focus {
-  border-color: #6222f3;
+  border-color: var(--giu-accent, #6222f3);
 }
 
 html.giu-theme-light .giu-btn-primary {
-  border-color: #6222f3;
-  color: #3719b3;
+  border-color: var(--giu-accent, #6222f3);
+  color: var(--giu-accent-tint, #3719b3);
 }
