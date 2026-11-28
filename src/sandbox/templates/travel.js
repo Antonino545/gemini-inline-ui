@@ -170,7 +170,7 @@
       var spec = ${serialized};
       var root = document.getElementById('travel-root');
       var saved = (window.giuState && window.giuState.initial) || {};
-      var defaultTab = spec.days.length <= 3 ? 'all' : 'day-0';
+      var defaultTab = spec.days.length >= 2 ? 'day-0' : 'all';
       var activeTab = typeof saved.tab === 'string' ? saved.tab : defaultTab;
       var checked = Array.isArray(saved.checked) ? saved.checked.slice() : [];
       var photo = typeof saved.photo === 'string' ? saved.photo : (spec.image || '');
