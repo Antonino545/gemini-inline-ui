@@ -4,21 +4,17 @@ A Manifest V3 Chrome Extension that renders **OpenIntelligentUI / ChatGPT-style 
 
 ## Results
 
-| Interactive Chart (`chart`) | Math & Integral Plot (`plot`) |
-| :---: | :---: |
-| ![Compact Chart](docs/images/chart.png) | ![Math Function and Integral Plot](docs/images/plot.png) |
+| Interactive Chart (`chart`) | Math & Integral Plot (`plot`) | Algorithm Trace (`trace`) |
+| :---: | :---: | :---: |
+| ![Compact Chart](docs/images/chart.png) | ![Math Function and Integral Plot](docs/images/plot.png) | ![Algorithm Trace](docs/images/trace.png) |
 
-| Algorithm Trace (`trace`) | Network Graph (`graph`) |
-| :---: | :---: |
-| ![Algorithm Trace](docs/images/trace.png) | ![Network Graph](docs/images/graph.png) |
+| Network Graph (`graph`) | Flow Pipeline (`flow`) | Metrics & KPIs (`metrics`) |
+| :---: | :---: | :---: |
+| ![Network Graph](docs/images/graph.png) | ![Flow Pipeline](docs/images/flow.png) | ![Metrics and KPIs](docs/images/metrics.png) |
 
-| Flashcards (`flashcards`) | Metrics & KPIs (`metrics`) |
-| :---: | :---: |
-| ![Flashcards](docs/images/flashcards.png) | ![Metrics and KPIs](docs/images/metrics.png) |
-
-| Travel Itinerary (`travel`) | Interactive Recipe (`recipe`) |
-| :---: | :---: |
-| ![Travel Itinerary](docs/images/travel.png) | ![Interactive Recipe Card](docs/images/recipe.png) |
+| Travel Itinerary (`travel`) | Interactive Recipe (`recipe`) | Flashcards (`flashcards`) |
+| :---: | :---: | :---: |
+| ![Travel Itinerary](docs/images/travel.png) | ![Interactive Recipe Card](docs/images/recipe.png) | ![Flashcards](docs/images/flashcards.png) |
 
 > See [docs/examples.md](docs/examples.md) for ready-to-paste prompt examples across travel, cooking, finance, planning, architecture, and study.
 
