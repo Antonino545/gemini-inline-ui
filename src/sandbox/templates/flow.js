@@ -59,13 +59,6 @@
     padding: 2px 8px;
     margin-bottom: 10px;
   }
-</style>
-${KATEX_HEAD}
-</head>
-<body>
-  <div class="flow-shell" id="flow-root"></div>
-  ${KATEX_RENDER_JS}
-  }
   .loop-list {
     display: flex;
     flex-direction: column;
@@ -85,9 +78,11 @@ ${KATEX_HEAD}
     padding: 1px 4px;
   }
 </style>
+${KATEX_HEAD}
 </head>
 <body>
   <div class="flow-shell" id="flow-root"></div>
+  ${KATEX_RENDER_JS}
   <script>
     (function () {
       var spec = ${serialized};
