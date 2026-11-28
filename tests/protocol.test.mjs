@@ -471,6 +471,8 @@ test('resolveAutoPromptDirective: on by default; inserts only @inline-ui without
   assert.equal(resolveAutoPromptDirective('Ciao', DEFAULT_SETTINGS), null);
   assert.equal(resolveAutoPromptDirective('What is 2+2?', DEFAULT_SETTINGS), null);
   assert.equal(resolveAutoPromptDirective("Fammi un'analisi dei mercati globali", { ...DEFAULT_SETTINGS, autoUiPrompt: false }), null);
+  assert.equal(resolveAutoPromptDirective('Organizza un viaggio di 5 giorni in Giappone', DEFAULT_SETTINGS), protocol.SKILL_MENTION_WITH_PHOTO);
+  assert.equal(resolveAutoPromptDirective('Dammi la ricetta della pasta alla carbonara', DEFAULT_SETTINGS), protocol.SKILL_MENTION_WITH_PHOTO);
 });
 
 test('parsePlotSpec: validates function plots and Bode plots', () => {
@@ -510,7 +512,8 @@ test('parseTravelSpec: validates itinerary days and checklist and classifies tra
   assert.deepEqual(tr.spec.checklist, ['Passport', 'Suica']);
   assert.equal(classifyCodeBlock('travel', '{"days":[{"items":["Walk"]}]}', DEFAULT_SETTINGS).format, 'travel');
   assert.equal(classifyCodeBlock('Code', '{"destination":"Rome","days":[{"items":["Colosseum"]}]}', DEFAULT_SETTINGS).format, 'travel');
-  assert.equal(parseTravelSpec('{"days":[{"items":["Walk"]}],"image":"https://evil.example/a.jpg"}').spec.image, '');
+  assert.equal(parseTravelSpec('{"days":[{"items":["Walk"]}],"image":"javascript:alert(1)"}').spec.image, '');
+  assert.equal(parseTravelSpec('{"days":[{"items":["Walk"]}],"image":"https://example.com/tokyo.jpg"}').spec.image, 'https://example.com/tokyo.jpg');
   assert.equal(parseTravelSpec('{"days":[{"items":["Walk"]}],"image":"data:image/png;base64,AA=="}').spec.image, 'data:image/png;base64,AA==');
   assert.match(detectIntentDirective('Organizza un viaggio di 5 giorni in Giappone'), /`travel` JSON/);
   assert.equal(parseTravelSpec('{"days":[]}').ok, false);
@@ -529,7 +532,8 @@ test('parseRecipeSpec: validates ingredients, steps, auto-timers and classifies 
   assert.equal(rc.spec.steps[1].timerSec, 480);
   assert.equal(classifyCodeBlock('recipe', '{"ingredients":["Eggs"],"steps":["Beat"]}', DEFAULT_SETTINGS).format, 'recipe');
   assert.equal(classifyCodeBlock('Code', '{"ingredients":[{"name":"Flour","amount":200,"unit":"g"}],"steps":["Mix"]}', DEFAULT_SETTINGS).format, 'recipe');
-  assert.equal(parseRecipeSpec('{"ingredients":["Eggs"],"steps":["Beat"],"image":"https://evil.example/a.jpg"}').spec.image, '');
+  assert.equal(parseRecipeSpec('{"ingredients":["Eggs"],"steps":["Beat"],"image":"http://insecure.example/a.jpg"}').spec.image, '');
+  assert.equal(parseRecipeSpec('{"ingredients":["Eggs"],"steps":["Beat"],"image":"https://example.com/pasta.jpg"}').spec.image, 'https://example.com/pasta.jpg');
   assert.equal(parseRecipeSpec('{"ingredients":["Eggs"],"steps":["Beat"],"image":"data:image/jpeg;base64,AA=="}').spec.image, 'data:image/jpeg;base64,AA==');
   assert.match(detectIntentDirective('Dammi la ricetta della carbonara'), /`recipe` JSON/);
   assert.equal(parseRecipeSpec('{"ingredients":[]}').ok, false);

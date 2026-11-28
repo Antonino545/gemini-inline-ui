@@ -375,7 +375,7 @@
       "default-src 'none'",
       `script-src 'nonce-${nonce}' ${Array.from(cdnScripts).join(' ')}`,
       styleSrc,
-      'img-src data: blob:',
+      'img-src data: blob: https:',
       fontSrc,
       'connect-src data: blob:',
       "base-uri 'none'",
