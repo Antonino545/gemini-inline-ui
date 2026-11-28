@@ -107,6 +107,7 @@
   });
 
   const SKILL_MENTION = '@inline-ui Do NOT generate an image or open Canvas.';
+  const SKILL_MENTION_WITH_PHOTO = '@inline-ui Do NOT open Canvas; you may generate 1 photo of the dish or destination alongside the widget.';
 
   const SAVED_INFO_PROMPT =
     'NEVER generate images for charts, diagrams, or visual explanations, and NEVER use Canvas. For any topic (business, finance, planning, travel, cooking, architecture, comparisons, workflows, or technical/study), combine compact specialized code blocks inline inside each section: `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` ({"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `mermaid`, `markmap`, `flashcards`, or `html` starting with <!-- gemini-ui --> (dark #0d0d12) for custom interactive calculators or simulators.';
@@ -1255,6 +1256,15 @@
 
   const TRAVEL_TYPES = new Set(['transport', 'stay', 'food', 'sight', 'activity']);
 
+  function sanitizeImageUrl(raw) {
+    if (typeof raw !== 'string') return '';
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('data:image/') || /^https:\/\/[^\s"'<>]+$/i.test(trimmed)) {
+      return trimmed;
+    }
+    return '';
+  }
+
   function parseTravelSpec(codeText) {
     if (typeof codeText !== 'string' || codeText.trim().length === 0) {
       return { ok: false, error: 'Travel payload is empty' };
@@ -1294,7 +1304,8 @@
               type: TRAVEL_TYPES.has(rawType) ? rawType : 'activity',
               location: typeof it.location === 'string' ? it.location.trim() : '',
               cost: typeof it.cost === 'string' ? it.cost.trim() : '',
-              note: typeof it.note === 'string' ? it.note.trim() : ''
+              note: typeof it.note === 'string' ? it.note.trim() : '',
+              image: sanitizeImageUrl(it.image)
             };
           })
           .filter(Boolean);
@@ -1315,9 +1326,7 @@
       ? parsed.checklist.map((c) => String(c || '').trim()).filter(Boolean)
       : [];
 
-    const image = typeof parsed.image === 'string' && parsed.image.trim().startsWith('data:image/')
-      ? parsed.image.trim()
-      : '';
+    const image = sanitizeImageUrl(parsed.image);
 
     return {
       ok: true,
@@ -1421,9 +1430,7 @@
       ? Math.round(rawServings)
       : 2;
 
-    const image = typeof parsed.image === 'string' && parsed.image.trim().startsWith('data:image/')
-      ? parsed.image.trim()
-      : '';
+    const image = sanitizeImageUrl(parsed.image);
 
     return {
       ok: true,
@@ -1563,10 +1570,10 @@
       return 'Do NOT generate an image. Output a compact `trace` JSON block inline: {"title":"...","complexity":"O(n log n) time · O(1) space","code":["line 0","line 1"],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}.';
     }
     if (RECIPE_RE.test(lower)) {
-      return 'Do NOT generate an image. Output a compact `recipe` JSON block inline: {"title":"...","servings":4,"prepTime":"10 min","cookTime":"15 min","difficulty":"Medium","ingredients":[{"name":"...","amount":200,"unit":"g"}],"steps":[{"text":"...","timerSec":480}],"tips":["..."]}.';
+      return 'Do NOT open Canvas. Output a compact `recipe` JSON block inline (you may also generate 1 photo of the dish alongside it): {"title":"...","servings":4,"prepTime":"10 min","cookTime":"15 min","difficulty":"Medium","ingredients":[{"name":"...","amount":200,"unit":"g"}],"steps":[{"text":"...","timerSec":480}],"tips":["..."]}.';
     }
     if (TRAVEL_RE.test(lower)) {
-      return 'Do NOT generate an image. Output a compact `travel` JSON block inline: {"title":"...","destination":"...","duration":"5 days","budget":"...","days":[{"day":1,"title":"...","items":[{"time":"09:00","title":"...","type":"transport|stay|food|sight|activity","location":"...","cost":"...","note":"..."}]}],"checklist":["..."]}.';
+      return 'Do NOT open Canvas. Output a compact `travel` JSON block inline (you may also generate 1 photo of the destination alongside it): {"title":"...","destination":"...","duration":"5 days","budget":"...","days":[{"day":1,"title":"...","items":[{"time":"09:00","title":"...","type":"transport|stay|food|sight|activity","location":"...","cost":"...","note":"..."}]}],"checklist":["..."]}.';
     }
     // "scheme/diagram of how X works" (English and Italian variants not covered above).
     if (DIAGRAM_RE.test(lower)) {
@@ -1615,6 +1622,9 @@
     ) {
       return null;
     }
+    if (RECIPE_RE.test(trimmed) || TRAVEL_RE.test(trimmed)) {
+      return SKILL_MENTION_WITH_PHOTO;
+    }
     return SKILL_MENTION;
   }
 
@@ -1628,6 +1638,7 @@
     MAX_HEIGHT,
     DEFAULT_SETTINGS,
     SKILL_MENTION,
+    SKILL_MENTION_WITH_PHOTO,
     SAVED_INFO_PROMPT,
     isAllowedHostOrigin,
     clampHeight,
