@@ -344,6 +344,12 @@ test('classifyCodeBlock: detects metrics/chart/table/flow/flashcards even when G
     mode: 'auto-render'
   });
 
+  const graphJson = JSON.stringify({ layout: 'force', nodes: [{ id: 'a', label: 'A' }], edges: [] });
+  assert.equal(classifyCodeBlock('Snippet', graphJson, DEFAULT_SETTINGS).format, 'graph');
+  assert.equal(classifyCodeBlock('Plain', graphJson, DEFAULT_SETTINGS).format, 'graph');
+  assert.equal(classifyCodeBlock('Codice', graphJson, DEFAULT_SETTINGS).format, 'graph');
+  assert.equal(classifyCodeBlock('Roboconf', graphJson, DEFAULT_SETTINGS).format, 'graph');
+
   const quizJson = JSON.stringify([{ q: '2+2?', options: ['3', '4'], answer: 1 }]);
   assert.deepEqual(classifyCodeBlock('Code', quizJson, DEFAULT_SETTINGS), {
     format: 'quiz',

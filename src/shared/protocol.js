@@ -292,6 +292,21 @@
     return rows.length > 0 ? { columns, rows } : null;
   }
 
+  // Generic/untyped labels Gemini emits across UI languages (e.g. "Code snippet", "Snippet di codice", "Plain text").
+  const GENERIC_CODE_LANGS = new Set([
+    '',
+    'code',
+    'codice',
+    'snippet',
+    'json',
+    'markdown',
+    'md',
+    'text',
+    'plaintext',
+    'plain',
+    'testo'
+  ]);
+
   function classifyCodeBlock(languageLabel, codeText, settings) {
     const cfg = Object.assign({}, DEFAULT_SETTINGS, settings || {});
     const lang = typeof languageLabel === 'string' ? languageLabel.trim().toLowerCase() : '';
@@ -425,22 +440,87 @@
       };
     }
 
-    if (lang === 'code' || lang === 'json' || lang === 'markdown' || lang === 'md' || lang === '' || lang === 'text' || lang === 'plaintext') {
-      const trimmed = code.trim();
-      if (/<!--\s*gemini-ui\s*-->/i.test(first5Lines) || /<!doctype\s+html/i.test(first5Lines)) {
-        return {
-          format: 'html',
-          mode: cfg.autoRender ? 'auto-render' : 'manual-button'
-        };
+    const trimmed = code.trim();
+    if (/<!--\s*gemini-ui\s*-->/i.test(first5Lines) || /<!doctype\s+html/i.test(first5Lines)) {
+      return {
+        format: 'html',
+        mode: cfg.autoRender ? 'auto-render' : 'manual-button'
+      };
+    }
+    // Gemini's syntax highlighter often guesses random languages (e.g. "Roboconf", "Nginx", "Code snippet")
+    // for unlabeled Mermaid or JSON widget blocks.
+    if (MERMAID_START_RE.test(trimmed)) {
+      return {
+        format: 'mermaid',
+        mode: cfg.autoRender && cfg.autoRenderMermaid ? 'auto-render' : 'manual-button'
+      };
+    }
+    if (lenient && /^[\s\S]{0,40}?[[{]/.test(trimmed)) {
+      try {
+        const guessed = lenient.guessJsonFormat(lenient.parseLooseJson(trimmed));
+        if (guessed) {
+          return { format: guessed, mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+        }
+      } catch (_) {
+        // Not JSON at all: fall through.
       }
-      // Gemini often labels Mermaid as a plain "Code snippet".
-      if (MERMAID_START_RE.test(trimmed)) {
-        return {
-          format: 'mermaid',
-          mode: cfg.autoRender && cfg.autoRenderMermaid ? 'auto-render' : 'manual-button'
-        };
+    }
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const obj = JSON.parse(trimmed);
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+          if (Array.isArray(obj.tables) || Array.isArray(obj.tabelle) || Array.isArray(obj.entities) || Array.isArray(obj.entita)) {
+            return { format: 'schema', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+          }
+          if (Array.isArray(obj.functions) || (obj.bode && typeof obj.bode === 'object')) {
+            return { format: 'plot', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+          }
+          if (Array.isArray(obj.steps) && obj.steps.length > 0 && obj.steps[0] && typeof obj.steps[0] === 'object' && ('array' in obj.steps[0] || 'vars' in obj.steps[0] || 'stack' in obj.steps[0] || 'queue' in obj.steps[0] || 'pointers' in obj.steps[0] || 'line' in obj.steps[0])) {
+            return { format: 'trace', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+          }
+          if (Array.isArray(obj.steps) && obj.steps.length > 0) {
+            return { format: 'flow', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+          }
+          if ((Array.isArray(obj.kpis) && obj.kpis.length > 0) || (Array.isArray(obj.bars) && obj.bars.length > 0)) {
+            return { format: 'metrics', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+          }
+          if (Array.isArray(obj.datasets) && obj.datasets.length > 0) {
+            return { format: 'chart', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+          }
+          if (Array.isArray(obj.columns) && Array.isArray(obj.rows)) {
+            return { format: 'table', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+          }
+          if (Array.isArray(obj.nodes) && obj.nodes.length > 0) {
+            return { format: 'graph', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+          }
+          if (Array.isArray(obj.questions) && obj.questions.length > 0) {
+            return { format: 'quiz', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+          }
+        }
+      } catch (_) {
+        // Not JSON: fall through to the other detectors.
       }
-      // ...and puts Markdown pipe tables inside code blocks.
+    }
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      try {
+        const arr = JSON.parse(trimmed);
+        if (Array.isArray(arr) && arr.length > 0 && arr[0] && typeof arr[0] === 'object') {
+          if (
+            typeof arr[0].q === 'string' &&
+            (Array.isArray(arr[0].options) || arr[0].answer !== undefined || Array.isArray(arr[0].answers))
+          ) {
+            return { format: 'quiz', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+          }
+          if (typeof arr[0].front === 'string' || typeof arr[0].q === 'string') {
+            return { format: 'flashcards', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
+          }
+        }
+      } catch (_) {
+        // Not JSON: fall through to the other detectors.
+      }
+    }
+
+    if (GENERIC_CODE_LANGS.has(lang)) {
       if (parseMarkdownTable(trimmed)) {
         return { format: 'table', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
       }
@@ -450,71 +530,6 @@
       }
       if (lenient && lenient.parseTextFlow(trimmed)) {
         return { format: 'flow', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
-      }
-      // Near-JSON with Gemini's own key names (question/choices, term/definition, series...).
-      if (lenient && /^[\s\S]{0,40}?[[{]/.test(trimmed)) {
-        try {
-          const guessed = lenient.guessJsonFormat(lenient.parseLooseJson(trimmed));
-          if (guessed) {
-            return { format: guessed, mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
-          }
-        } catch (_) {
-          // Not JSON at all: fall through.
-        }
-      }
-      if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
-        try {
-          const obj = JSON.parse(trimmed);
-          if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
-            if (Array.isArray(obj.tables) || Array.isArray(obj.tabelle) || Array.isArray(obj.entities) || Array.isArray(obj.entita)) {
-              return { format: 'schema', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
-            }
-            if (Array.isArray(obj.functions) || (obj.bode && typeof obj.bode === 'object')) {
-              return { format: 'plot', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
-            }
-            if (Array.isArray(obj.steps) && obj.steps.length > 0 && obj.steps[0] && typeof obj.steps[0] === 'object' && ('array' in obj.steps[0] || 'vars' in obj.steps[0] || 'stack' in obj.steps[0] || 'queue' in obj.steps[0] || 'pointers' in obj.steps[0] || 'line' in obj.steps[0])) {
-              return { format: 'trace', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
-            }
-            if (Array.isArray(obj.steps) && obj.steps.length > 0) {
-              return { format: 'flow', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
-            }
-            if ((Array.isArray(obj.kpis) && obj.kpis.length > 0) || (Array.isArray(obj.bars) && obj.bars.length > 0)) {
-              return { format: 'metrics', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
-            }
-            if (Array.isArray(obj.datasets) && obj.datasets.length > 0) {
-              return { format: 'chart', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
-            }
-            if (Array.isArray(obj.columns) && Array.isArray(obj.rows)) {
-              return { format: 'table', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
-            }
-            if (Array.isArray(obj.nodes) && obj.nodes.length > 0) {
-              return { format: 'graph', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
-            }
-            if (Array.isArray(obj.questions) && obj.questions.length > 0) {
-              return { format: 'quiz', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
-            }
-          }
-        } catch (_) {
-          // Not JSON: fall through to the other detectors.
-        }
-      }
-      if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-        try {
-          const arr = JSON.parse(trimmed);
-          if (Array.isArray(arr) && arr.length > 0 && arr[0] && typeof arr[0] === 'object') {
-            if (
-              typeof arr[0].q === 'string' &&
-              (Array.isArray(arr[0].options) || arr[0].answer !== undefined || Array.isArray(arr[0].answers))
-            ) {
-              return { format: 'quiz', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
-            }
-            if (typeof arr[0].front === 'string' || typeof arr[0].q === 'string') {
-              return { format: 'flashcards', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
-            }
-          }
-        } catch (_) {
-          // Not JSON: fall through to the other detectors.
-        }
       }
 
       if (/^#\s+\S+/m.test(trimmed)) {
@@ -1452,19 +1467,6 @@
 
   function looksLikeStreamingInteractiveBlock(languageLabel, codeText) {
     const lang = typeof languageLabel === 'string' ? languageLabel.trim().toLowerCase() : '';
-    if (
-      lang !== 'code' &&
-      lang !== 'json' &&
-      lang !== 'markdown' &&
-      lang !== 'md' &&
-      lang !== 'svg' &&
-      lang !== 'html' &&
-      lang !== '' &&
-      lang !== 'text' &&
-      lang !== 'plaintext'
-    ) {
-      return null;
-    }
     const code = typeof codeText === 'string' ? codeText : '';
     const trimmed = code.trim();
     if (trimmed.length < 8) return null;
@@ -1473,7 +1475,7 @@
     if (lang === 'html') return null;
     if (/^<svg[\s>]/i.test(trimmed)) return 'svg';
     if (MERMAID_START_RE.test(trimmed)) return 'mermaid';
-    if (/^\s*\|.+\|\r?\n\s*\|[\s:|-]+\|/m.test(trimmed)) return 'table';
+    if (GENERIC_CODE_LANGS.has(lang) && /^\s*\|.+\|\r?\n\s*\|[\s:|-]+\|/m.test(trimmed)) return 'table';
 
     const head = trimmed.slice(0, 2000);
     if (/^\s*\{[\s\S]*"(tables|tabelle|entities|entita)"\s*:/i.test(head)) return 'schema';
