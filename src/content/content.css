@@ -193,8 +193,12 @@
 
 .giu-manual-bar {
   display: flex;
-  justify-content: flex-end;
-  margin-bottom: 4px;
+  justify-content: flex-start;
+  margin: 6px 0 10px;
+}
+
+.giu-manual-bar .giu-manual-render-btn {
+  margin-left: 0;
 }
 
 .giu-manual-render-btn {

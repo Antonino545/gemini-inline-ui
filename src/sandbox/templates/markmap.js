@@ -143,9 +143,9 @@
       var showRadial = stats.count <= 16;
       document.getElementById('radial-btn').style.display = showRadial ? 'inline-block' : 'none';
 
-      var bestStyle = (stats.count >= 18 || stats.maxDepth >= 4)
+      var bestStyle = (stats.count >= 45 || stats.maxDepth >= 5)
         ? 'explorer'
-        : (avgLeafLen > 34 || stats.count >= 9)
+        : (avgLeafLen > 24 || stats.count >= 9)
           ? 'cards'
           : (topBranches >= 4 && avgLeafLen <= 28 && showRadial) ? 'radial' : 'tree';
 
@@ -171,7 +171,7 @@
         var search = document.createElement('input');
         search.type = 'search';
         search.className = 'exp-search';
-        search.placeholder = 'Filter nodes (e.g. agency_id, FK, table)...';
+        search.placeholder = 'Filter items...';
         search.value = explorerQuery;
 
         var expAllBtn = document.createElement('button');

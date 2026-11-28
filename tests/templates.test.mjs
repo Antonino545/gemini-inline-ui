@@ -55,6 +55,22 @@ const DOCS = {
     complexity: 'O(log n)',
     code: ['while l <= r:', '  mid = (l + r) // 2'],
     steps: [{ line: 0, array: [1, 3, 5, 7], pointers: { l: 0, r: 3 }, vars: { target: 5 }, note: 'init' }]
+  })),
+  travel: () => T.buildTravelHtml(parsed(P.parseTravelSpec, {
+    title: 'Kyoto Weekend',
+    destination: 'Kyoto',
+    duration: '2 days',
+    budget: '€500',
+    days: [{ day: 1, title: 'Temples', items: [{ time: '09:00', title: 'Fushimi Inari', type: 'sight', location: 'Fushimi' }] }],
+    checklist: ['IC Card', 'Passport']
+  })),
+  recipe: () => T.buildRecipeHtml(parsed(P.parseRecipeSpec, {
+    title: 'Pasta Pomodoro',
+    servings: 2,
+    prepTime: '5 min',
+    cookTime: '15 min',
+    ingredients: [{ name: 'Spaghetti', amount: 200, unit: 'g' }],
+    steps: [{ text: 'Boil pasta for 10 min', timerSec: 600 }]
   }))
 };
 

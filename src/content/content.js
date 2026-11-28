@@ -21,7 +21,7 @@
   // UI left behind by a previous copy of the extension (before a reload/update). Its event
   // handlers are dead, so remove it and clear our flags: this copy mounts everything again.
   const STALE_UI = '.giu-widget, .giu-streaming-pill, .giu-manual-bar, .giu-manual-render-btn, .giu-modal-overlay, .giu-modal-placeholder, #giu-prompt-chips-bar, .giu-menu';
-  const GIU_FLAGS = ['giuDone', 'giuMounted', 'giuManualAttached', 'giuTableAttached'];
+  const GIU_FLAGS = ['giuDone', 'giuMounted', 'giuManualAttached', 'giuTableAttached', 'giuFlowAttached'];
   function removeStaleUi() {
     document.querySelectorAll(STALE_UI).forEach((el) => el.remove());
     document.querySelectorAll('[data-giu-done], [data-giu-mounted], [data-giu-manual-attached], [data-giu-table-attached], .giu-hidden-code').forEach((el) => {
@@ -172,6 +172,16 @@
         mountMod.mountWidget({
           blockRoot: info.tableEl,
           format: 'table',
+          code: JSON.stringify(info.spec)
+        });
+      });
+    },
+    onFlowReady(info) {
+      if (!mountMod.attachFlowEnhancer) return;
+      mountMod.attachFlowEnhancer(info.targetEl, () => {
+        mountMod.mountWidget({
+          blockRoot: info.targetEl,
+          format: 'flow',
           code: JSON.stringify(info.spec)
         });
       });

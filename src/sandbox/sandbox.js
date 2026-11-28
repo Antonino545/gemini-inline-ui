@@ -24,7 +24,9 @@
     parseQuizSpec,
     parseSchemaSpec,
     parsePlotSpec,
-    parseTraceSpec
+    parseTraceSpec,
+    parseTravelSpec,
+    parseRecipeSpec
   } = protocol;
 
   const params = new URLSearchParams(window.location.search);
@@ -90,6 +92,8 @@
     schema: (code) => fromParsed(parseSchemaSpec(code), 'spec', templates.buildSchemaHtml),
     plot: (code) => fromParsed(parsePlotSpec(code), 'spec', templates.buildPlotHtml),
     trace: (code) => fromParsed(parseTraceSpec(code), 'spec', templates.buildTraceHtml),
+    travel: (code) => fromParsed(parseTravelSpec(code), 'spec', templates.buildTravelHtml),
+    recipe: (code) => fromParsed(parseRecipeSpec(code), 'spec', templates.buildRecipeHtml),
     // Raw LLM SVG is embedded as markup: mark its scripts so the strict policy's nonce never
     // reaches them (only bare <script> tags, i.e. ours, get the nonce).
     svg: (code) => ({ ok: true, html: templates.buildSvgHtml(code.replace(/<script\b/gi, '<script data-giu-untrusted')) })
