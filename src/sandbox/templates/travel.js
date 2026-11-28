@@ -5,7 +5,7 @@
   if (!T) {
     return;
   }
-  const { BASE_DARK_CSS } = T;
+  const { BASE_DARK_CSS, PHOTO_SLOT_CSS, PHOTO_SLOT_JS } = T;
 
   function buildTravelHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
@@ -159,10 +159,12 @@
     color: #34d399;
   }
   .tv-check-row.done .tv-box { border-color: #34d399; background: rgba(16, 185, 129, 0.18); }
+  ${PHOTO_SLOT_CSS}
 </style>
 </head>
 <body>
   <div class="tv-shell" id="travel-root"></div>
+  ${PHOTO_SLOT_JS}
   <script>
     (function () {
       var spec = ${serialized};
@@ -171,10 +173,11 @@
       var defaultTab = spec.days.length <= 3 ? 'all' : 'day-0';
       var activeTab = typeof saved.tab === 'string' ? saved.tab : defaultTab;
       var checked = Array.isArray(saved.checked) ? saved.checked.slice() : [];
+      var photo = typeof saved.photo === 'string' ? saved.photo : (spec.image || '');
 
       function save() {
         if (window.giuState && window.giuState.save) {
-          window.giuState.save({ tab: activeTab, checked: checked });
+          window.giuState.save({ tab: activeTab, checked: checked, photo: photo });
         }
       }
 
@@ -209,6 +212,15 @@
       }
       hero.appendChild(pills);
       root.appendChild(hero);
+
+      var photoHost = document.createElement('div');
+      root.appendChild(photoHost);
+      if (window.giuAttachPhotoSlot) {
+        window.giuAttachPhotoSlot(photoHost, photo, function (nextUrl) {
+          photo = nextUrl;
+          save();
+        });
+      }
 
       var tabsEl = document.createElement('div');
       tabsEl.className = 'tv-tabs';

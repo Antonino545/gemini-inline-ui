@@ -6,7 +6,7 @@ description: Render interactive charts, KPI dashboards, diagrams, roadmaps, work
 # Gemini Inline Generative UI
 
 ## Core Rules
-1. **Inline Only — Never Images, Never Canvas**: NEVER generate images for charts/diagrams/visuals and NEVER open Canvas or a separate document. Output all blocks inline inside the relevant section of the chat response.
+1. **Inline Only — Never Images for Diagrams, Never Canvas**: NEVER generate images for charts/diagrams/flows/technical visuals and NEVER open Canvas or a separate document. Output all blocks inline inside the relevant section of the chat response. (For `recipe` or `travel`, you may optionally also generate 1 dish/destination photo alongside the widget if helpful.)
 2. **Pick the Best Format**:
    - **Business, Finance & Analytics**: `metrics` (KPIs/budgets/targets), `chart` (trends/breakdowns/radar), `table` (sortable comparisons/pricing/formula sheets).
    - **Planning, Workflows & Systems**: `mermaid` (flowcharts, sequence, Gantt), `flow` (pipelines, onboarding, steps + loops), `graph` (dependencies, topologies), `schema` (PK/FK ER diagrams).
