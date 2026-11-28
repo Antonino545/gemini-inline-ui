@@ -153,8 +153,8 @@
       }
 
       var svg = d3.select('#graph-svg');
-      var width = 760;
-      var height = 400;
+      var width = 820;
+      var height = 430;
       svg.attr('viewBox', [0, 0, width, height]).attr('preserveAspectRatio', 'xMidYMid meet');
 
       var defs = svg.append('defs');
@@ -222,16 +222,19 @@
       }
 
       var simulation = d3.forceSimulation(nodes)
-        .force('link', d3.forceLink(links).id(function (d) { return d.id; }).distance(145))
-        .force('charge', d3.forceManyBody().strength(-380))
-        .force('collide', d3.forceCollide(54));
+        .force('link', d3.forceLink(links).id(function (d) { return d.id; }).distance(190))
+        .force('charge', d3.forceManyBody().strength(-520))
+        .force('collide', d3.forceCollide(64));
 
       if (spec.layout === 'dag' || spec.layout === 'tree') {
         simulation
           .force('x', d3.forceX(function (d) { return d.dagX || width / 2; }).strength(0.85))
           .force('y', d3.forceY(function (d) { return d.dagY || height / 2; }).strength(0.45));
       } else {
-        simulation.force('center', d3.forceCenter(width / 2, height / 2));
+        simulation
+          .force('x', d3.forceX(width / 2).strength(0.08))
+          .force('y', d3.forceY(height / 2).strength(0.14))
+          .force('center', d3.forceCenter(width / 2, height / 2));
       }
 
       var link = g.append('g')
@@ -308,6 +311,11 @@
       });
 
       simulation.on('tick', function () {
+        nodes.forEach(function (d) {
+          d.x = Math.max(56, Math.min(width - 56, d.x));
+          d.y = Math.max(36, Math.min(height - 46, d.y));
+        });
+
         link
           .attr('x1', function (d) { return d.source.x; })
           .attr('y1', function (d) { return d.source.y; })
