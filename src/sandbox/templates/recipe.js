@@ -5,7 +5,7 @@
   if (!T) {
     return;
   }
-  const { BASE_DARK_CSS } = T;
+  const { BASE_DARK_CSS, PHOTO_SLOT_CSS, PHOTO_SLOT_JS } = T;
 
   function buildRecipeHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
@@ -184,10 +184,12 @@
     flex-direction: column;
     gap: 4px;
   }
+  ${PHOTO_SLOT_CSS}
 </style>
 </head>
 <body>
   <div class="rc-shell" id="recipe-root"></div>
+  ${PHOTO_SLOT_JS}
   <script>
     (function () {
       var spec = ${serialized};
@@ -198,6 +200,7 @@
       var checkedIng = Array.isArray(saved.checkedIng) ? saved.checkedIng.slice() : [];
       var doneSteps = Array.isArray(saved.doneSteps) ? saved.doneSteps.slice() : [];
       var muted = Boolean(saved.muted);
+      var photo = typeof saved.photo === 'string' ? saved.photo : (spec.image || '');
       var timers = {};
 
       function save() {
@@ -206,7 +209,8 @@
             servings: servings,
             checkedIng: checkedIng,
             doneSteps: doneSteps,
-            muted: muted
+            muted: muted,
+            photo: photo
           });
         }
       }
@@ -317,6 +321,15 @@
       meta.appendChild(scaler);
       header.appendChild(meta);
       root.appendChild(header);
+
+      var photoHost = document.createElement('div');
+      root.appendChild(photoHost);
+      if (window.giuAttachPhotoSlot) {
+        window.giuAttachPhotoSlot(photoHost, photo, function (nextUrl) {
+          photo = nextUrl;
+          save();
+        });
+      }
 
       var grid = document.createElement('div');
       grid.className = 'rc-grid';

@@ -97,10 +97,149 @@
     };
   </script>`;
 
+  const PHOTO_SLOT_CSS = `
+    .giu-photo-wrap { display: flex; flex-direction: column; gap: 6px; }
+    .giu-photo-box {
+      position: relative;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid #2b2638;
+      background: #11111a;
+    }
+    .giu-photo-img { width: 100%; max-height: 220px; object-fit: cover; display: block; }
+    .giu-photo-actions {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      display: flex;
+      gap: 6px;
+    }
+    .giu-photo-btn {
+      background: rgba(13, 13, 18, 0.78);
+      color: #ede9fe;
+      border: 1px solid rgba(139, 92, 246, 0.45);
+      border-radius: 7px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .giu-photo-btn:hover { background: rgba(139, 92, 246, 0.35); }
+    .giu-photo-add {
+      align-self: flex-start;
+      background: #1a1a28;
+      color: #c4b5fd;
+      border: 1px dashed #3c3658;
+      border-radius: 8px;
+      padding: 5px 11px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .giu-photo-add:hover { border-color: #8b5cf6; background: #222036; }
+  `;
+
+  // CSP-safe client-side photo picker (resizes to JPEG <= ~42 KB so it persists in giuState).
+  const PHOTO_SLOT_JS = `<script>
+    window.giuAttachPhotoSlot = function (hostEl, initialUrl, onChange) {
+      if (!hostEl) return;
+      var currentUrl = (typeof initialUrl === 'string' && initialUrl.indexOf('data:image/') === 0) ? initialUrl : '';
+      var wrap = document.createElement('div');
+      wrap.className = 'giu-photo-wrap';
+      var input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.style.display = 'none';
+      hostEl.appendChild(wrap);
+      hostEl.appendChild(input);
+
+      function render() {
+        wrap.textContent = '';
+        if (!currentUrl) {
+          var addBtn = document.createElement('button');
+          addBtn.type = 'button';
+          addBtn.className = 'giu-photo-add';
+          addBtn.textContent = '+ Add photo';
+          addBtn.addEventListener('click', function () { input.click(); });
+          wrap.appendChild(addBtn);
+          return;
+        }
+        var box = document.createElement('div');
+        box.className = 'giu-photo-box';
+        var img = document.createElement('img');
+        img.className = 'giu-photo-img';
+        img.alt = 'Attached photo';
+        img.src = currentUrl;
+        var acts = document.createElement('div');
+        acts.className = 'giu-photo-actions';
+        var chg = document.createElement('button');
+        chg.type = 'button';
+        chg.className = 'giu-photo-btn';
+        chg.textContent = 'Change';
+        chg.addEventListener('click', function () { input.click(); });
+        var rem = document.createElement('button');
+        rem.type = 'button';
+        rem.className = 'giu-photo-btn';
+        rem.textContent = 'Remove';
+        rem.addEventListener('click', function () {
+          currentUrl = '';
+          render();
+          if (onChange) onChange('');
+        });
+        acts.appendChild(chg);
+        acts.appendChild(rem);
+        box.appendChild(img);
+        box.appendChild(acts);
+        wrap.appendChild(box);
+      }
+
+      input.addEventListener('change', function () {
+        var file = input.files && input.files[0];
+        input.value = '';
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var src = typeof reader.result === 'string' ? reader.result : '';
+          if (!src) return;
+          var img = new Image();
+          img.onload = function () {
+            var maxW = 640;
+            var maxH = 360;
+            var ratio = Math.min(1, maxW / img.width, maxH / img.height);
+            var w = Math.max(1, Math.round(img.width * ratio));
+            var h = Math.max(1, Math.round(img.height * ratio));
+            var canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            var ctx = canvas.getContext('2d');
+            if (!ctx) return;
+            ctx.drawImage(img, 0, 0, w, h);
+            var qualities = [0.76, 0.58, 0.42];
+            var out = '';
+            for (var i = 0; i < qualities.length; i += 1) {
+              out = canvas.toDataURL('image/jpeg', qualities[i]);
+              if (out.length <= 44000) break;
+            }
+            if (out.length > 56000) return;
+            currentUrl = out;
+            render();
+            if (onChange) onChange(out);
+          };
+          img.src = src;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      render();
+    };
+  </script>`;
+
   root.GeminiInlineTemplates = {
     BASE_DARK_CSS,
     KATEX_HEAD,
     KATEX_RENDER_JS,
+    PHOTO_SLOT_CSS,
+    PHOTO_SLOT_JS,
     escapeHtml,
     buildSvgHtml,
     buildErrorHtml

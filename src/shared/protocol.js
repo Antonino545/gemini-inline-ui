@@ -1315,6 +1315,10 @@
       ? parsed.checklist.map((c) => String(c || '').trim()).filter(Boolean)
       : [];
 
+    const image = typeof parsed.image === 'string' && parsed.image.trim().startsWith('data:image/')
+      ? parsed.image.trim()
+      : '';
+
     return {
       ok: true,
       spec: {
@@ -1323,6 +1327,7 @@
         duration: typeof parsed.duration === 'string' ? parsed.duration.trim() : `${days.length} days`,
         budget: typeof parsed.budget === 'string' ? parsed.budget.trim() : '',
         travelers: typeof parsed.travelers === 'string' ? parsed.travelers.trim() : '',
+        image,
         days,
         checklist
       }
@@ -1416,6 +1421,10 @@
       ? Math.round(rawServings)
       : 2;
 
+    const image = typeof parsed.image === 'string' && parsed.image.trim().startsWith('data:image/')
+      ? parsed.image.trim()
+      : '';
+
     return {
       ok: true,
       spec: {
@@ -1426,6 +1435,7 @@
         cookTime: typeof parsed.cookTime === 'string' ? parsed.cookTime.trim() : '',
         totalTime: typeof parsed.totalTime === 'string' ? parsed.totalTime.trim() : '',
         difficulty: typeof parsed.difficulty === 'string' ? parsed.difficulty.trim() : '',
+        image,
         ingredients,
         steps,
         tips: Array.isArray(parsed.tips) ? parsed.tips.map((t) => String(t || '').trim()).filter(Boolean) : []
