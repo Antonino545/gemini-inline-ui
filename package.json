@@ -5,7 +5,7 @@
   "description": "Chrome MV3 extension that renders interactive widgets inline in Gemini chats.",
   "type": "commonjs",
   "scripts": {
-    "test": "node --test tests/",
+    "test": "node --test tests/*.test.mjs",
     "lint": "eslint .",
     "check": "npm run lint && npm test",
     "zip": "node scripts/zip.mjs",
