@@ -2,6 +2,20 @@
 
 A Manifest V3 Chrome Extension that renders **OpenIntelligentUI / ChatGPT-style interactive components** directly inline inside [https://gemini.google.com](https://gemini.google.com) — with **zero external API keys** and **token-efficient compact JSON formats**.
 
+## Results
+
+| Interactive Chart (`chart`) | Math & Integral Plot (`plot`) |
+| :---: | :---: |
+| ![Compact Chart](docs/images/chart.png) | ![Math Function and Integral Plot](docs/images/plot.png) |
+
+| Algorithm Trace (`trace`) | Network Graph (`graph`) |
+| :---: | :---: |
+| ![Algorithm Trace](docs/images/trace.png) | ![Network Graph](docs/images/graph.png) |
+
+| Flashcards (`flashcards`) | Metrics & KPIs (`metrics`) |
+| :---: | :---: |
+| ![Flashcards](docs/images/flashcards.png) | ![Metrics and KPIs](docs/images/metrics.png) |
+
 ## Features
 
 - **Token-Saving Compact Formats** (auto-detected even when Gemini labels blocks as `Code snippet` or `JSON`):

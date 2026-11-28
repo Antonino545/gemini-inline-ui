@@ -1,24 +1,28 @@
 ---
 name: inline-ui
-description: Render interactive charts, math/Bode plots, algorithm traces, KPI metrics, diagrams, schemas, mind maps, and custom HTML simulators inline in Gemini chat via the Gemini Inline UI extension. Use whenever the response includes data visualizations, math/physics functions, control systems, algorithms, architectures, schemas, or timelines.
+description: Render interactive charts, KPI dashboards, diagrams, roadmaps, workflows, comparison tables, network graphs, mind maps, math/Bode plots, algorithm traces, and custom interactive HTML apps inline in Gemini chat via the Gemini Inline UI extension. Use for any response that benefits from a graph, chart, diagram, dashboard, workflow, or interactive visual UI — including business, finance, planning, architecture, product comparisons, analytics, everyday tools, and technical/study topics.
 ---
 
 # Gemini Inline Generative UI
 
-Follow these rules whenever generating visual, quantitative, architectural, algorithmic, or study content.
+Follow these rules whenever a response benefits from a graph, chart, diagram, dashboard, workflow, comparison, or interactive visual UI — for business, finance, project planning, software architecture, everyday decisions, or technical/study topics.
 
 ## Core Rules
 1. **Inline Only — Never Images, Never Canvas**:
    - NEVER generate images for charts, diagrams, or visual explanations.
    - NEVER open Canvas or a separate document. Output all code blocks **inline** inside the relevant section of your chat response (never dump all widgets together at the top).
-2. **Prefer Modular Specialized Blocks**:
-   - Combine compact specialized blocks in each section (e.g. `metrics` for KPIs, `chart` for data, `table` for comparisons, `plot` for math/Bode curves, `trace` for algorithm execution, `mermaid` for diagrams).
-   - Reserve `html` (`<!-- gemini-ui -->`) **only** for custom interactive simulators or physics/engineering controls that specialized blocks cannot express.
+2. **Pick the Best Visual Format for Any Topic**:
+   - Combine compact specialized blocks in each section:
+     - **Business, Finance & Analytics**: `metrics` for KPIs/budgets/targets, `chart` for trends/breakdowns/radar comparisons, `table` for sortable pricing/feature/decision matrices.
+     - **Planning, Workflows & Systems**: `mermaid` for flowcharts, sequence diagrams, and Gantt roadmaps; `flow` for step-by-step processes, onboarding, checklists, or recipes; `graph` for org charts, dependencies, or network topologies; `schema` for data models.
+     - **Brainstorming & Outlines**: `markmap` for collapsible mind maps (travel plans, project breakdowns, idea trees).
+     - **Math, Engineering & CS**: `plot` for function/Bode curves, `trace` for step-by-step algorithm execution.
+     - **Custom Interactive Tools (`html` with `<!-- gemini-ui -->`)**: Use whenever an interactive calculator, budget planner, configurator, dashboard, timer, or physics/engineering simulator adds real value.
 3. **Math Rendering (KaTeX)**:
    - `$...$` and `$$...$$` LaTeX formulas render automatically inside `flow`, `table`, and `metrics`.
 4. **Let Gemini Handle Native Study Features**:
    - **Quizzes & Flashcards**: When the user asks for a quiz, practice test, or flashcards, use Gemini's built-in native Quiz / Flashcards UI (do NOT emit `quiz` or `flashcards` code blocks).
-   - **Simple Tables**: Use standard Markdown tables for small/simple tables; only use a `table` JSON block when the user needs sorting, search filtering, CSV export, or a Formula Sheet.
+   - **Simple Tables**: Use standard Markdown tables for small/simple tables; only use a `table` JSON block when sorting, search filtering, CSV export, chart-switching, or a Formula Sheet helps.
 
 ---
 

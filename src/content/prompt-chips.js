@@ -8,14 +8,39 @@
 
   const CHIPS = [
     {
-      label: 'Visual Scheme',
+      label: 'Visual / Interactive App',
       directive:
-        'Do NOT generate an image. Output a self-contained html code block starting with <!-- gemini-ui --> (dark #0d0d12, interactive Canvas/SVG or slider simulator, no alert/localStorage).'
+        'Do NOT generate an image. Output a self-contained html code block starting with <!-- gemini-ui --> (dark #0d0d12, interactive Canvas/SVG, calculator, planner, or simulator, no alert/localStorage).'
     },
     {
       label: 'Chart',
       directive:
-        'Do NOT generate an image. Output a compact `chart` JSON block inline: {"type":"line|bar|pie|area","title":"...","labels":[...],"datasets":[{"label":"...","data":[...]}]}.'
+        'Do NOT generate an image. Output a compact `chart` JSON block inline: {"type":"line|bar|pie|area|radar","title":"...","labels":[...],"datasets":[{"label":"...","data":[...]}]}.'
+    },
+    {
+      label: 'Dashboard / KPIs',
+      directive:
+        'Do NOT generate an image. Output a compact `metrics` JSON block inline: {"title":"...","kpis":[{"label":"...","value":"...","sub":"..."}],"bars":[{"label":"...","value":80,"max":100}]}.'
+    },
+    {
+      label: 'Diagram / Roadmap',
+      directive:
+        'Do NOT generate an image. Output a `mermaid` code block (flowchart TD/LR, sequenceDiagram, or gantt) inline in this chat (NOT in Canvas).'
+    },
+    {
+      label: 'Workflow / Steps',
+      directive:
+        'Do NOT generate an image. Output a compact `flow` JSON block inline: {"title":"...","steps":[{"title":"...","desc":"..."}]}.'
+    },
+    {
+      label: 'Comparison Table',
+      directive:
+        'Do NOT generate an image. Output a compact `table` JSON block inline: {"title":"...","columns":[...],"rows":[[...]]}.'
+    },
+    {
+      label: 'Network Graph',
+      directive:
+        'Do NOT generate an image. Output a compact `graph` JSON block inline: {"title":"...","layout":"dag","nodes":[{"id":"...","label":"..."}],"edges":[{"from":"...","to":"...","label":"..."}]}.'
     },
     {
       label: 'Math / Bode Plot',
