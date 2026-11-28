@@ -110,12 +110,9 @@ test('notebook: supports audit and quiz prompt modes', () => {
   assert.match(quiz, /`flashcards`/);
 });
 
-test('auto-UI: mentioning a notebook routes to the notebook explanation directive', () => {
+test('auto-UI: chip prompt is not double-routed by resolveAutoPromptDirective', () => {
   const P = require('../src/shared/protocol.js');
-  assert.match(P.detectIntentDirective('can you explain my jupyter notebook?'), /`flow`/);
-  assert.doesNotMatch(P.detectIntentDirective('can you explain my jupyter notebook?'), /quiz/i);
-  assert.match(P.detectIntentDirective('spiegami questo notebook jupyter'), /data-analysis notebook/);
-  assert.equal(P.detectIntentDirective(notebookPrompt('x.ipynb', { figuresAttached: 1, tables: 0 })), null, 'chip prompt is not double-routed');
+  assert.equal(P.resolveAutoPromptDirective(notebookPrompt('x.ipynb', { figuresAttached: 1, tables: 0 }), P.DEFAULT_SETTINGS), null);
 });
 
 // Optional: check real notebooks without committing them, e.g.

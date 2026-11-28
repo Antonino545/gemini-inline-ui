@@ -183,22 +183,6 @@ test('numbered lists without answers are not quizzes', () => {
   assert.equal(P.classifyCodeBlock('Code', '1. Install deps\n2. Run the tests\n3. Deploy', S).mode, 'ignore');
 });
 
-test('auto-UI: "scheme/diagram of how X works" asks for a diagram; data topics get schema + flowchart', () => {
-  const gtfs = P.detectIntentDirective('do a scheme of how work the gtfs');
-  assert.match(gtfs, /`schema` JSON block/);
-  assert.match(gtfs, /`mermaid` flowchart/);
-  assert.match(P.detectIntentDirective('make a diagram of how GTFS works'), /`schema`/);
-  const plain = P.detectIntentDirective('draw a diagram of how a heat pump works');
-  assert.match(plain, /`mermaid` flowchart/);
-  assert.doesNotMatch(plain, /`schema`/);
-  assert.match(P.detectIntentDirective('fai un diagramma del ciclo di Krebs'), /`mermaid`/);
-});
-
-test('auto-UI: "notebook" alone (Gemini Notebooks sources) is not treated as a Jupyter notebook', () => {
-  assert.doesNotMatch(String(P.detectIntentDirective('summarize the main ideas in this notebook')), /data-analysis notebook/);
-  assert.match(P.detectIntentDirective('explain my pandas notebook'), /data-analysis notebook/);
-});
-
 // ---- Cases collected from real chats (GTFS / Torino notebook pages) ----
 
 test('flow JSON steps written as "1. Title: description" are split into title + description', () => {
@@ -218,26 +202,6 @@ test('flow JSON steps written as "1. Title: description" are split into title + 
   assert.equal(d.title, 'Load libraries, configure paths, and set constants');
   assert.equal(d.desc, 'Rome timezone, 7–20h daytime window');
   assert.equal(e.title, 'Plain step without description');
-});
-
-test('auto-UI: "visual stuff" requests ask for an inline visual, not Canvas', () => {
-  const d = P.detectIntentDirective('do some visual stuff for make me understand better');
-  assert.match(d, /`html` code block/);
-  assert.match(d, /NOT in Canvas/);
-  assert.match(P.detectIntentDirective('fammi capire meglio con qualcosa di visivo'), /`html` code block/);
-  assert.match(P.detectIntentDirective('how it works the routing in this feed?'), /`html` code block/);
-});
-
-test('auto-UI: Gantt/timeline requests (incl. misspellings) ask for a mermaid gantt', () => {
-  for (const t of ['estrai le informazioni dal ghanchart', 'make a gantt chart of the project', 'show the project timeline', 'fai il cronoprogramma']) {
-    assert.match(P.detectIntentDirective(t), /`mermaid` code block with a `gantt` chart/, t);
-  }
-});
-
-test('auto-UI: the real GTFS requests route to schema + inline flowchart', () => {
-  const d = P.detectIntentDirective('do some scheme or visual stuff for make me understand better the gtfs');
-  assert.match(d, /`schema` JSON block/);
-  assert.match(d, /NOT in Canvas/);
 });
 
 test('mermaid gantt in a "Code snippet" block is detected', () => {

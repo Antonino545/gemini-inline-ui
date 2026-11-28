@@ -351,25 +351,13 @@
   }
 
   let routerInstalled = false;
-  const RULES_REFRESH_INTERVAL = 6;
-
-  function countResponsesInChat() {
-    const primary = document.querySelectorAll('model-response').length;
-    if (primary > 0) return primary;
-    return document.querySelectorAll(S.MODEL_RESPONSE).length;
-  }
-
-  function shouldIncludeFullRulesInChat() {
-    const count = countResponsesInChat();
-    return count === 0 || count % RULES_REFRESH_INTERVAL === 0;
-  }
 
   function installAutoRouter(getSettings) {
     if (routerInstalled) return;
     routerInstalled = true;
 
     const protocol = root.GeminiInlineUIProtocol;
-    if (!protocol || !protocol.detectIntentDirective) return;
+    if (!protocol || !protocol.resolveAutoPromptDirective) return;
 
     function maybeInjectBeforeSend() {
       // A copy cut off by an extension reload must stay silent: the re-injected copy
@@ -381,10 +369,7 @@
       const input = findComposerInput();
       if (!input) return;
       const text = getComposerText(input);
-      const includeFullRules = shouldIncludeFullRulesInChat();
-      const directive = protocol.resolveAutoPromptDirective
-        ? protocol.resolveAutoPromptDirective(text, settings, { includeFullRules })
-        : protocol.detectIntentDirective(text);
+      const directive = protocol.resolveAutoPromptDirective(text, settings);
       if (directive) {
         insertDirective(directive);
       }

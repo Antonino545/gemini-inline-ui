@@ -123,3 +123,58 @@ body {
   border-radius: 4px;
   font-size: 10.5px;
 }
+
+.setup-banner {
+  background: rgba(139, 92, 246, 0.12);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  border-radius: 10px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.setup-banner.hidden {
+  display: none;
+}
+
+.setup-banner-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ede9fe;
+}
+
+.setup-banner-text {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #d7d7e6;
+}
+
+.setup-banner-text code {
+  background: #1b1b29;
+  color: #ddd6fe;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 10.5px;
+}
+
+.setup-banner-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.setup-dismiss-btn {
+  background: rgba(139, 92, 246, 0.25);
+  color: #ede9fe;
+  border: 1px solid rgba(139, 92, 246, 0.5);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.setup-dismiss-btn:hover {
+  background: rgba(139, 92, 246, 0.38);
+}

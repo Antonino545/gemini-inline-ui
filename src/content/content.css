@@ -162,35 +162,74 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
-.giu-loading-body {
+/* Zero-height anchor: the placeholder overlaps the viewport without moving the iframe. */
+.giu-skeleton-slot {
+  position: relative;
+  height: 0;
+  z-index: 1;
+}
+
+.giu-skeleton {
+  box-sizing: border-box;
   padding: 18px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  overflow: hidden;
+  background: #0d0d12;
 }
 
 .giu-skel {
-  height: 12px;
+  flex: none;
+  height: 14px;
   border-radius: 6px;
   background: linear-gradient(90deg, #161622 25%, #232036 50%, #161622 75%);
   background-size: 200% 100%;
   animation: giuShimmer 1.4s ease-in-out infinite;
 }
 
-.giu-skel-lg { width: 88%; height: 14px; }
-.giu-skel-md { width: 72%; }
-.giu-skel-sm { width: 54%; }
+/* Title line plus generic body (html and unknown formats). */
+.giu-skeleton-block .giu-skel:first-child { width: 45%; }
+.giu-skeleton-block .giu-skel:nth-child(2) { flex: 1; }
+.giu-skeleton-block .giu-skel:last-child { width: 70%; }
+
+/* Chart: columns standing on a baseline. */
+.giu-skeleton-bars { flex-direction: row; align-items: flex-end; }
+.giu-skeleton-bars .giu-skel { flex: 1; height: 55%; }
+.giu-skeleton-bars .giu-skel:nth-child(2n) { height: 80%; }
+.giu-skeleton-bars .giu-skel:nth-child(3n) { height: 35%; }
+
+/* KPI cards. */
+.giu-skeleton-tiles { display: grid; grid-template-columns: repeat(3, 1fr); }
+.giu-skeleton-tiles .giu-skel { height: 100%; }
+
+/* Table: header row, then data rows. */
+.giu-skeleton-rows .giu-skel { height: 28px; }
+.giu-skeleton-rows .giu-skel:first-child { height: 36px; }
+
+/* Steps, questions and itineraries: stacked cards. */
+.giu-skeleton-list .giu-skel { flex: 1; width: 100%; }
+
+/* Diagrams: separate nodes. */
+.giu-skeleton-nodes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 48px 36px;
+  align-content: center;
+}
+.giu-skeleton-nodes .giu-skel { height: 44px; }
+
+/* Flashcard: one large centred card. */
+.giu-skeleton-card { align-items: center; justify-content: center; }
+.giu-skeleton-card .giu-skel { width: 70%; height: 75%; border-radius: 14px; }
 
 @keyframes giuShimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
 
-.giu-loading-caption {
-  margin-top: 4px;
-  font-size: 11.5px;
-  color: #8b8ca3;
-  font-family: Inter, system-ui, sans-serif;
+@media (prefers-reduced-motion: reduce) {
+  .giu-skel { animation: none; }
 }
 
 .giu-manual-bar {
@@ -406,128 +445,6 @@ html.giu-wider-chat [class*="conversation"] {
   max-width: 1080px !important;
 }
 
-
-html.giu-theme-light .giu-widget {
-  border: 1px solid #d7d3e1;
-  background: #f9f9fb;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
-}
-
-html.giu-theme-light .giu-toolbar {
-  background: rgba(22, 22, 34, 0.37);
-  border-bottom: 1px solid #d9d6e5;
-  color: #151523;
-}
-
-html.giu-theme-light .giu-dot-loading {
-  background: #dea104;
-}
-
-html.giu-theme-light .giu-dot-ok {
-  background: #24a676;
-}
-
-html.giu-theme-light .giu-dot-error {
-  background: #b31919;
-}
-
-html.giu-theme-light .giu-dot-pulse {
-  background: #4019b3;
-}
-
-html.giu-theme-light .giu-badge {
-  color: #3419b3;
-}
-
-html.giu-theme-light .giu-status-text {
-  color: #555c69;
-}
-
-html.giu-theme-light .giu-btn {
-  background: #e2e2ec;
-  color: #181b20;
-  border: 1px solid #ccc9db;
-}
-
-html.giu-theme-light .giu-btn:hover {
-  background: #d0d0e0;
-  border-color: #a59fbe;
-}
-
-html.giu-theme-light .giu-btn-danger {
-  color: #b31919;
-}
-
-html.giu-theme-light .giu-viewport {
-  background: #f9f9fb;
-}
-
-html.giu-theme-light .giu-iframe {
-  background: #f9f9fb;
-  color-scheme: light;
-}
-
-html.giu-theme-light .giu-error-banner {
-  background: rgba(211, 163, 163, 0.35);
-  color: #b31919;
-}
-
-html.giu-theme-light .giu-streaming-pill {
-  background: #e9e9f1;
-  border: 1px solid #cfcbde;
-  color: #433597;
-}
-
-html.giu-theme-light .giu-loading-card {
-  border: 1px solid #d7d3e1;
-  background: #f9f9fb;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
-}
-
-html.giu-theme-light .giu-skel {
-  background: linear-gradient(90deg, #e9e9f1 25%, #d8d6e7 50%, #e9e9f1 75%);
-}
-
-html.giu-theme-light .giu-loading-caption {
-  color: #61627a;
-}
-
-html.giu-theme-light .giu-manual-render-btn {
-  color: #3419b3;
-}
-
-html.giu-theme-light .giu-modal-overlay {
-  background: rgba(5, 5, 10, 0.31);
-}
-
-html.giu-theme-light .giu-modal-dialog {
-  background: #f9f9fb;
-  border: 1px solid #c6c1d7;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.26);
-}
-
-html.giu-theme-light .giu-modal-header {
-  background: #e9e9f1;
-  border-bottom: 1px solid #d7d3e1;
-  color: #121219;
-}
-
-html.giu-theme-light .giu-chip {
-  background: #e9e9f1;
-  color: #1b1b32;
-  border: 1px solid #d7d3e1;
-}
-
-html.giu-theme-light .giu-chip:hover {
-  background: #d7d6e7;
-  border-color: #6222f3;
-  color: #3719b3;
-}
-
-html.giu-theme-light .giu-chip-active {
-  color: #1daf75;
-}
-
 /* ---- Light theme: generated by scripts/gen-light-css.mjs, do not edit below ---- */
 html.giu-theme-light .giu-widget {
   border: 1px solid #d7d3e1;
@@ -536,7 +453,7 @@ html.giu-theme-light .giu-widget {
 }
 
 html.giu-theme-light .giu-toolbar {
-  background: rgba(22, 22, 34, 0.37);
+  background: rgba(233, 233, 241, 0.92);
   border-bottom: 1px solid #d9d6e5;
   color: #151523;
 }
@@ -606,12 +523,12 @@ html.giu-theme-light .giu-loading-card {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
 }
 
-html.giu-theme-light .giu-skel {
-  background: linear-gradient(90deg, #e9e9f1 25%, #d8d6e7 50%, #e9e9f1 75%);
+html.giu-theme-light .giu-skeleton {
+  background: #f9f9fb;
 }
 
-html.giu-theme-light .giu-loading-caption {
-  color: #61627a;
+html.giu-theme-light .giu-skel {
+  background: linear-gradient(90deg, #e9e9f1 25%, #d8d6e7 50%, #e9e9f1 75%);
 }
 
 html.giu-theme-light .giu-manual-render-btn {
@@ -682,112 +599,4 @@ html.giu-theme-light .giu-editor-input:focus {
 html.giu-theme-light .giu-btn-primary {
   border-color: #6222f3;
   color: #3719b3;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-widget {
-  border: 1px solid #272232;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
-}
-
-html.giu-theme-light html.giu-theme-light .giu-toolbar {
-  background: rgba(22, 22, 34, 0.15);
-  border-bottom: 1px solid #211e2f;
-  color: #e9e9f2;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-dot-loading {
-  background: #a27503;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-dot-ok {
-  background: #1b7e59;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-dot-error {
-  background: #861313;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-dot-pulse {
-  background: #301386;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-badge {
-  color: #271386;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-status-text {
-  color: #9ca2af;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-btn {
-  background: #171723;
-  color: #ebedf0;
-  border: 1px solid #2b283c;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-btn:hover {
-  background: #232335;
-  border-color: #4b4566;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-btn-danger {
-  color: #861313;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-error-banner {
-  color: #861313;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-streaming-pill {
-  background: #12121c;
-  border: 1px solid #29253a;
-  color: #322871;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-loading-card {
-  border: 1px solid #272232;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
-}
-
-html.giu-theme-light html.giu-theme-light .giu-skel {
-  background: linear-gradient(90deg, #12121c 25%, #1e1c2f 50%, #12121c 75%);
-}
-
-html.giu-theme-light html.giu-theme-light .giu-loading-caption {
-  color: #8b8ca3;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-manual-render-btn {
-  color: #271386;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-modal-overlay {
-  background: rgba(5, 5, 10, 0.12);
-}
-
-html.giu-theme-light html.giu-theme-light .giu-modal-dialog {
-  border: 1px solid #312c44;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.1);
-}
-
-html.giu-theme-light html.giu-theme-light .giu-modal-header {
-  background: #12121c;
-  border-bottom: 1px solid #272232;
-  color: #f2f2f6;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-chip {
-  background: #12121c;
-  color: #dadaeb;
-  border: 1px solid #272232;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-chip:hover {
-  background: #1d1c2f;
-  border-color: #460bcd;
-  color: #291386;
-}
-
-html.giu-theme-light html.giu-theme-light .giu-chip-active {
-  color: #168358;
 }

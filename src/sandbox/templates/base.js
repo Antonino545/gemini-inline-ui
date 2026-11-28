@@ -105,24 +105,71 @@
       background: #11111a;
     }
     .giu-photo-img { width: 100%; max-height: 220px; object-fit: cover; display: block; }
+    .giu-photo-gate {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #9ca3af;
+    }
+    .giu-photo-gate-label { overflow-wrap: anywhere; }
+    .giu-photo-btn {
+      background: #26263b;
+      color: #ede9fe;
+      border: 1px solid #3c3658;
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .giu-photo-btn:hover { background: #31314d; border-color: #8b5cf6; }
   `;
 
-  // Renders an AI-provided image URL (https:// or data:image/) and removes it cleanly if loading fails.
+  // Renders inline data:image/ URLs immediately; gates https:// URLs behind a user click
+  // so untrusted LLM output cannot trigger automatic background network requests.
   const PHOTO_BANNER_JS = `<script>
     window.giuRenderBannerPhoto = function (hostEl, url, altText) {
       if (!hostEl || typeof url !== 'string' || !url) return;
-      if (url.indexOf('data:image/') !== 0 && url.indexOf('https://') !== 0) return;
+      var isData = url.indexOf('data:image/') === 0;
+      var isHttps = url.indexOf('https://') === 0;
+      if (!isData && !isHttps) return;
       var box = document.createElement('div');
       box.className = 'giu-photo-box';
-      var img = document.createElement('img');
-      img.className = 'giu-photo-img';
-      img.alt = altText || 'Illustration';
-      img.referrerPolicy = 'no-referrer';
-      img.addEventListener('error', function () {
-        if (box.parentNode) box.parentNode.removeChild(box);
-      });
-      img.src = url;
-      box.appendChild(img);
+      function mountImg() {
+        box.textContent = '';
+        var img = document.createElement('img');
+        img.className = 'giu-photo-img';
+        img.alt = altText || 'Illustration';
+        img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', function () {
+          if (box.parentNode) box.parentNode.removeChild(box);
+        });
+        img.src = url;
+        box.appendChild(img);
+      }
+      if (isData) {
+        mountImg();
+      } else {
+        var host = 'external host';
+        try { host = new URL(url).hostname || host; } catch (_) {}
+        var gate = document.createElement('div');
+        gate.className = 'giu-photo-gate';
+        var label = document.createElement('span');
+        label.className = 'giu-photo-gate-label';
+        label.textContent = 'External image (' + host + ')';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'giu-photo-btn';
+        btn.textContent = 'Load image';
+        btn.addEventListener('click', mountImg);
+        gate.appendChild(label);
+        gate.appendChild(btn);
+        box.appendChild(gate);
+      }
       hostEl.appendChild(box);
     };
   </script>`;

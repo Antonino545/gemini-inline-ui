@@ -4,14 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A Manifest V3 Chrome extension that detects code blocks in Gemini chat responses (`https://gemini.google.com/*`) and renders them inline as interactive widgets (HTML/SVG, Mermaid, Markmap, Chart.js charts, tables, flashcards, quizzes, flow and metrics cards, graphs). Plain JavaScript loaded directly by Chrome: there is no build step or bundler. `package.json` exists only for dev tooling.
+A Manifest V3 Chrome extension that detects code blocks in Gemini chat responses (`https://gemini.google.com/*`) and renders them inline as interactive widgets (the list is `SUPPORTED_FORMATS` in `protocol.js`). Plain JavaScript loaded directly by Chrome: there is no build step or bundler. `package.json` exists only for dev tooling.
 
 ## Commands
 
 - First-time setup: `npm install` (installs ESLint only)
 - Lint and test: `npm run check` (runs `npm run lint`, then `npm test`)
 - Run a single test: `node --test --test-name-pattern="classifyCodeBlock" tests/protocol.test.mjs`
-- Package for the Chrome Web Store: `npm run zip` (writes `dist/gemini-inline-ui-<version>.zip`)
+- Package for the Chrome Web Store and Gemini Skill: `npm run zip` (writes `dist/gemini-inline-ui-<version>.zip` from `manifest.json` and `src/`, plus `dist/gemini-inline-ui-skill.zip` from `gemini-skill/SKILL.md`)
 - After changing any colour in `src/content/content.css`: `npm run gen:light-css`, which regenerates the light-theme block at the end of that file. Never hand-edit that block.
 - Load the extension: go to `chrome://extensions`, turn on Developer mode, click "Load unpacked" and pick the repo root. After editing a file, reload the extension and the Gemini tab.
 - Manual testing: serve the **repo root** (for example `python3 -m http.server`) and open `/tests/mock-gemini.html`. It streams every sample in `tests/test-payloads.js`. Outside an extension, `ui-mount.js` falls back to `../src/bridge/host.html?...&devLocalhost=1`, which accepts localhost origins. Browsers cache these files aggressively, so use a no-cache server or hard-reload after edits. Lazy widget frames only load, and Mermaid only renders, while the page is visible.
@@ -25,9 +25,10 @@ Every source file is an IIFE that attaches one namespace to `globalThis` (for ex
 
 ### Three isolation layers (the security model)
 1. **Content script** (`src/content/`), in the isolated world.
-   - `detector.js` finds code blocks and waits for streaming to end. It watches the Stop button and a 900 ms stability debounce, and falls back to rendering after 10 s of unchanged text. Finished blocks are flagged `data-giu-done` so later scans skip them.
+   - `detector.js` finds code blocks and decides when they are finished. It renders a block early, mid-stream, when it already looks complete; otherwise it watches the Stop button and a stability debounce (`STREAM_DEBOUNCE_MS`), and falls back to rendering after 10 s of unchanged text. Finished blocks are flagged `data-giu-done` so later scans skip them. It also offers widgets for plain response content: Markdown tables (`scanTables`) and structured step lists (`scanStructuredFlows`).
    - `ui-mount.js` builds the widget chrome and the bridge iframe.
    - `content.js` runs the `MutationObserver`. It ignores mutations inside the extension's own UI.
+   - `src/background/service-worker.js` re-injects the content scripts into already-open Gemini tabs on install, reload and update. A tab can therefore run the scripts again beside an orphaned copy: `content.js` removes stale UI, and old copies must stay silent (`extensionState() === 'dead'`).
    - **Gemini enforces Trusted Types: no `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `document.write` in `src/content/`.** ESLint enforces this.
 2. **Bridge** (`src/bridge/`). It is a web-accessible page that checks origins and messages and relays an allow-list of message types in each direction.
 3. **Sandbox** (`src/sandbox/`). It is an MV3 sandbox page with a null origin and no `chrome.*` APIs. `sandbox.js` looks up the format in `BUILDERS`, applies the theme, injects the runtime shim and the strict CSP, then mounts the result in a fresh `<iframe srcdoc>`.
@@ -36,10 +37,11 @@ Every source file is an IIFE that attaches one namespace to `globalThis` (for ex
 For built-in formats the order is: parse → `build<Format>Html` → `theme.applyTheme` → `injectShimIntoHtml` → `applyStrictPolicy`.
 - **Theme** (`src/sandbox/theme.js`): templates are authored dark-only with literal hex colours. In light mode, `toLight` remaps every colour by role. Do not add a second palette to templates.
 - **Shim** (`runtime-shim.js`): runs inside the widget. It reports size and errors, exposes `window.giuState` (`initial` plus `save(obj)` for per-widget progress), and handles `EXPORT_PNG` by lazy-loading `html-to-image`.
-- **Strict CSP** (`applyStrictPolicy`): adds a `<meta>` CSP. Bare `<script>` tags get a per-render nonce, and CDN scripts are allowed only by the exact URLs the template references. Nothing can connect to the network or submit forms.
+- **Strict CSP** (`applyStrictPolicy`): adds a `<meta>` CSP. Bare `<script>` tags get a per-render nonce, and CDN scripts and stylesheets are allowed only by the exact URLs the template references. Scripts cannot connect to the network (`connect-src data: blob:`) or submit forms. `img-src` allows `https:`, and `PHOTO_BANNER_JS` gates `https://` URLs behind a click-to-load button (only `data:image/` loads immediately), so LLM-supplied URLs do not trigger automatic background requests.
   - Therefore templates must not use inline event-handler attributes, `eval` or `new Function`; attach listeners in script instead.
   - Raw SVG input has its `<script>` tags tagged `data-giu-untrusted` so they never receive the nonce.
-- The `html` format is LLM-authored end to end. It skips the theme and strict CSP and keeps only the shim.
+- The `html` format is LLM-authored end to end. It skips the theme and strict CSP and keeps only the shim, so only the sandbox CSP in `manifest.json` limits it (that policy sets `connect-src data: blob:`).
+- `base.js` holds what templates share: base CSS, `escapeHtml`, KaTeX (`KATEX_HEAD`, `KATEX_RENDER_JS`) and the banner photo helper (`PHOTO_BANNER_*`). Image URLs from payloads go through `sanitizeImageUrl` in `protocol.js`.
 
 ### Message protocol (`src/shared/protocol.js`)
 This file is the single source of truth. It defines:
@@ -57,11 +59,14 @@ Gemini also falls back to plain text, which is parsed too:
 - `Q1:` / `A)` / `Answer:` lists become `quiz` widgets;
 - string flow steps like `"1. Title: description"` are split into title and description.
 
-The Auto-UI router (`detectIntentDirective`) covers diagram, visual, Gantt/timeline (including misspellings like "ghanchart") and "how … works" requests. Its directives say "inline in this chat (NOT in Canvas)", because otherwise Gemini puts visuals in its Canvas side panel, where the extension can't render them.
+### Prompting Gemini (Auto-UI and the Skill)
+- On send, `installAutoRouter` (`prompt-chips.js`) appends what `resolveAutoPromptDirective` returns: only a short `@inline-ui` mention (`SKILL_MENTION`, or `SKILL_MENTION_WITH_PHOTO` for recipe and travel requests). Short messages, quiz requests and messages containing code fences are left alone. The format instructions live in `gemini-skill/SKILL.md`, which the user imports into Gemini as a Skill.
+- `SAVED_INFO_PROMPT` (copied from the popup) is the alternative for users without the Skill.
+- Directives forbid Canvas because the extension can't render anything in Gemini's Canvas side panel.
 
 When Gemini produces a new variant, add the alias in `lenient-json.js` and a case to `tests/gemini-shapes.test.mjs`, which holds real Gemini output. Don't loosen the validation in the parsers instead.
 
-The message types are: `RENDER_PAYLOAD` (which may carry `theme` and `savedState`), `RESIZE`, `RENDER_OK`/`RENDER_ERROR`, `STATE_SAVE`, and `EXPORT_PNG`/`EXPORT_RESULT`. A new type must also be relayed in `host.js` and `sandbox.js`.
+The message types are in `MESSAGE_TYPES`; `RENDER_PAYLOAD` may carry `theme` and `savedState`. A new type must also be added to the relay allow-lists in both `host.js` and `sandbox.js`.
 
 `chrome.storage.local` holds both settings and widget progress (`giu-progress:*` keys, managed by `src/content/progress-store.js`). Code that reacts to storage changes must filter to `DEFAULT_SETTINGS` keys.
 
@@ -70,7 +75,7 @@ The message types are: `RENDER_PAYLOAD` (which may carry `theme` and `savedState
 - `src/sandbox/templates/<format>.js`, registering `T.build<Format>Html`, plus a `<script>` tag in `sandbox.html`. A test fails if one is missing.
 - Embed data as `JSON.stringify(spec).replace(/</g, '\\u003c')`. Inside the template literal, regex and string escapes need double backslashes (`\\d`, `\\s`). The template tests compile every inline script, and ESLint's `no-useless-escape` catches some of these mistakes.
 - an entry in `BUILDERS` in `sandbox.js`, and in `FORMAT_LABELS` in `ui-mount.js`
-- `SAVED_INFO_PROMPT`, so that Gemini emits the format
+- `gemini-skill/SKILL.md` and `SAVED_INFO_PROMPT`, so that Gemini emits the format (both deliberately leave quizzes and flashcards to Gemini's native UI), plus the README feature list
 - a sample in `tests/test-payloads.js` and a case in `tests/templates.test.mjs`
 - CDN `<script>` tags pin an exact version and carry `integrity="sha384-..." crossorigin="anonymous"`. Compute the hash with `curl -s <url> | openssl dgst -sha384 -binary | openssl base64 -A`. d3 and chart.js are referenced by several templates, so update every copy. The `html-to-image` pin lives in `runtime-shim.js`.
 
@@ -82,8 +87,7 @@ The "Notebook" chip (`prompt-chips.js`) lets the user pick an `.ipynb`. `src/con
 
 To check real notebooks without committing them: `NOTEBOOK_SAMPLES="a.ipynb:b.ipynb" npm test`.
 
-Both are attached by dispatching a synthetic `paste` with a `DataTransfer` on the composer; this was verified on gemini.google.com, where a synthetic `drop` on the editor is swallowed. An explanation prompt is then inserted for the user to send. Notebooks uploaded the normal way get a lighter Auto-UI directive when the message mentions notebook/ipynb/jupyter/colab.
-
+Both are attached by dispatching a synthetic `paste` with a `DataTransfer` on the composer; this was verified on gemini.google.com, where a synthetic `drop` on the editor is swallowed. An explanation prompt is then inserted for the user to send. 
 ### Gemini DOM coupling
 Every selector that depends on Gemini's markup lives in `src/content/selectors.js`: Stop and Send button labels per UI language, response containers, code blocks, language labels and the composer. When detection breaks after a Gemini UI update, fix it there. `content.js` logs a one-time console warning when code blocks exist but no response container matches.
 

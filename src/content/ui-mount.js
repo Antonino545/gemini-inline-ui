@@ -275,6 +275,41 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // Which placeholder shape stands in for each format while it loads: [shape, block count].
+  const SKELETON_SHAPES = {
+    chart: ['bars', 7],
+    plot: ['bars', 7],
+    metrics: ['tiles', 6],
+    table: ['rows', 5],
+    flow: ['list', 4],
+    quiz: ['list', 4],
+    trace: ['list', 4],
+    travel: ['list', 4],
+    recipe: ['list', 4],
+    mermaid: ['nodes', 6],
+    markmap: ['nodes', 6],
+    graph: ['nodes', 6],
+    schema: ['nodes', 6],
+    svg: ['nodes', 6],
+    flashcards: ['card', 1]
+  };
+
+  // A placeholder roughly shaped like the widget, at the height its iframe will start with.
+  function buildSkeleton(format) {
+    const [shape, count] = SKELETON_SHAPES[format] || ['block', 3];
+    const el = document.createElement('div');
+    el.className = `giu-skeleton giu-skeleton-${shape}`;
+    el.style.height = `${iframeHeight(format)}px`;
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-label', `Loading ${FORMAT_LABELS[format] || 'Interactive UI'}`);
+    for (let i = 0; i < count; i += 1) {
+      const block = document.createElement('div');
+      block.className = 'giu-skel';
+      el.appendChild(block);
+    }
+    return el;
+  }
+
   const streamingCards = new WeakMap();
 
   function setStreamingBadge(blockRoot, isStreaming, format) {
@@ -296,6 +331,12 @@
       if (badgeEl && format) {
         badgeEl.textContent = FORMAT_LABELS[format] || 'Interactive UI';
       }
+      // The format can be refined while streaming; swap the placeholder shape to match.
+      if (format && existing.getAttribute('data-giu-for') !== format) {
+        existing.setAttribute('data-giu-for', format);
+        existing.removeChild(existing.lastChild);
+        existing.appendChild(buildSkeleton(format));
+      }
       return;
     }
 
@@ -316,13 +357,8 @@
     badge.className = 'giu-badge';
     badge.textContent = FORMAT_LABELS[format] || 'Interactive UI';
 
-    const status = document.createElement('span');
-    status.className = 'giu-status-text';
-    status.textContent = 'Generating & rendering...';
-
     left.appendChild(dot);
     left.appendChild(badge);
-    left.appendChild(status);
 
     const right = document.createElement('div');
     right.className = 'giu-toolbar-right';
@@ -340,22 +376,8 @@
     bar.appendChild(left);
     bar.appendChild(right);
 
-    const body = document.createElement('div');
-    body.className = 'giu-loading-body';
-
-    for (let i = 0; i < 3; i += 1) {
-      const skel = document.createElement('div');
-      skel.className = i === 0 ? 'giu-skel giu-skel-lg' : i === 1 ? 'giu-skel giu-skel-md' : 'giu-skel giu-skel-sm';
-      body.appendChild(skel);
-    }
-
-    const caption = document.createElement('div');
-    caption.className = 'giu-loading-caption';
-    caption.textContent = 'Preparing interactive view while Gemini streams...';
-    body.appendChild(caption);
-
     card.appendChild(bar);
-    card.appendChild(body);
+    card.appendChild(buildSkeleton(format));
 
     if (blockRoot.parentNode) {
       blockRoot.parentNode.insertBefore(card, blockRoot);
@@ -438,28 +460,6 @@
     collapseBtn.textContent = '▾';
     collapseBtn.title = 'Collapse or expand widget';
 
-    const toggleBtn = document.createElement('button');
-    toggleBtn.type = 'button';
-    toggleBtn.className = 'giu-btn';
-    toggleBtn.textContent = 'Code';
-
-    const editBtn = document.createElement('button');
-    editBtn.type = 'button';
-    editBtn.className = 'giu-btn';
-    editBtn.textContent = 'Edit';
-    editBtn.title = 'Edit source code and re-render';
-
-    const copyCodeBtn = document.createElement('button');
-    copyCodeBtn.type = 'button';
-    copyCodeBtn.className = 'giu-btn';
-    copyCodeBtn.textContent = 'Copy';
-    copyCodeBtn.title = 'Copy the source code to clipboard';
-
-    const reloadBtn = document.createElement('button');
-    reloadBtn.type = 'button';
-    reloadBtn.className = 'giu-btn';
-    reloadBtn.textContent = 'Reload';
-
     const fullscreenBtn = document.createElement('button');
     fullscreenBtn.type = 'button';
     fullscreenBtn.className = 'giu-btn';
@@ -484,13 +484,45 @@
     exportMenu.appendChild(pngItem);
     exportMenu.appendChild(htmlItem);
 
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'giu-btn';
+    moreBtn.textContent = '⋯';
+    moreBtn.title = 'More actions (Code, Edit, Copy, Reload)';
+    moreBtn.setAttribute('aria-label', 'More widget actions');
+
+    const moreMenu = document.createElement('div');
+    moreMenu.className = 'giu-menu giu-hidden';
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'giu-menu-item';
+    toggleBtn.textContent = 'Code';
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'giu-menu-item';
+    editBtn.textContent = 'Edit';
+
+    const copyCodeBtn = document.createElement('button');
+    copyCodeBtn.type = 'button';
+    copyCodeBtn.className = 'giu-menu-item';
+    copyCodeBtn.textContent = 'Copy';
+
+    const reloadBtn = document.createElement('button');
+    reloadBtn.type = 'button';
+    reloadBtn.className = 'giu-menu-item';
+    reloadBtn.textContent = 'Reload';
+
+    moreMenu.appendChild(toggleBtn);
+    moreMenu.appendChild(editBtn);
+    moreMenu.appendChild(copyCodeBtn);
+    moreMenu.appendChild(reloadBtn);
+
     right.appendChild(collapseBtn);
-    right.appendChild(toggleBtn);
-    right.appendChild(editBtn);
-    right.appendChild(copyCodeBtn);
-    right.appendChild(reloadBtn);
     right.appendChild(fullscreenBtn);
     right.appendChild(exportBtn);
+    right.appendChild(moreBtn);
 
     toolbar.appendChild(left);
     toolbar.appendChild(right);
@@ -557,6 +589,12 @@
     wrapper.appendChild(toolbar);
     wrapper.appendChild(editorBox);
     wrapper.appendChild(errorBanner);
+    // Lies over the viewport until the widget has rendered. The iframe stays in the layout
+    // underneath, which it must for lazy loading to start.
+    const skeletonSlot = document.createElement('div');
+    skeletonSlot.className = 'giu-skeleton-slot';
+    skeletonSlot.appendChild(buildSkeleton(format));
+    wrapper.appendChild(skeletonSlot);
     wrapper.appendChild(viewport);
 
     if (blockRoot.parentNode) {
@@ -590,8 +628,20 @@
     const progressStore = root.GeminiInlineProgressStore;
     const progressKey = progressStore ? progressStore.widgetKey(format, currentCode) : null;
 
+    let loading = true;
+
+    function syncSkeleton() {
+      skeletonSlot.classList.toggle('giu-hidden', !loading || collapsed || showingCode);
+    }
+
+    function setLoading(next) {
+      loading = next;
+      syncSkeleton();
+    }
+
     function setCollapsed(next) {
       collapsed = next;
+      syncSkeleton();
       wrapper.classList.toggle('giu-collapsed', collapsed);
       collapseBtn.textContent = collapsed ? '▸' : '▾';
       viewport.classList.toggle('giu-hidden', collapsed || showingCode);
@@ -623,9 +673,11 @@
         blockRoot.classList.add('giu-hidden-code');
         toggleBtn.textContent = 'Code';
       }
+      syncSkeleton();
     }
 
     function showError(message) {
+      setLoading(false);
       if (loadTimeout) {
         clearTimeout(loadTimeout);
         loadTimeout = null;
@@ -657,6 +709,7 @@
       errorBanner.classList.add('giu-hidden');
       statusDot.className = 'giu-dot giu-dot-loading';
       statusText.textContent = 'Rendering...';
+      setLoading(true);
       resetLoadTimeout();
 
       renderedTheme = currentTheme;
@@ -675,9 +728,34 @@
       iframe.contentWindow.postMessage(msg, '*');
     }
 
+    function toggleAnchoredMenu(anchorBtn, menuEl) {
+      const willOpen = menuEl.classList.contains('giu-hidden');
+      document.querySelectorAll('.giu-menu').forEach((m) => m.classList.add('giu-hidden'));
+      if (!willOpen) return;
+      if (!menuEl.parentNode) document.body.appendChild(menuEl);
+      const r = anchorBtn.getBoundingClientRect();
+      menuEl.style.left = `${Math.max(8, Math.min(r.right - 176, window.innerWidth - 190))}px`;
+      if (window.innerHeight - r.bottom >= 140) {
+        menuEl.style.top = `${r.bottom + 6}px`;
+        menuEl.style.bottom = 'auto';
+      } else {
+        menuEl.style.bottom = `${Math.max(8, window.innerHeight - r.top + 6)}px`;
+        menuEl.style.top = 'auto';
+      }
+      menuEl.classList.remove('giu-hidden');
+    }
+
     collapseBtn.addEventListener('click', () => setCollapsed(!collapsed));
-    toggleBtn.addEventListener('click', () => setShowingCode(!showingCode));
-    editBtn.addEventListener('click', () => setShowingEditor(!showingEditor));
+    toggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      moreMenu.classList.add('giu-hidden');
+      setShowingCode(!showingCode);
+    });
+    editBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      moreMenu.classList.add('giu-hidden');
+      setShowingEditor(!showingEditor);
+    });
     cancelEditBtn.addEventListener('click', () => setShowingEditor(false));
     applyEditBtn.addEventListener('click', () => {
       currentCode = editorInput.value;
@@ -687,7 +765,9 @@
         sendPayload();
       }
     });
-    copyCodeBtn.addEventListener('click', async () => {
+    copyCodeBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      moreMenu.classList.add('giu-hidden');
       try {
         await navigator.clipboard.writeText(currentCode);
         copyCodeBtn.textContent = 'Copied!';
@@ -714,7 +794,9 @@
         fixBtn.textContent = 'Fix with Gemini';
       }, 2500);
     });
-    reloadBtn.addEventListener('click', () => {
+    reloadBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      moreMenu.classList.add('giu-hidden');
       if (collapsed) setCollapsed(false);
       setShowingCode(false);
       // A full re-send (not RELOAD) so the widget gets its latest saved progress.
@@ -730,23 +812,16 @@
 
     exportBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      const willOpen = exportMenu.classList.contains('giu-hidden');
-      document.querySelectorAll('.giu-menu').forEach((m) => m.classList.add('giu-hidden'));
-      if (willOpen) {
-        if (!exportMenu.parentNode) document.body.appendChild(exportMenu);
-        const r = exportBtn.getBoundingClientRect();
-        exportMenu.style.left = `${Math.max(8, Math.min(r.right - 176, window.innerWidth - 190))}px`;
-        if (window.innerHeight - r.bottom >= 96) {
-          exportMenu.style.top = `${r.bottom + 6}px`;
-          exportMenu.style.bottom = 'auto';
-        } else {
-          exportMenu.style.bottom = `${Math.max(8, window.innerHeight - r.top + 6)}px`;
-          exportMenu.style.top = 'auto';
-        }
-        exportMenu.classList.remove('giu-hidden');
-      }
+      toggleAnchoredMenu(exportBtn, exportMenu);
     });
-    document.addEventListener('click', () => exportMenu.classList.add('giu-hidden'));
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleAnchoredMenu(moreBtn, moreMenu);
+    });
+    document.addEventListener('click', () => {
+      exportMenu.classList.add('giu-hidden');
+      moreMenu.classList.add('giu-hidden');
+    });
 
     // Saves the rendered widget (same template and theme as on screen). Falls back to the
     // source code if the widget never loaded or the sandbox doesn't answer.
@@ -812,6 +887,9 @@
         if (exportMenu.parentNode) {
           exportMenu.parentNode.removeChild(exportMenu);
         }
+        if (moreMenu.parentNode) {
+          moreMenu.parentNode.removeChild(moreMenu);
+        }
       },
       handleMessage(msg) {
         if (msg.type === MESSAGE_TYPES.BRIDGE_READY) {
@@ -857,6 +935,7 @@
             loadTimeout = null;
           }
           iframe.classList.add('giu-ready');
+          setLoading(false);
           // A slow render can succeed after the timeout already showed an error.
           errorBanner.classList.add('giu-hidden');
           statusDot.className = 'giu-dot giu-dot-ok';
@@ -892,6 +971,7 @@
       if (!canHeal()) {
         statusDot.className = 'giu-dot giu-dot-error';
         statusText.textContent = 'Removed by the page';
+        setLoading(false);
         return;
       }
       healTimes.push(Date.now());

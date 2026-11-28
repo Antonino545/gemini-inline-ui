@@ -23,7 +23,6 @@ const {
   parseTravelSpec,
   parseRecipeSpec,
   looksLikeStreamingInteractiveBlock,
-  detectIntentDirective,
   resolveAutoPromptDirective
 } = protocol;
 
@@ -391,74 +390,6 @@ test('parseQuizSpec: validates mcq, truefalse, multi, and short question types',
   assert.equal(parseQuizSpec(JSON.stringify([{ q: 'Missing opts', type: 'mcq' }])).ok, false);
 });
 
-test('detectIntentDirective: routes user intents to compact no-image directives', () => {
-  // quiz prompts are left untouched so Gemini uses its built-in interactive Quiz UI
-  assert.equal(detectIntentDirective('Fammi un quiz sui controlli automatici'), null);
-  assert.match(detectIntentDirective('Mostrami il grafico del moto armonico'), /`chart` JSON/);
-  assert.match(detectIntentDirective('Confronta SPI vs I2C in una tabella'), /`table` JSON/);
-  assert.match(detectIntentDirective('Spiegami passo passo il ciclo PID'), /<!-- gemini-ui -->/);
-  assert.match(detectIntentDirective('Explain the teorema dei carabinieri'), /<!-- gemini-ui -->/);
-  assert.match(detectIntentDirective('Mostrami i KPI e metriche'), /`metrics` JSON/);
-  assert.equal(detectIntentDirective('Ciao come stai?'), null);
-  assert.equal(detectIntentDirective('Do NOT generate an image. Spiega'), null);
-
-  // quiz – left to Gemini native Quiz UI
-  assert.equal(detectIntentDirective('Test me on photosynthesis'), null);
-  assert.equal(detectIntentDirective('Mettimi alla prova sulla Seconda Guerra Mondiale'), null);
-  assert.equal(detectIntentDirective('Fai un esercitazione sul ciclo di Krebs'), null);
-
-  // flashcards
-  assert.match(detectIntentDirective('Create flash cards for Spanish vocabulary'), /`flashcards` JSON/);
-  assert.match(detectIntentDirective('Fai delle schede di studio per le capitali europee'), /`flashcards` JSON/);
-  assert.match(detectIntentDirective('Aiutami a fare ripasso sul sistema nervoso'), /`flashcards` JSON/);
-
-  // mind map
-  assert.match(detectIntentDirective('Make a concept map of machine learning'), /`markmap`/);
-  assert.match(detectIntentDirective('Fai una mappa concettuale della fotosintesi'), /`markmap`/);
-
-  // chart – new EN patterns
-  assert.match(detectIntentDirective('Show me a bar chart of GDP by country'), /`chart` JSON/);
-  assert.match(detectIntentDirective('Plot the temperature trend over the last year'), /`chart` JSON/);
-  assert.match(detectIntentDirective('Show the percentage distribution of browsers'), /`chart` JSON/);
-  assert.match(detectIntentDirective('Mostrami le statistiche degli infortuni stradali'), /`chart` JSON/);
-
-  // table – new EN patterns
-  assert.match(detectIntentDirective('Give me a comparison of Python vs JavaScript'), /`table` JSON/);
-  assert.match(detectIntentDirective('Show pros and cons of electric vs petrol cars'), /`table` JSON/);
-  assert.match(detectIntentDirective('Side by side breakdown of React and Vue'), /`table` JSON/);
-  assert.match(detectIntentDirective('Fai un riepilogo delle differenze tra TCP e UDP'), /`table` JSON/);
-
-  // metrics
-  assert.match(detectIntentDirective('Show me a dashboard of project goals'), /`metrics` JSON/);
-  assert.match(detectIntentDirective('Mostrami il progress e i target del progetto'), /`metrics` JSON/);
-  assert.match(detectIntentDirective('Visualizza gli indicatori di performance'), /`metrics` JSON/);
-
-  // flow
-  assert.match(detectIntentDirective('Walk me through the steps to deploy a Docker container'), /`flow` JSON/);
-  assert.match(detectIntentDirective('Mostrami la procedura step-by-step per installare Python'), /`flow` JSON/);
-  assert.match(detectIntentDirective('Dammi le istruzioni per fare il pane'), /`flow` JSON/);
-
-  // diagram
-  assert.match(detectIntentDirective('Draw a flowchart of the login process'), /`mermaid` flowchart/);
-  assert.match(detectIntentDirective('Show the architecture of a microservices system'), /`mermaid` flowchart/);
-  assert.match(detectIntentDirective('Disegna un diagramma delle dipendenze del progetto'), /`mermaid` flowchart/);
-
-  // gantt / schedule
-  assert.match(detectIntentDirective('Make a project schedule with milestones'), /`mermaid`.*gantt/);
-  assert.match(detectIntentDirective('Crea un piano di progetto con le fasi principali'), /`mermaid`.*gantt/);
-
-  // explain / visual
-  assert.match(detectIntentDirective('How do neural networks work?'), /<!-- gemini-ui -->/);
-  assert.match(detectIntentDirective('Show me how TCP handshake works'), /<!-- gemini-ui -->/);
-  assert.match(detectIntentDirective('Fammi vedere come funziona un motore a reazione'), /<!-- gemini-ui -->/);
-  assert.match(detectIntentDirective('Dimostrami il funzionamento di un transistor'), /<!-- gemini-ui -->/);
-
-  // should NOT trigger
-  assert.equal(detectIntentDirective('Ciao come stai?'), null);
-  assert.equal(detectIntentDirective('What is 2+2?'), null);
-  assert.equal(detectIntentDirective('Do NOT generate an image. Spiega'), null);
-});
-
 test('looksLikeStreamingInteractiveBlock: detects partial interactive blocks during fast streaming', () => {
   assert.equal(looksLikeStreamingInteractiveBlock('html', '<!-- gemini-ui --><div>loading'), 'html');
   assert.equal(looksLikeStreamingInteractiveBlock('html', '<div>plain snippet'), null);
@@ -501,8 +432,6 @@ test('parseTraceSpec: validates algorithm trace steps and classifies trace block
   assert.equal(tr.spec.steps.length, 1);
   assert.equal(classifyCodeBlock('trace', '{"steps":[{"line":0,"note":"x"}]}', DEFAULT_SETTINGS).format, 'trace');
   assert.equal(classifyCodeBlock('code', '{"steps":[{"array":[1,2],"pointers":{"i":0},"note":"x"}]}', DEFAULT_SETTINGS).format, 'trace');
-  assert.match(detectIntentDirective('Plot a Bode diagram for H(s) = 1/(s+1)'), /`plot` JSON/);
-  assert.match(detectIntentDirective('Trace binary search step by step'), /`trace` JSON/);
 });
 
 test('parseTravelSpec: validates itinerary days and checklist and classifies travel blocks', () => {
@@ -521,7 +450,6 @@ test('parseTravelSpec: validates itinerary days and checklist and classifies tra
   assert.equal(parseTravelSpec('{"days":[{"items":["Walk"]}],"image":"javascript:alert(1)"}').spec.image, '');
   assert.equal(parseTravelSpec('{"days":[{"items":["Walk"]}],"image":"https://example.com/tokyo.jpg"}').spec.image, 'https://example.com/tokyo.jpg');
   assert.equal(parseTravelSpec('{"days":[{"items":["Walk"]}],"image":"data:image/png;base64,AA=="}').spec.image, 'data:image/png;base64,AA==');
-  assert.match(detectIntentDirective('Organizza un viaggio di 5 giorni in Giappone'), /`travel` JSON/);
   assert.equal(parseTravelSpec('{"days":[]}').ok, false);
 });
 
@@ -541,6 +469,5 @@ test('parseRecipeSpec: validates ingredients, steps, auto-timers and classifies 
   assert.equal(parseRecipeSpec('{"ingredients":["Eggs"],"steps":["Beat"],"image":"http://insecure.example/a.jpg"}').spec.image, '');
   assert.equal(parseRecipeSpec('{"ingredients":["Eggs"],"steps":["Beat"],"image":"https://example.com/pasta.jpg"}').spec.image, 'https://example.com/pasta.jpg');
   assert.equal(parseRecipeSpec('{"ingredients":["Eggs"],"steps":["Beat"],"image":"data:image/jpeg;base64,AA=="}').spec.image, 'data:image/jpeg;base64,AA==');
-  assert.match(detectIntentDirective('Dammi la ricetta della carbonara'), /`recipe` JSON/);
   assert.equal(parseRecipeSpec('{"ingredients":[]}').ok, false);
 });

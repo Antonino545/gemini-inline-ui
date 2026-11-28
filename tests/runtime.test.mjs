@@ -112,6 +112,14 @@ test('theme: light darkens accent text enough to read on white', () => {
   }
 });
 
+test('theme: light flips tinted dark rgba surfaces but only softens black shadows', () => {
+  const { toLight } = globalThis.GeminiInlineTheme;
+  assert.equal(toLight('rgba(0, 0, 0, 0.35)'), 'rgba(0, 0, 0, 0.14)');
+  const [, r, g, b, a] = toLight('rgba(22, 22, 34, 0.92)').match(/rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/);
+  assert.ok(Math.min(r, g, b) > 220, 'toolbar surface becomes light');
+  assert.equal(a, '0.92');
+});
+
 test('fix request names the format, quotes the error and the start of the block', () => {
   const g = globalThis;
   g.GeminiInlineUISelectors = g.GeminiInlineUISelectors || {};
