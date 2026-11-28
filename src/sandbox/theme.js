@@ -93,7 +93,9 @@
         if (r > 230 && g > 230 && b > 230) {
           return `rgba(0, 0, 0, ${a})`; // white veils -> dark veils
         }
-        if (r < 40 && g < 40 && b < 40) {
+        // Only near-black is a shadow or veil. Dark but tinted colours (the toolbar) are
+        // surfaces and must flip to light below, not just fade.
+        if (r < 16 && g < 16 && b < 16) {
           return `rgba(${r}, ${g}, ${b}, ${Math.round(a * 0.4 * 100) / 100})`; // softer shadows
         }
         const [hh, ss, ll] = rgbToHsl(r, g, b);

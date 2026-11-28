@@ -216,6 +216,11 @@
       name: '17. Interactive Recipe Card',
       lang: 'recipe',
       code: `{"title":"Pasta alla Carbonara","subtitle":"Traditional Roman style","servings":4,"prepTime":"10 min","cookTime":"15 min","difficulty":"Medium","ingredients":[{"name":"Rigatoni","amount":360,"unit":"g"},{"name":"Guanciale","amount":150,"unit":"g","note":"cut into strips"},{"name":"Pecorino Romano DOP","amount":100,"unit":"g","note":"finely grated"},"4 egg yolks"],"steps":[{"title":"Render guanciale","text":"Crisp guanciale in a cold pan over medium-low heat.","timerSec":480},{"title":"Boil pasta","text":"Cook rigatoni in lightly salted boiling water until al dente.","timerSec":600},{"title":"Emulsify","text":"Toss pasta with guanciale off heat, then stir in egg-pecorino cream and pasta water."}],"tips":["Never scramble eggs on direct flame; use warm pasta water."]}`
+    },
+    {
+      name: '18. Relational Schema (ER Diagram)',
+      lang: 'schema',
+      code: `{"title":"Clinic Booking Model","focus":"appointments","tables":[{"id":"patients","name":"patients","tag":"REQ","fields":[{"name":"id","key":"PK"},{"name":"full_name"}]},{"id":"doctors","name":"doctors","tag":"REQ","fields":[{"name":"id","key":"PK"},{"name":"specialty"}]},{"id":"appointments","name":"appointments","tag":"REQ","fields":[{"name":"id","key":"PK"},{"name":"patient_id","key":"FK"},{"name":"doctor_id","key":"FK"},{"name":"scheduled_at"}]}],"links":[{"from":"patients.id","to":"appointments.patient_id","label":"1:N"},{"from":"doctors.id","to":"appointments.doctor_id","label":"1:N"}]}`
     }
   ];
 

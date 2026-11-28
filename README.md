@@ -36,7 +36,7 @@ A Manifest V3 Chrome Extension that renders **OpenIntelligentUI / ChatGPT-style 
   - **`mermaid`**: Hand-drawn (`look: 'handDrawn'`) dark-mode diagrams (flowcharts, Gantt, sequence) with pan/zoom and PNG export.
   - **`html` / `svg`**: Self-contained interactive HTML/JS simulators (auto-rendered when starting with `<!-- gemini-ui -->` or `<!DOCTYPE html>`, or via a non-intrusive `"Render UI"` button).
 - **KaTeX Math Rendering**: Inline `$...$` and display `$$...$$` LaTeX formulas render cleanly inside `flashcards`, `flow`, `table`, `metrics`, and `quiz`.
-- **Inline Controls**: Every widget includes `Collapse (▾/▸)`, `Code / UI` toggle, inline `Edit → Apply & Re-render`, `Copy`, `Reload`, `Fullscreen` modal (`Esc` to close), and `Export ▾` (`Save as PNG` / `Download .html`).
+- **Inline Controls**: Every widget keeps `Collapse (▾/▸)`, `Fullscreen` (`Esc` to close), `Export ▾` (`Save as PNG` / `Download .html`), and a `⋯` menu (`Code / UI`, inline `Edit → Apply & Re-render`, `Copy`, `Reload`).
 - **Compact Prompt Bar**: 3 clean pills above Gemini's composer: `Auto-UI: ON/OFF` (auto-inserts `@inline-ui`), `+ Insert UI ▾` menu (*Visual / Interactive App*, *Chart*, *Dashboard / KPIs*, *Diagram / Roadmap*, *Workflow / Steps*, *Comparison Table*, *Network Graph*, *Travel Itinerary*, *Recipe Card*, *Math / Bode Plot*, *Algorithm Trace*, *Flashcards*, *Formula Sheet*), and `Notebook ▾` (`.ipynb` converter with *Explain*, *Audit*, and *Quiz* modes).
 
 ## Security Architecture
@@ -59,7 +59,7 @@ A Manifest V3 Chrome Extension that renders **OpenIntelligentUI / ChatGPT-style 
 
 The cleanest way to use this extension on [https://gemini.google.com](https://gemini.google.com) is via Gemini's built-in **Skills** (`Customize → Skills`):
 
-1. Open **Gemini → Customize → Skills** and import [`dist/gemini-inline-ui-skill.zip`](dist/gemini-inline-ui-skill.zip) (or create a skill named `inline-ui` using the contents of [`gemini-skill/SKILL.md`](gemini-skill/SKILL.md)).
+1. Open **Gemini → Customize → Skills** and import [`gemini-inline-ui-skill.zip`](https://github.com/Antonino545/gemini-inline-ui/releases/latest/download/gemini-inline-ui-skill.zip) from the latest GitHub Release (or build it locally with `npm run zip` into `dist/gemini-inline-ui-skill.zip`, or create a skill named `inline-ui` using [`gemini-skill/SKILL.md`](gemini-skill/SKILL.md)).
 2. Keep **Auto-UI: ON** (enabled by default in the prompt bar and extension popup under **Auto-insert `@inline-ui` skill**).
 3. Whenever you send a prompt (excluding short greetings or quiz requests, which use Gemini's native Quiz UI), the extension automatically appends `@inline-ui` so Gemini activates the skill and outputs modular inline widgets instead of images or Canvas.
 

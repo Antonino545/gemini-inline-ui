@@ -104,3 +104,24 @@ test('sandbox.html loads every template file', () => {
     assert.ok(html.includes(`templates/${f}`), `sandbox.html is missing templates/${f}`);
   }
 });
+
+test('test-payloads.js covers every SUPPORTED_FORMATS entry', () => {
+  require('../tests/test-payloads.js');
+  const langs = new Set((globalThis.GEMINI_TEST_PAYLOADS || []).map((p) => p.lang));
+  for (const fmt of P.SUPPORTED_FORMATS) {
+    assert.ok(langs.has(fmt), `test-payloads.js is missing a sample for ${fmt}`);
+  }
+});
+
+test('manifest.json sandbox CSP restricts connect-src and SAVED_INFO_PROMPT omits flashcards', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
+  assert.match(manifest.content_security_policy.sandbox, /\bconnect-src data: blob:/);
+  assert.doesNotMatch(P.SAVED_INFO_PROMPT, /`flashcards`/);
+});
+
+test('PHOTO_BANNER_JS gates https images behind click-to-load while rendering data:image directly', () => {
+  const travelHtml = DOCS.travel();
+  assert.ok(travelHtml.includes('Load image'));
+  assert.ok(travelHtml.includes("url.indexOf('https://') === 0"));
+  assert.ok(!/<img[^>]+src="https:/i.test(travelHtml));
+});

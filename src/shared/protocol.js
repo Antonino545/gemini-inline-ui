@@ -110,7 +110,7 @@
   const SKILL_MENTION_WITH_PHOTO = '@inline-ui Do NOT open Canvas; you may generate 1 photo of the dish or destination alongside the widget.';
 
   const SAVED_INFO_PROMPT =
-    'NEVER generate images for charts, diagrams, or visual explanations, and NEVER use Canvas. For any topic (business, finance, planning, travel, cooking, architecture, comparisons, workflows, or technical/study), combine compact specialized code blocks inline inside each section: `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` ({"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `mermaid`, `markmap`, `flashcards`, or `html` starting with <!-- gemini-ui --> (dark #0d0d12) for custom interactive calculators or simulators.';
+    'NEVER generate images for charts, diagrams, or visual explanations, and NEVER use Canvas. For any topic (business, finance, planning, travel, cooking, architecture, comparisons, workflows, or technical/study), combine compact specialized code blocks inline inside each section: `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` ({"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `mermaid`, `markmap`, or `html` starting with <!-- gemini-ui --> (dark #0d0d12) for custom interactive calculators or simulators. Leave quizzes/flashcards to Gemini\'s native UI.';
 
   const VALID_TYPE_SET = new Set(Object.values(MESSAGE_TYPES));
   const VALID_FORMAT_SET = new Set(SUPPORTED_FORMATS);
@@ -1494,118 +1494,8 @@
     return null;
   }
 
-  // Math/Bode plotter & Algorithm trace
-  const PLOT_RE = /\b(bode|pole-?zero|poli e zeri|funzione|function plot|derivative|derivata|integrale|integral|plot\s+f\(|grafico della funzione|curva di)\b/i;
-  const TRACE_RE = /\b(trace|traccia|dry run|step-by-step execution|esecuzione passo|algoritmo passo|quicksort|mergesort|binary search|ricerca binaria|dijkstra|bfs|dfs|dynamic programming)\b/i;
-  const DIAGRAM_RE = /\b(schemes?|schematic|schemat\w*|diagrams?|diagramm\w*|architecture|architettura|workflow|flowchart|flow chart|blueprint|dependency|dependencies|dipendenz\w*)\b/i;
-  const GANTT_RE = /\b(gh?antt?(\s*charts?)?|gh?an\s*charts?|timeline|piano di progetto|cronoprogramma|cronologia|roadmap|milestones?|tempistiche|sprint|pianificazion\w*|schedule|scheduling)\b/i;
-  // "visual stuff", "visualizza", "make me understand"…
-  const VISUAL_RE = /\b(visual\w*|visiv\w*|grafica|illustra\w*|infographic\w*|infografica|make me understand|farmi capire|fammi capire|mostrami|show me|rappresenta\w*|render\w*)\b/i;
-  // "how it works", "how work the …", "how X works"
-  const HOW_WORKS_RE = /\bhow\b[^.?!\n]{0,40}\bwork(s|ing)?\b/i;
-  const DATA_CONTEXT_RE = /\b(gtfs|database|db|sql|tables?|tabell\w*|files?|csv|dataset|data model|fields?|campi|keys?|chiav\w*|feed|json|api)\b/i;
-
-  // Chart-like: "grafico", "chart", "graph", "plot", "andamento", "trend", "statistics", "statistiche"
-  const CHART_RE = /\b(grafico|grafici|chart|charts?|andamento|torta|pie|plot|curva|bode|istogramma|histogram|bar chart|line chart|scatter|trend|statistics|statistiche|dati numerici|numeric data|percentuale|percentuali|percentage|distribuzion\w*|distribution)\b/i;
-  // Table/compare: "tabella", "confronta", "compare", "vs", "differences", "pros and cons", "pro e contro"
-  const TABLE_RE = /\b(tabella|tabelle|confronta|confronto|differenz\w*|compare|comparison|table|vs\.?|versus|pro e contro|pros and cons|lato a lato|side by side|breakdown|riepilogo|summary table)\b/i;
-  // Metrics/KPI: "kpi", "metriche", "metrics", "punteggi", "score", "dashboard", "obiettivi"
-  const METRICS_RE = /\b(kpi|metriche|metrics|punteggi|score|scores|dashboard|obiettivi|goals?|targets?|progress|performance|indicatori)\b/i;
-  // Flow/pipeline: explicit step-by-step procedures, instructions, sequences
-  const FLOW_RE = /\b(steps?|passi|procedura|procedure|step-by-step|istruzioni|instructions|sequenza|sequence|walk(?: |-)?me through)\b/i;
   const TRAVEL_RE = /\b(travel|trip|itinerary|itinerario|viaggio|vacanza|vacation|day-by-day|giorno per giorno)\b/i;
   const RECIPE_RE = /\b(recipe|ricetta|ricette|ingredients|ingredienti|cook|cooking|cucina|cucinare|piatto)\b/i;
-  // Explain/visual: "spiega", "explain", "how does", "come funziona", "passo passo", "fammi vedere"
-  const EXPLAIN_RE = /\b(spiega|spiegami|come funziona|passo passo|flusso|processo|ciclo|explain|how does|how do|pipeline|teorema|theorem|fammi vedere|show how|step by step|step-by-step|walk(?: |-)?me through|dimostrami|demonstrate)\b/i;
-
-  function detectIntentDirective(userText) {
-    if (typeof userText !== 'string') {
-      return null;
-    }
-    const text = userText.trim();
-    if (text.length < 4) {
-      return null;
-    }
-    if (
-      /do not generate an image/i.test(text) ||
-      /<!--\s*gemini-ui\s*-->/i.test(text) ||
-      text.includes('```')
-    ) {
-      return null;
-    }
-
-    const lower = text.toLowerCase();
-
-    // A Jupyter notebook was uploaded the normal way (not via the Notebook chip, whose text
-    // already carries "Do NOT generate an image" and is skipped above). Plain "notebook"
-    // alone is not enough: on Gemini Notebooks pages it means the notebook of sources.
-    if (
-      /\b(ipynb|jupyter|colab)\b/i.test(lower) ||
-      (/\bnotebook\b/i.test(lower) && /\b(python|pandas|dataframe|data analysis|analisi dati|celle|cells|plot|matplotlib)\b/i.test(lower))
-    ) {
-      return 'Do NOT generate an image. This is a data-analysis notebook: start with a `flow` code block of the pipeline, explain each plot and key output table in plain language (use a compact `table` or `chart` JSON block when it helps), and flag questionable steps.';
-    }
-
-    // Leave quiz requests untouched so Gemini uses its built-in interactive Quiz UI.
-    if (/\b(quiz|verifica|testami|domande a risposta|exam|test me|question me|esercitami|esercitazione|mettimi alla prova)\b/i.test(lower)) {
-      return null;
-    }
-
-    if (/\b(flashcard|flashcards|flash card|flash cards|ripassa|ripasso|memorizza|memorizzare|study cards?|schede di studio)\b/i.test(lower)) {
-      return 'Do NOT generate an image. Output a `flashcards` JSON array: [{"front":"...","back":"...","tag":"..."}].';
-    }
-    if (/\b(mappa mentale|mind map|mindmap|mind-map|concept map|mappa concettuale)\b/i.test(lower)) {
-      return 'Do NOT generate an image. Output a `markmap` code block with a hierarchical Markdown list.';
-    }
-    if (/\b(connection|connections|connected|link|links|colleg\w*|relazion\w*|er diagram|erd|foreign key|chiave esterna|pk|fk|schema|struttura|entity|entit\w*|table structure|struttura tabelle|data model|modello dati)\b/i.test(lower)) {
-      return 'Do NOT generate an image. Output a compact `schema` JSON block showing all files/tables and their PK/FK connections: {"title":"...","focus":"...","tables":[{"id":"...","name":"...","tag":"REQ|OPT","fields":[{"name":"...","key":"PK|FK"}]}],"links":[{"from":"table.field","to":"table.field","label":"..."}]}.';
-    }
-    // Schedules and plans, including common misspellings ("ghant", "gant chart").
-    if (GANTT_RE.test(lower)) {
-      return 'Do NOT generate an image. Output a `mermaid` code block with a `gantt` chart (dateFormat YYYY-MM-DD, one section per phase, tasks with start date and duration or end date, milestones marked) inline in this chat (NOT in Canvas), then summarize the key dates and dependencies.';
-    }
-
-    if (PLOT_RE.test(lower)) {
-      return 'Do NOT generate an image. Output a compact `plot` JSON block inline: {"title":"...","functions":[{"expr":"sin(a*x)*exp(-b*x)","label":"f(x)"}],"params":[{"name":"a","min":0.5,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} (or {"title":"Bode Plot","bode":{"zeros":[],"poles":[-1,-10],"gain":10}} for Bode magnitude/phase).';
-    }
-    if (TRACE_RE.test(lower)) {
-      return 'Do NOT generate an image. Output a compact `trace` JSON block inline: {"title":"...","complexity":"O(n log n) time · O(1) space","code":["line 0","line 1"],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}.';
-    }
-    if (RECIPE_RE.test(lower)) {
-      return 'Do NOT open Canvas. Output a compact `recipe` JSON block inline (you may also generate 1 photo of the dish alongside it): {"title":"...","servings":4,"prepTime":"10 min","cookTime":"15 min","difficulty":"Medium","ingredients":[{"name":"...","amount":200,"unit":"g"}],"steps":[{"text":"...","timerSec":480}],"tips":["..."]}.';
-    }
-    if (TRAVEL_RE.test(lower)) {
-      return 'Do NOT open Canvas. Output a compact `travel` JSON block inline (you may also generate 1 photo of the destination alongside it): {"title":"...","destination":"...","duration":"5 days","budget":"...","days":[{"day":1,"title":"...","items":[{"time":"09:00","title":"...","type":"transport|stay|food|sight|activity","location":"...","cost":"...","note":"..."}]}],"checklist":["..."]}.';
-    }
-    // "scheme/diagram of how X works" (English and Italian variants not covered above).
-    if (DIAGRAM_RE.test(lower)) {
-      if (DATA_CONTEXT_RE.test(lower)) {
-        return 'Do NOT generate an image. Output a compact `schema` JSON block showing all files/tables and their PK/FK connections: {"title":"...","focus":"...","tables":[{"id":"...","name":"...","tag":"REQ|OPT","fields":[{"name":"...","key":"PK|FK"}]}],"links":[{"from":"table.field","to":"table.field","label":"..."}]}, then a `mermaid` flowchart (flowchart LR) of how the parts work together, both inline in this chat (NOT in Canvas or a separate document), then explain both briefly.';
-      }
-      return 'Do NOT generate an image. Output a `mermaid` flowchart (flowchart TD or LR, short node labels, subgraphs for the main stages) showing how it works, inline in this chat (NOT in Canvas or a separate document), then explain each step briefly.';
-    }
-    if (CHART_RE.test(lower)) {
-      return 'Do NOT generate an image. Output a compact `chart` JSON block inline: {"type":"pie|bar|line|area","title":"...","labels":[...],"datasets":[{"label":"...","data":[...]}]}.';
-    }
-    if (TABLE_RE.test(lower)) {
-      return 'Do NOT generate an image. Output a compact `table` JSON block: {"title":"...","columns":[...],"rows":[[...]]}.';
-    }
-    if (METRICS_RE.test(lower)) {
-      return 'Do NOT generate an image. Output a compact `metrics` JSON block: {"kpis":[{"label":"...","value":"...","sub":"..."}],"bars":[{"label":"...","value":0.95,"max":1}]}.';
-    }
-    if (FLOW_RE.test(lower)) {
-      return 'Do NOT generate an image. Output a compact `flow` JSON block inline: {"title":"...","steps":["...","..."]} — use nested {"loop":"...","items":["..."]} for repeated steps.';
-    }
-    if (
-      EXPLAIN_RE.test(lower) ||
-      VISUAL_RE.test(lower) ||
-      HOW_WORKS_RE.test(lower)
-    ) {
-      return 'Do NOT generate an image. Structure the explanation in sections and combine compact specialized blocks inline in this chat (NOT in Canvas): use `metrics`, `chart`, `table`, `flow`, or `mermaid` for KPIs/charts/diagrams, and use an `html` code block starting with <!-- gemini-ui --> (dark #0d0d12 background, #16161f cards, interactive Canvas/SVG visual or slider simulator, no alert/localStorage) for custom interactive controls.';
-    }
-
-    return null;
-  }
 
   function resolveAutoPromptDirective(userText, settings) {
     const cfg = settings || DEFAULT_SETTINGS;
@@ -1660,7 +1550,6 @@
     parseTravelSpec,
     parseRecipeSpec,
     looksLikeStreamingInteractiveBlock,
-    detectIntentDirective,
     resolveAutoPromptDirective
   };
 });
