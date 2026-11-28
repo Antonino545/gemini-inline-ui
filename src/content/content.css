@@ -106,6 +106,8 @@
 
 .giu-viewport {
   width: 100%;
+  max-height: 640px;
+  overflow-y: auto;
   background: #0d0d12;
 }
 
@@ -269,6 +271,8 @@
 .giu-in-modal .giu-viewport {
   flex: 1;
   min-height: 0;
+  max-height: none;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
