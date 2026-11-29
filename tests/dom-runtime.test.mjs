@@ -558,6 +558,17 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
     const errBanner = rec.wrapper.querySelector('.giu-error-banner');
     assert.equal(errBanner.classList.contains('giu-hidden'), false);
     assert.match(rec.wrapper.querySelector('.giu-error-text').textContent, /Bad JSON \(line 3\)/);
+    // A failed render shows Gemini's original code instead of leaving an empty box...
+    assert.equal(blockRoot.classList.contains('giu-hidden-code'), false, 'code shown on error');
+    assert.equal(rec.wrapper.querySelector('.giu-viewport').classList.contains('giu-hidden'), true);
+    // ...and a slow render that succeeds afterwards brings the widget back.
+    win.dispatchMessage(
+      P.createMessage(P.MESSAGE_TYPES.RENDER_OK, { instanceId: rec.instanceId, renderMs: 40 }),
+      rec.iframe.contentWindow
+    );
+    assert.equal(errBanner.classList.contains('giu-hidden'), true);
+    assert.equal(blockRoot.classList.contains('giu-hidden-code'), true, 'code hidden again');
+    assert.equal(rec.wrapper.querySelector('.giu-viewport').classList.contains('giu-hidden'), false);
 
     // STATE_SAVE forwards to progress store
     win.dispatchMessage(

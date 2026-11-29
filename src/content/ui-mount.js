@@ -643,6 +643,8 @@
     const progressKey = progressStore ? progressStore.widgetKey(format, currentCode) : null;
 
     let loading = true;
+    // Set when a failed render revealed the original code on its own (see showError).
+    let autoShowedCode = false;
 
     function syncSkeleton() {
       skeletonSlot.classList.toggle('giu-hidden', !loading || collapsed || showingCode);
@@ -700,6 +702,12 @@
       statusText.textContent = 'Error';
       errorMsgEl.textContent = message || 'Failed to render interactive UI.';
       errorBanner.classList.remove('giu-hidden');
+      // Never leave the user with an empty box: show what Gemini wrote under the banner.
+      if (!showingCode) {
+        autoShowedCode = true;
+        setShowingCode(true);
+      }
+      showRawBtn.classList.add('giu-hidden');
     }
 
     function resetLoadTimeout() {
@@ -767,6 +775,7 @@
     toggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       moreMenu.classList.add('giu-hidden');
+      autoShowedCode = false; // the user chose what to see now
       setShowingCode(!showingCode);
     });
     editBtn.addEventListener('click', (e) => {
@@ -966,6 +975,11 @@
           setLoading(false);
           // A slow render can succeed after the timeout already showed an error.
           errorBanner.classList.add('giu-hidden');
+          showRawBtn.classList.remove('giu-hidden');
+          if (autoShowedCode) {
+            autoShowedCode = false;
+            setShowingCode(false);
+          }
           statusDot.className = 'giu-dot giu-dot-ok';
           statusText.textContent = 'Interactive UI';
           return;

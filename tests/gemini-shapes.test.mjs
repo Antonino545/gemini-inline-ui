@@ -274,3 +274,24 @@ test('Mermaid xychart-beta and pie become chart widgets, not Mermaid diagrams', 
   assert.equal(P.classifyCodeBlock('mermaid', 'flowchart LR\n A --> B', S).format, 'mermaid');
   assert.equal(P.classifyCodeBlock('mermaid', 'gantt\n title Plan', S).format, 'mermaid');
 });
+
+test('ASCII art drawn with "|" (a floor plan) is not guessed as a table while it streams', () => {
+  const floorPlan = [
+    '+-----------------------------------+-----------------------------------+',
+    '|         BALCONY (Street)          |        BALCONY (Courtyard)        |',
+    '+----------------[ ]----------------+----------------[ ]----------------+',
+    '|                                   |                 |   Kitchenette   |',
+    '|            BEDROOM 1              |  Dining Table   |  (Sink / Stove) |',
+    '|                                   |                 |   Closet        |',
+    '|                                   |           HALLWAY                 |'
+  ].join('\n');
+  for (const lang of ['text', 'plaintext', '', 'Code snippet']) {
+    assert.equal(P.looksLikeStreamingInteractiveBlock(lang, floorPlan), null, lang);
+    assert.equal(P.classifyCodeBlock(lang, floorPlan, S).mode, 'ignore', lang);
+  }
+  // Without the "+---+" border lines it is still not a Markdown table (no |---| separator).
+  const boxes = floorPlan.split('\n').filter((l) => l.startsWith('|')).join('\n');
+  assert.equal(P.looksLikeStreamingInteractiveBlock('text', boxes), null);
+  // A real Markdown table is still recognised as soon as its separator row arrives.
+  assert.equal(P.looksLikeStreamingInteractiveBlock('text', '| City | Pop |\n| --- | :---: |\n| Rome'), 'table');
+});

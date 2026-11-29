@@ -664,6 +664,13 @@
       return state.earlyResult;
     }
 
+    // Removes the loading card shown for a block while it streamed, and un-hides its code.
+    function clearStreamingCard(blockRoot, state) {
+      if (!state.streamingShown) return;
+      state.streamingShown = false;
+      if (onStreamingState) onStreamingState(blockRoot, false, null);
+    }
+
     function evaluateBlock(blockRoot, codeEl, stopVisible, settingsJson) {
       let state = tracked.get(blockRoot);
       if (!state) {
@@ -699,11 +706,13 @@
       }
 
       if (classification.mode === 'ignore' && !streamingFormat) {
+        clearStreamingCard(blockRoot, state);
         return;
       }
 
       if (streamingFormat && active && onStreamingState) {
         onStreamingState(blockRoot, true, streamingFormat);
+        state.streamingShown = true;
       }
 
       const hasAfter = hasContentAfterBlock(blockRoot);
@@ -752,6 +761,9 @@
       const lang = extractLanguageLabel(blockRoot, codeEl);
       const classification = classifyCached(state, lang, currentText);
       if (classification.mode === 'ignore') {
+        // A mid-stream guess (e.g. ASCII art drawn with "|" looked like a table) can turn out
+        // wrong: drop its placeholder so the code block is visible again.
+        clearStreamingCard(blockRoot, state);
         return;
       }
 
@@ -766,12 +778,14 @@
       if (!hasAfter && !isBlockLikelyComplete(classification.format, currentText) && elapsed < STUCK_FINALIZE_MS) {
         if (classification.mode === 'auto-render' && onStreamingState) {
           onStreamingState(blockRoot, true, classification.format);
+          state.streamingShown = true;
         }
         state.timer = setTimeout(() => checkStable(blockRoot, codeEl, state), STREAM_DEBOUNCE_MS);
         return;
       }
 
       state.finalized = true;
+      state.streamingShown = false;
       // Lets collectCodeBlocks skip this block cheaply on later scans.
       if (blockRoot.dataset) {
         blockRoot.dataset.giuDone = '1';
