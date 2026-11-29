@@ -1,6 +1,12 @@
 # Gemini Inline Generative UI (`gemini-inline-ui`)
 
-A Manifest V3 Chrome Extension that renders **OpenIntelligentUI / ChatGPT-style interactive components** directly inline inside [https://gemini.google.com](https://gemini.google.com) — with **zero external API keys** and **token-efficient compact JSON formats**.
+A Chrome extension that turns parts of Gemini's answers into **interactive widgets**, right inside the chat on [gemini.google.com](https://gemini.google.com): charts, tables, diagrams, step-by-step flows, recipe cards, travel itineraries and more. No API keys, no external server.
+
+**How it works, in short:**
+
+1. You ask Gemini something (for example *"compare the 5 largest countries in a chart"*).
+2. Gemini answers with a small code block in a compact format (a `chart`, `table`, `mermaid` block, ...). The included **Gemini Skill** teaches it these formats.
+3. The extension spots the block and replaces it with a live widget. You can still see the original code from the widget's `⋯` menu.
 
 ## Results
 
@@ -25,23 +31,24 @@ A Manifest V3 Chrome Extension that renders **OpenIntelligentUI / ChatGPT-style 
   - **`travel`**: Day-by-day trip itinerary planner with summary KPIs, day filter tabs, categorized timeline cards (`transport`, `stay`, `food`, `sight`, `activity`), and a persistent packing checklist.
   - **`recipe`**: Interactive recipe card with live servings scaler (`−`/`+`), checkable ingredients, step completion, and inline step countdown timers with optional audio chime.
   - **`metrics`**: Side-by-side KPI stat cards + color-coded horizontal progress/score bars.
-  - **`chart`**: Interactive Chart.js v4 (`bar`, `line`, `area`, `pie`, `doughnut`, `radar`, `scatter`) with optional header/footer KPIs, live type switcher, **Normalize** toggle & `%` ticks on Radar, **Table** toggle, and PNG export.
+  - **`chart`**: Interactive Chart.js v4 (`bar`, `line`, `area`, `pie`, `doughnut`, `radar`, `scatter`) with optional header/footer KPIs, live type switcher, **Normalize** toggle & `%` ticks on Radar, and a **Table** toggle. Mermaid `xychart-beta` / `pie` blocks are drawn with this widget too, so all charts look the same.
   - **`plot`**: Interactive math & control-system plotter with a CSP-safe expression parser (no `eval`), parameter sliders, $f'(x)$ derivative toggle, shaded $\int_a^b f(x)\,dx$ Simpson integral, crosshair readout, and **Bode** magnitude/phase plots.
   - **`trace`**: Computer Science algorithm step-by-step visualizer with Play/Pause, step scrubber, highlighted code lines, array cells with pointer badges, and variables/stack/queue state.
-  - **`table`**: Sortable, filterable dark-mode data tables with CSV export and **1-click `Table | Bar | Line | Radar | Pie` comparison switcher**.
+  - **`table`**: Sortable, filterable dark-mode data tables with CSV export (toolbar `Export ▾`) and **1-click `Table | Bar | Line | Radar | Pie` comparison switcher**.
   - **`schema` & `graph`**: Interactive relational PK/FK ER schemas and `force` / `tree` / `dag` network graphs.
   - **`quiz`**: Interactive multi-type quiz runner (**Multiple Choice**, **True / False**, **Multi-Select**, **Short Answer**) with instant explanations and **"Retry Mistakes"** mode (rendered if Gemini emits a `quiz` JSON block; quiz prompts themselves are left untouched for Gemini's native Quiz UI).
-  - **`flashcards`**: Keyboard-navigable (`←`, `→`, `Space`) 3D flip-card study deck with **Hard/Unseen** filter, **Shuffle**, **Anki `.csv`** export, and progress persistence.
+  - **`flashcards`**: Keyboard-navigable (`←`, `→`, `Space`) 3D flip-card study deck with **Hard/Unseen** filter, **Shuffle**, **Anki `.csv`** export (toolbar `Export ▾`), and progress persistence.
   - **`markmap`**: Interactive, collapsible, zoomable radial/tree mind maps.
-  - **`mermaid`**: Hand-drawn (`look: 'handDrawn'`) dark-mode diagrams (flowcharts, Gantt, sequence) with pan/zoom and PNG export.
+  - **`mermaid`**: Dark-mode diagrams (flowcharts, Gantt, sequence, ...) with pan, zoom and a **Sketch** (hand-drawn) toggle.
   - **`html` / `svg`**: Self-contained interactive HTML/JS simulators (auto-rendered when starting with `<!-- gemini-ui -->` or `<!DOCTYPE html>`, or via a non-intrusive `"Render UI"` button).
 - **KaTeX Math Rendering**: Inline `$...$` and display `$$...$$` LaTeX formulas render cleanly inside `flashcards`, `flow`, `table`, `metrics`, and `quiz`.
-- **Inline Controls**: Every widget keeps `Collapse (▾/▸)`, `Fullscreen` (`Esc` to close), `Export ▾` (`Save as PNG` / `Download .html`), and a `⋯` menu (`Code / UI`, inline `Edit → Apply & Re-render`, `Copy`, `Reload`).
+- **Same toolbar on every widget**: `Collapse (▾/▸)`, `Fullscreen` (`Esc` to close), `Export ▾` (`Save as PNG`, `Download .html`, plus `Download .csv` for tables, charts and flashcards), and a `⋯` menu (`Code / UI`, `Edit → Apply & Re-render`, `Copy`, `Reload`).
+- **Zoom only when you mean it**: diagrams, graphs and mind maps zoom with **Ctrl/⌘ + scroll** or a trackpad pinch. A plain scroll keeps scrolling the chat.
 - **Compact Prompt Bar**: 3 clean pills above Gemini's composer: `Auto-UI: ON/OFF` (auto-inserts `@inline-ui`), `+ Insert UI ▾` menu (*Visual / Interactive App*, *Chart*, *Dashboard / KPIs*, *Diagram / Roadmap*, *Workflow / Steps*, *Comparison Table*, *Network Graph*, *Travel Itinerary*, *Recipe Card*, *Math / Bode Plot*, *Algorithm Trace*, *Flashcards*, *Formula Sheet*), and `Notebook ▾` (`.ipynb` converter with *Explain*, *Audit*, and *Quiz* modes).
 
 ## Security Architecture
 
-`gemini.google.com` enforces strict Content Security Policy (CSP) and Trusted Types. The extension isolates untrusted LLM output with a **Two-Layer Iframe Bridge**:
+`gemini.google.com` enforces a strict Content Security Policy (CSP) and Trusted Types. Gemini's output is untrusted, so the extension runs it through **three isolated layers**:
 
 1. **Content Script (`src/content/`)**: Runs in Isolated World with **zero `innerHTML` / `outerHTML` / `insertAdjacentHTML`** (100% Trusted Types safe), streaming completion detection, and DOM mounting.
 2. **Extension Bridge (`src/bridge/host.html`)**: `web_accessible_resources` relay restricted to `https://gemini.google.com/*`, validating origins, `channel`, and `instanceId`.
@@ -55,22 +62,41 @@ A Manifest V3 Chrome Extension that renders **OpenIntelligentUI / ChatGPT-style 
 4. Click **Load unpacked** and select the `gemini-inline-ui/` folder (containing `manifest.json`).
 5. Open [https://gemini.google.com](https://gemini.google.com).
 
-## Making Gemini Use These Formats Automatically (`@inline-ui` Skill)
+### Updating
 
-The cleanest way to use this extension on [https://gemini.google.com](https://gemini.google.com) is via Gemini's built-in **Skills** (`Customize → Skills`):
+After `git pull` (or downloading a new release), open `chrome://extensions`, click the **reload** icon on the extension, then reload your Gemini tabs.
 
-1. Open **Gemini → Customize → Skills** and import [`gemini-inline-ui-skill.zip`](https://github.com/Antonino545/gemini-inline-ui/releases/latest/download/gemini-inline-ui-skill.zip) from the latest GitHub Release (or build it locally with `npm run zip` into `dist/gemini-inline-ui-skill.zip`, or create a skill named `inline-ui` using [`gemini-skill/SKILL.md`](gemini-skill/SKILL.md)).
-2. Keep **Auto-UI: ON** (enabled by default in the prompt bar and extension popup under **Auto-insert `@inline-ui` skill**).
-3. Whenever you send a prompt (excluding short greetings or quiz requests, which use Gemini's native Quiz UI), the extension automatically appends `@inline-ui` so Gemini activates the skill and outputs modular inline widgets instead of images or Canvas.
+## Teach Gemini the formats (`@inline-ui` Skill)
 
-*(Alternatively, you can click **Copy Gemini Saved Info Prompt** in the extension popup and paste it into a Gem or Saved Info.)*
+Gemini needs to know the compact formats, otherwise it answers with plain text or images. Do this once:
+
+1. Get the Skill file. Pick one:
+   - download [`gemini-inline-ui-skill.zip`](https://github.com/Antonino545/gemini-inline-ui/releases/latest/download/gemini-inline-ui-skill.zip) from the latest GitHub Release, or
+   - build it yourself with `npm run zip` (it lands in `dist/gemini-inline-ui-skill.zip`), or
+   - create a Skill named `inline-ui` by hand and paste in [`gemini-skill/SKILL.md`](gemini-skill/SKILL.md).
+2. In Gemini, open **Customize → Skills** and import it.
+3. Leave **Auto-UI: ON** in the bar above Gemini's message box (also in the extension popup). When you send a message, the extension adds `@inline-ui` so Gemini uses the Skill. Short messages and quiz requests are left alone, because Gemini's own quiz UI handles those.
+
+*No Skills in your account?* Click **Copy Gemini Saved Info Prompt** in the extension popup and paste it into a Gem or into Saved Info.
+
+When the Skill changes (after an update), import the new zip again.
+
+## Troubleshooting
+
+- **A widget stays on "Rendering…" or looks empty.** Widgets only render while the tab is visible. Switch to the tab, or use `⋯ → Reload` on the widget.
+- **Nothing happens after an update.** Reload the extension in `chrome://extensions`, then reload the Gemini tab.
+- **Widgets stopped appearing after a Gemini redesign.** Gemini probably changed its page markup. The selectors live in `src/content/selectors.js`; the console shows a `[Gemini Inline UI]` warning when they no longer match.
 
 ## Development & Testing
 
-Run ESLint and the full Node unit test suite:
+Install the dev tools once, then run ESLint and the full Node test suite:
+
+```bash
+npm install
+```
 
 ```bash
 npm run check
 ```
 
-You can also serve the folder locally and open `tests/mock-gemini.html` to simulate token-by-token streaming across test payloads.
+To try widgets without Gemini, serve the repo root (for example with `python3 -m http.server`) and open `tests/mock-gemini.html`. It streams every sample payload token by token.

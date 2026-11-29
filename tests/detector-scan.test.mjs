@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+require('../src/shared/protocol.js');
+require('../src/content/selectors.js');
+delete require.cache[require.resolve('../src/content/detector.js')];
+require('../src/content/detector.js');
+const S = globalThis.GeminiInlineUISelectors;
+const { createDetector, contentFingerprint } = globalThis.GeminiInlineUIDetector;
+
+// A finished reply whose content is a plain paragraph (no flow). Counts how often the
+// detector walks its children, i.e. how often extractStructuredFlow runs.
+function makeReply() {
+  const state = { childReads: 0, text: 'Just a short answer.' };
+  const para = { nodeType: 1, tagName: 'P', children: [], childNodes: [], get textContent() { return state.text; } };
+  const target = {
+    nodeType: 1,
+    tagName: 'DIV',
+    parentNode: {},
+    dataset: {},
+    childElementCount: 1,
+    get textContent() { return state.text; },
+    get children() { state.childReads += 1; return [para]; },
+    getElementsByTagName: () => [],
+    querySelector: () => null
+  };
+  const container = {
+    nodeType: 1,
+    closest: () => container,
+    getAttribute: () => null,
+    hasAttribute: () => false,
+    classList: { contains: () => false },
+    querySelector: () => target,
+    querySelectorAll: () => []
+  };
+  return { state, target, container };
+}
+
+function withDocument(doc, fn) {
+  const prev = globalThis.document;
+  globalThis.document = doc;
+  try {
+    fn();
+  } finally {
+    globalThis.document = prev;
+  }
+}
+
+test('detector scan: replies without a flow are not re-extracted until their content changes', () => {
+  const reply = makeReply();
+  let stopQueries = 0;
+  const doc = {
+    querySelector: (sel) => {
+      if (sel === S.STOP_BUTTON) stopQueries += 1;
+      return null;
+    },
+    querySelectorAll: (sel) => (sel === S.MODEL_RESPONSE ? [reply.container] : [])
+  };
+  const flows = [];
+  withDocument(doc, () => {
+    const detector = createDetector({ onFlowReady: (info) => flows.push(info), onTableReady: () => {} });
+    detector.scan();
+    detector.scan();
+    detector.scan();
+    assert.equal(reply.state.childReads, 1, 'unchanged reply is extracted once');
+    assert.equal(stopQueries, 3, 'Stop button is checked once per scan');
+
+    reply.state.text = 'Just a short answer, now longer.';
+    detector.scan();
+    assert.equal(reply.state.childReads, 2, 'changed reply is extracted again');
+  });
+  assert.equal(flows.length, 0);
+});
+
+test('contentFingerprint changes with text, child count and images', () => {
+  const el = { childElementCount: 2, textContent: 'abc', getElementsByTagName: () => [1] };
+  const a = contentFingerprint(el);
+  assert.notEqual(a, contentFingerprint({ ...el, textContent: 'abcd' }));
+  assert.notEqual(a, contentFingerprint({ ...el, childElementCount: 3 }));
+  assert.notEqual(a, contentFingerprint({ ...el, getElementsByTagName: () => [1, 2] }));
+  assert.equal(a, contentFingerprint({ ...el }));
+  assert.equal(contentFingerprint(null), '');
+});
+
+test('Mermaid charts are never drawn early, but count as complete once streaming ends', () => {
+  const { isBlockCompleteForEarlyRender } = globalThis.GeminiInlineUIDetector;
+  const xy = 'xychart-beta\n x-axis [a, b]\n bar [1, 2]';
+  assert.equal(isBlockCompleteForEarlyRender('chart', xy), false);
+  assert.equal(isBlockCompleteForEarlyRender('chart', '{"type":"bar","labels":["a"],"datasets":[{"data":[1]}]}'), true);
+});
+
+test('content.css loads nothing by relative URL (it would resolve against gemini.google.com)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../src/content/content.css', import.meta.url), 'utf8');
+  assert.ok(!/@font-face/.test(css), 'fonts are registered from content.js with FontFace');
+  assert.ok(!/url\(\s*["']?(?!data:|https:)/.test(css), 'no relative url() in content.css');
+  const js = readFileSync(new URL('../src/content/content.js', import.meta.url), 'utf8');
+  assert.ok(js.includes("chrome.runtime.getURL(`src/fonts/OpenDyslexic-${name}.woff2`)"));
+});

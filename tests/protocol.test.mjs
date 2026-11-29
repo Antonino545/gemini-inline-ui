@@ -552,3 +552,23 @@ test('FONT_PRESETS and COLOR_PALETTES: defaults and RENDER_PAYLOAD validation', 
   );
   assert.equal(badPalette.ok, false);
 });
+
+const P = protocol;
+
+test('buildCsvExport: table, chart (incl. Mermaid source) and flashcards as spreadsheet-safe CSV', () => {
+  const table = P.buildCsvExport('table', JSON.stringify({ columns: ['Name', 'Note'], rows: [['Rome', 'capital, "big"'], ['=SUM(A1)', '-5']] }));
+  assert.equal(table.filename, 'gemini-table.csv');
+  assert.ok(table.csv.startsWith('﻿'), 'BOM for Excel');
+  const lines = table.csv.slice(1).trimEnd().split('\r\n');
+  assert.deepEqual(lines, ['Name,Note', 'Rome,"capital, ""big"""', "'=SUM(A1),-5"]);
+
+  const chart = P.buildCsvExport('chart', 'xychart-beta\n x-axis [India, China]\n y-axis "Pop" 0 --> 2000\n bar [1428, 1425]');
+  assert.deepEqual(chart.csv.slice(1).trimEnd().split('\r\n'), ['Label,Pop', 'India,1428', 'China,1425']);
+
+  const cards = P.buildCsvExport('flashcards', JSON.stringify([{ front: 'Q', back: 'A' }]));
+  assert.equal(cards.filename, 'gemini-flashcards-anki.csv');
+  assert.deepEqual(cards.csv.slice(1).trimEnd().split('\r\n'), ['Front,Back,Tag', 'Q,A,']);
+
+  assert.equal(P.buildCsvExport('mermaid', 'flowchart LR\n A-->B'), null);
+  assert.equal(P.buildCsvExport('table', 'not a table'), null);
+});

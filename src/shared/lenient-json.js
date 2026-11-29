@@ -649,7 +649,115 @@
     return quiz.length ? quiz : null;
   }
 
-  const api = { parseLooseJson, normalizeSpec, guessJsonFormat, parseTextFlow, parseTextQuiz };
+  // ---------- Mermaid charts ----------
+  // Gemini sometimes draws numeric data as Mermaid `xychart-beta` or `pie` instead of a
+  // `chart` block. These are converted to the chart spec so they get the chart widget.
+
+  const MERMAID_CHART_RE = /^(?:```[\w-]*\s*\n)?\s*(?:%%[^\n]*\n\s*)*(?:xychart(?:-beta)?|pie)(?=[\s]|$)/i;
+
+  function isMermaidChart(text) {
+    return MERMAID_CHART_RE.test(String(text || '').trim());
+  }
+
+  function unquote(s) {
+    const t = String(s || '').trim();
+    return /^"[\s\S]*"$/.test(t) || /^'[\s\S]*'$/.test(t) ? t.slice(1, -1).trim() : t;
+  }
+
+  // "a, "b, c", d" -> ['a', 'b, c', 'd'] (commas inside quotes are kept).
+  function splitMermaidList(inner) {
+    const out = [];
+    let cur = '';
+    let quote = '';
+    for (let i = 0; i < inner.length; i += 1) {
+      const ch = inner[i];
+      if (quote) {
+        if (ch === quote) quote = '';
+        else cur += ch;
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === ',') {
+        out.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur.trim() || out.length) out.push(cur.trim());
+    return out;
+  }
+
+  function mermaidNumber(s) {
+    const n = Number(String(s).replace(/[_\s]/g, ''));
+    return Number.isFinite(n) ? n : null;
+  }
+
+  // Returns a chart spec ({type, title, labels, datasets}) or null.
+  function parseMermaidChart(text) {
+    if (!isMermaidChart(text)) return null;
+    const lines = String(text)
+      .trim()
+      .replace(/^```[\w-]*\s*\n/, '')
+      .replace(/\n?```\s*$/, '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('%%'));
+    const head = lines.shift() || '';
+    let title = '';
+    let m;
+
+    if (/^pie\b/i.test(head)) {
+      if ((m = head.match(/\btitle\s+(.+)$/i))) title = unquote(m[1]);
+      const labels = [];
+      const data = [];
+      lines.forEach((line) => {
+        if ((m = line.match(/^title\s+(.+)$/i))) {
+          title = unquote(m[1]);
+        } else if ((m = line.match(/^("[^"]*"|'[^']*'|[^:]+?)\s*:\s*(-?[\d.,_]+)\s*$/))) {
+          const value = mermaidNumber(m[2].replace(/,/g, ''));
+          if (value !== null) {
+            labels.push(unquote(m[1]));
+            data.push(value);
+          }
+        }
+      });
+      if (data.length === 0) return null;
+      return { type: 'pie', title, labels, datasets: [{ label: title || 'Value', data }] };
+    }
+
+    let labels = [];
+    let yLabel = '';
+    const series = [];
+    lines.forEach((line) => {
+      if ((m = line.match(/^title\s+(.+)$/i))) {
+        title = unquote(m[1]);
+      } else if ((m = line.match(/^x-axis\s*(?:("[^"]*"|'[^']*'|[^[\s]+)\s*)?\[(.*)\]\s*$/i))) {
+        labels = splitMermaidList(m[2]).map(unquote);
+      } else if ((m = line.match(/^y-axis\b(.*)$/i))) {
+        // y-axis "Label" 0 --> 100: keep the label, drop the range.
+        yLabel = unquote(m[1].replace(/-?[\d.]+\s*-->\s*-?[\d.]+\s*$/, ''));
+      } else if ((m = line.match(/^(bar|line)\s*(?:("[^"]*"|'[^']*')\s*)?\[(.*)\]\s*$/i))) {
+        const data = splitMermaidList(m[3]).map(mermaidNumber);
+        if (data.length > 0) series.push({ kind: m[1].toLowerCase(), name: m[2] ? unquote(m[2]) : '', data });
+      }
+    });
+    if (series.length === 0) return null;
+    const longest = Math.max(...series.map((s) => s.data.length));
+    if (labels.length === 0) labels = Array.from({ length: longest }, (_, i) => String(i + 1));
+    const datasets = series.map((s, i) => ({
+      label: s.name || (series.length === 1 && yLabel ? yLabel : `Series ${i + 1}`),
+      data: s.data
+    }));
+    return {
+      type: series.every((s) => s.kind === 'line') ? 'line' : 'bar',
+      title,
+      subtitle: series.length > 1 && yLabel ? yLabel : '',
+      labels,
+      datasets
+    };
+  }
+
+  const api = { parseLooseJson, normalizeSpec, guessJsonFormat, parseTextFlow, parseTextQuiz, isMermaidChart, parseMermaidChart };
   root.GeminiInlineLenient = api;
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

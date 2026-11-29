@@ -85,6 +85,7 @@
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.min.js" integrity="sha384-LxfWGZyh6PaLjBRPf7NWiEYs9Mn0UQ6ZmqbLLZhxlOBBNWF2a2K0Pfc5efkrNnhQ" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/markmap-lib@0.17.2/dist/browser/index.iife.js" integrity="sha384-vf0G3MyT6OuXjVoRy+JdDnO332+s7x3/fEXHv2IRkXPaCbWZ8Wph4Nkin1IzCK6Y" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/markmap-view@0.17.2/dist/browser/index.js" integrity="sha384-df0Dv+ZD/ksCtfk9xGZ9AtjPyL7ycTjpadSZnUsQN+thceJ9HVOD2SupclusriBq" crossorigin="anonymous"></script>
+  ${T.WHEEL_ZOOM_JS}
 </head>
 <body>
   <div class="mm-bar">
@@ -423,7 +424,10 @@
 
       function renderTree() {
         if (!mmInstance) {
-          mmInstance = Markmap.create('#mindmap', { autoFit: true, colorFreezeLevel: 2 }, root);
+          mmInstance = Markmap.create('#mindmap', { autoFit: true, colorFreezeLevel: 2, scrollForPan: false, pan: false }, root);
+          // pan:false only drops markmap's wheel-to-pan handler (it blocks page scrolling);
+          // dragging still pans through the d3 zoom behaviour.
+          window.giuGuardD3Zoom(mmInstance.zoom, mmInstance.svg);
         } else {
           mmInstance.fit();
         }
@@ -437,7 +441,9 @@
         var width = 760, height = 440, radius = 175;
         svg.attr('viewBox', [-width / 2, -height / 2, width, height]);
         var g = svg.append('g');
-        svg.call(d3.zoom().scaleExtent([0.4, 3]).on('zoom', function (e) { g.attr('transform', e.transform); }));
+        var radialZoom = d3.zoom().scaleExtent([0.4, 3]).on('zoom', function (e) { g.attr('transform', e.transform); });
+        svg.call(radialZoom);
+        window.giuGuardD3Zoom(radialZoom, svg);
 
         var hier = d3.hierarchy(root);
         d3.tree().size([2 * Math.PI, radius]).separation(function (a, b) {

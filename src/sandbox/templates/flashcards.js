@@ -67,7 +67,6 @@ ${KATEX_HEAD}
       <div class="stats">
         <button id="filter-btn" class="sm-btn" type="button" title="Show only Review/Unseen cards">Hard/Unseen</button>
         <button id="shuffle-btn" class="sm-btn" type="button" title="Shuffle deck">Shuffle</button>
-        <button id="anki-btn" class="sm-btn" type="button" title="Export as Anki CSV">Anki .csv</button>
         <span class="pill got" id="got-count">Got it: 0</span>
         <span class="pill rev" id="rev-count">Review: 0</span>
       </div>
@@ -198,22 +197,6 @@ ${KATEX_HEAD}
         idx = 0; flipped = false;
         render();
       });
-      document.getElementById('anki-btn').addEventListener('click', function () {
-        var rows = [['Front', 'Back', 'Tag']].concat(cards.map(function (c) {
-          return [c.front || '', c.back || '', c.tag || ''];
-        }));
-        var csv = rows.map(function (r) {
-          return r.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(',');
-        }).join('\\n');
-        var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement('a');
-        a.download = 'gemini-flashcards-anki.csv';
-        a.href = url;
-        a.click();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-      });
-
       window.addEventListener('keydown', function (e) {
         if (e.code === 'Space') {
           e.preventDefault();

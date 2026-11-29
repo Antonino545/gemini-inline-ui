@@ -8,6 +8,8 @@
   }
 
   const { MESSAGE_TYPES, createMessage, validateMessage } = protocol;
+  // Formats whose data can also be saved as a spreadsheet (see protocol.buildCsvExport).
+  const CSV_FORMATS = new Set(['table', 'chart', 'flashcards']);
 
   const FORMAT_LABELS = {
     html: 'Interactive UI',
@@ -249,16 +251,20 @@
     saveHtml(content, format);
   }
 
-  function saveHtml(content, format) {
-    const blob = new Blob([content], { type: 'text/html;charset=utf-8' });
+  function saveFile(content, type, filename) {
+    const blob = new Blob([content], { type });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `gemini-${format || 'ui'}-${Date.now()}.html`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function saveHtml(content, format) {
+    saveFile(content, 'text/html;charset=utf-8', `gemini-${format || 'ui'}-${Date.now()}.html`);
   }
 
   // dataUrl is validated by the protocol to be data:image/png;base64,...
@@ -472,7 +478,7 @@
     exportBtn.type = 'button';
     exportBtn.className = 'giu-btn';
     exportBtn.textContent = 'Export ▾';
-    exportBtn.title = 'Export as PNG or standalone HTML';
+    exportBtn.title = CSV_FORMATS.has(format) ? 'Export as PNG, standalone HTML or CSV' : 'Export as PNG or standalone HTML';
 
     const exportMenu = document.createElement('div');
     exportMenu.className = 'giu-menu giu-hidden';
@@ -486,6 +492,11 @@
     htmlItem.textContent = 'Download .html';
     exportMenu.appendChild(pngItem);
     exportMenu.appendChild(htmlItem);
+    const csvItem = document.createElement('button');
+    csvItem.type = 'button';
+    csvItem.className = 'giu-menu-item';
+    csvItem.textContent = 'Download .csv';
+    if (CSV_FORMATS.has(format)) exportMenu.appendChild(csvItem);
 
     const moreBtn = document.createElement('button');
     moreBtn.type = 'button';
@@ -834,6 +845,19 @@
         downloadHtmlFile(format, currentCode);
       }, 3000);
       iframe.contentWindow.postMessage(createMessage(MESSAGE_TYPES.EXPORT_HTML, { instanceId }), '*');
+    });
+
+    // Built from the widget's current source (including edits), here in the page: the
+    // sandboxed widget frame isn't allowed to download files.
+    csvItem.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exportMenu.classList.add('giu-hidden');
+      const out = protocol.buildCsvExport(format, currentCode);
+      if (!out) {
+        finishExport('No table data');
+        return;
+      }
+      saveFile(out.csv, 'text/csv;charset=utf-8', out.filename.replace(/\.csv$/, `-${Date.now()}.csv`));
     });
 
     let exportTimer = null;

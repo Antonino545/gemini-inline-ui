@@ -231,7 +231,7 @@
   const SKILL_MENTION_WITH_PHOTO = '@inline-ui Do NOT open Canvas; you may generate 1 photo of the dish or destination alongside the widget.';
 
   const SAVED_INFO_PROMPT =
-    'NEVER generate images for charts, diagrams, or visual explanations, and NEVER use Canvas. For any topic (business, finance, planning, travel, cooking, architecture, comparisons, workflows, or technical/study), combine compact specialized code blocks inline inside each section: `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` ({"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `mermaid`, `markmap`, or `html` starting with <!-- gemini-ui --> (dark #0d0d12) for custom interactive calculators or simulators. Leave quizzes/flashcards to Gemini\'s native UI.';
+    'NEVER generate images for charts, diagrams, or visual explanations, and NEVER use Canvas. For any topic (business, finance, planning, travel, cooking, architecture, comparisons, workflows, or technical/study), combine compact specialized code blocks inline inside each section: `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` ({"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `mermaid`, `markmap`, or `html` starting with <!-- gemini-ui --> (dark #0d0d12) for custom interactive calculators or simulators. Never use Mermaid xychart-beta or pie: every bar, line or pie chart is a `chart` block. Leave quizzes/flashcards to Gemini\'s native UI.';
 
   const VALID_TYPE_SET = new Set(Object.values(MESSAGE_TYPES));
   const VALID_FORMAT_SET = new Set(SUPPORTED_FORMATS);
@@ -387,6 +387,11 @@
     }
   }
 
+  // Mermaid `xychart-beta` / `pie`: rendered by the chart widget (see parseMermaidChart).
+  function isMermaidChart(text) {
+    return Boolean(lenient && lenient.isMermaidChart && lenient.isMermaidChart(text));
+  }
+
   // First keyword of every Mermaid diagram type.
   const MERMAID_START_RE =
     /^(?:%%[^\n]*\n\s*)*(?:graph\s+(?:TB|TD|BT|RL|LR)|flowchart\s+(?:TB|TD|BT|RL|LR)|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|pie(?:\s+title)?|journey|gitGraph|timeline|quadrantChart|requirementDiagram|C4Context|sankey-beta|xychart-beta|block-beta)\b/;
@@ -483,6 +488,14 @@
     if (lang === 'markmap') {
       return {
         format: 'markmap',
+        mode: cfg.autoRender ? 'auto-render' : 'manual-button'
+      };
+    }
+
+    // Mermaid bar/line/pie charts get the chart widget, so all charts look the same.
+    if ((lang === 'mermaid' || MERMAID_START_RE.test(code.trim())) && isMermaidChart(code)) {
+      return {
+        format: 'chart',
         mode: cfg.autoRender ? 'auto-render' : 'manual-button'
       };
     }
@@ -730,7 +743,8 @@
 
     let parsed;
     try {
-      parsed = readJson(codeText, 'chart');
+      const fromMermaid = lenient && lenient.parseMermaidChart ? lenient.parseMermaidChart(codeText) : null;
+      parsed = fromMermaid || readJson(codeText, 'chart');
     } catch (err) {
       return {
         ok: false,
@@ -1656,7 +1670,7 @@
     if (/<!--\s*gemini-ui\s*-->/i.test(trimmed) || /<!doctype\s+html/i.test(trimmed)) return 'html';
     if (lang === 'html') return null;
     if (/^<svg[\s>]/i.test(trimmed)) return 'svg';
-    if (MERMAID_START_RE.test(trimmed)) return 'mermaid';
+    if (MERMAID_START_RE.test(trimmed)) return isMermaidChart(trimmed) ? 'chart' : 'mermaid';
     if (GENERIC_CODE_LANGS.has(lang) && /^\s*\|.+\|\r?\n\s*\|[\s:|-]+\|/m.test(trimmed)) return 'table';
 
     const head = trimmed.slice(0, 2000);
@@ -1702,6 +1716,55 @@
     return SKILL_MENTION;
   }
 
+  // ---------- CSV export ----------
+  // Built by the content script from the widget's source (the sandboxed frame can't
+  // download files). Returns { filename, csv } or null when the format has no table data.
+
+  function csvCell(value) {
+    let s = value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+    // Spreadsheet formula injection: a cell from LLM output must not start a formula.
+    if (/^[=+@\t\r]/.test(s) || /^-[^\d.\s]/.test(s)) s = `'${s}`;
+    return /[",\r\n]/.test(s) || s !== s.trim() ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  function toCsv(rows) {
+    // BOM so Excel reads UTF-8 (accents, symbols) correctly.
+    return '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  }
+
+  function buildCsvExport(format, code) {
+    if (format === 'table') {
+      const res = parseTableSpec(code);
+      if (!res.ok) return null;
+      return { filename: 'gemini-table.csv', csv: toCsv([res.spec.columns].concat(res.spec.rows)) };
+    }
+    if (format === 'chart') {
+      const res = parseChartSpec(code);
+      if (!res.ok) return null;
+      const { labels, datasets, type } = res.spec;
+      if (type === 'scatter') {
+        const rows = [['Series', 'x', 'y']];
+        datasets.forEach((ds) => ds.data.forEach((p) => {
+          rows.push(p && typeof p === 'object' ? [ds.label, p.x, p.y] : [ds.label, '', p]);
+        }));
+        return { filename: 'gemini-chart.csv', csv: toCsv(rows) };
+      }
+      const length = Math.max(labels.length, ...datasets.map((ds) => ds.data.length));
+      const rows = [['Label'].concat(datasets.map((ds) => ds.label))];
+      for (let i = 0; i < length; i += 1) {
+        rows.push([labels[i] !== undefined ? labels[i] : String(i + 1)].concat(datasets.map((ds) => ds.data[i])));
+      }
+      return { filename: 'gemini-chart.csv', csv: toCsv(rows) };
+    }
+    if (format === 'flashcards') {
+      const res = parseFlashcards(code);
+      if (!res.ok) return null;
+      const rows = [['Front', 'Back', 'Tag']].concat(res.cards.map((c) => [c.front || '', c.back || '', c.tag || '']));
+      return { filename: 'gemini-flashcards-anki.csv', csv: toCsv(rows) };
+    }
+    return null;
+  }
+
   return {
     CHANNEL,
     MESSAGE_TYPES,
@@ -1734,6 +1797,8 @@
     parseTravelSpec,
     parseRecipeSpec,
     looksLikeStreamingInteractiveBlock,
+    isMermaidChart,
+    buildCsvExport,
     resolveAutoPromptDirective
   };
 });
