@@ -140,3 +140,42 @@ body {
 .swatch-amber { background: linear-gradient(135deg, #f59e0b, #fb7185); }
 .swatch-rose { background: linear-gradient(135deg, #f43f5e, #a78bfa); }
 .swatch-slate { background: linear-gradient(135deg, #64748b, #38bdf8); }
+
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--giu-accent, #8b5cf6);
+  background: rgba(139, 92, 246, 0.12);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.update-banner[hidden] {
+  display: none;
+}
+
+.update-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.update-link {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--giu-accent, #8b5cf6);
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.hint {
+  margin: 10px 0 0;
+  font-size: 11px;
+  opacity: 0.6;
+}

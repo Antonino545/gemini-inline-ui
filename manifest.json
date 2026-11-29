@@ -9,7 +9,7 @@
     "48": "src/icons/icon48.png",
     "128": "src/icons/icon128.png"
   },
-  "permissions": ["storage", "scripting"],
+  "permissions": ["storage", "scripting", "alarms"],
   "host_permissions": ["https://gemini.google.com/*"],
   "background": {
     "service_worker": "src/background/service-worker.js"
