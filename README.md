@@ -99,4 +99,10 @@ npm install
 npm run check
 ```
 
+### Releasing
+
+1. Bump `"version"` in `manifest.json` and `package.json` (for example to `1.1.0`) and commit.
+2. Tag that commit with the same version and push the tag: `git tag v1.1.0 && git push origin v1.1.0`.
+3. The **Release** workflow runs the checks, builds both zips with `npm run zip` and publishes a GitHub Release with `gemini-inline-ui-<version>.zip` (the extension) and `gemini-inline-ui-skill.zip` (the Gemini Skill).
+
 To try widgets without Gemini, serve the repo root (for example with `python3 -m http.server`) and open `tests/mock-gemini.html`. It streams every sample payload token by token.
