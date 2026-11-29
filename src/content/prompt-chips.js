@@ -304,7 +304,8 @@
     if (existing) {
       const autoBtn = existing.querySelector('.giu-auto-chip');
       if (autoBtn) {
-        autoBtn.textContent = autoUiEnabled ? 'Auto-UI: ON' : 'Auto-UI: OFF';
+        const label = autoUiEnabled ? 'Auto-UI: ON' : 'Auto-UI: OFF';
+        if (autoBtn.textContent !== label) autoBtn.textContent = label;
         autoBtn.classList.toggle('giu-chip-active', Boolean(autoUiEnabled));
       }
       return;

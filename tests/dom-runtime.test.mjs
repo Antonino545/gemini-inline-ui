@@ -115,6 +115,7 @@ function createMockDom() {
       this.style = {
         props: {},
         setProperty: (k, v) => { this.style.props[k] = v; },
+        getPropertyValue: (k) => (this.style.props[k] === undefined ? '' : String(this.style.props[k])),
         cssText: ''
       };
       this.classList = new ClassList(this);

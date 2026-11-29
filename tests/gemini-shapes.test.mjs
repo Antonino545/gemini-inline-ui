@@ -235,3 +235,42 @@ test('travel and recipe aliases in Italian/English are normalized', () => {
   assert.equal(recipe.spec.servings, 6);
   assert.equal(recipe.spec.steps[0].timerSec, 300);
 });
+
+test('Mermaid xychart-beta and pie become chart widgets, not Mermaid diagrams', () => {
+  const xy = [
+    'xychart-beta',
+    '    title "Population of the 5 Most Populous Countries (2023)"',
+    '    x-axis ["India", "China", "United States", "Indonesia", "Pakistan"]',
+    '    y-axis "Population (Millions)" 0 --> 1500',
+    '    bar [1428, 1425, 340, 277, 240]'
+  ].join('\n');
+  for (const lang of ['mermaid', 'Code', 'Roboconf']) {
+    assert.deepEqual(P.classifyCodeBlock(lang, xy, S), { format: 'chart', mode: 'auto-render' }, lang);
+  }
+  assert.equal(P.looksLikeStreamingInteractiveBlock('mermaid', xy), 'chart');
+  const res = P.parseChartSpec(xy);
+  assert.ok(res.ok, res.error);
+  assert.equal(res.spec.type, 'bar');
+  assert.equal(res.spec.title, 'Population of the 5 Most Populous Countries (2023)');
+  assert.deepEqual(res.spec.labels, ['India', 'China', 'United States', 'Indonesia', 'Pakistan']);
+  assert.deepEqual(res.spec.datasets, [{ label: 'Population (Millions)', data: [1428, 1425, 340, 277, 240], color: '' }]);
+
+  const mixed = P.parseChartSpec('xychart-beta\n x-axis [Q1, "Q2, late", Q3]\n y-axis "EUR" 0 --> 9\n bar [1, 2, 3]\n line [2, 3, 4]');
+  assert.ok(mixed.ok, mixed.error);
+  assert.deepEqual(mixed.spec.labels, ['Q1', 'Q2, late', 'Q3']);
+  assert.equal(mixed.spec.datasets.length, 2);
+  assert.equal(mixed.spec.subtitle, 'EUR');
+  assert.equal(P.parseChartSpec('xychart-beta\n line [3, 1, 2]').spec.type, 'line');
+
+  const pie = 'pie title Energy mix\n    "Solar" : 42.5\n    "Wind" : 30\n    Hydro : 27.5';
+  assert.equal(P.classifyCodeBlock('mermaid', pie, S).format, 'chart');
+  const pieRes = P.parseChartSpec(pie);
+  assert.ok(pieRes.ok, pieRes.error);
+  assert.equal(pieRes.spec.type, 'pie');
+  assert.deepEqual(pieRes.spec.labels, ['Solar', 'Wind', 'Hydro']);
+  assert.deepEqual(pieRes.spec.datasets[0].data, [42.5, 30, 27.5]);
+
+  // Other Mermaid diagrams are unchanged.
+  assert.equal(P.classifyCodeBlock('mermaid', 'flowchart LR\n A --> B', S).format, 'mermaid');
+  assert.equal(P.classifyCodeBlock('mermaid', 'gantt\n title Plan', S).format, 'mermaid');
+});

@@ -73,16 +73,16 @@
   #stage svg { display: block; max-width: none !important; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js" integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2" crossorigin="anonymous"></script>
+  ${T.WHEEL_ZOOM_JS}
 </head>
 <body>
   <div class="mermaid-bar">
-    <span class="mermaid-hint">Scroll to zoom &middot; Drag to pan &middot; Double-click to fit</span>
+    <span class="mermaid-hint">Ctrl/&#8984; + scroll to zoom &middot; Drag to pan &middot; Double-click to fit</span>
     <div class="mermaid-btns">
       <button id="zoom-out-btn" title="Zoom out">&minus;</button>
       <button id="zoom-in-btn" title="Zoom in">+</button>
       <button id="fit-btn">Fit</button>
       <button id="sketch-btn" title="Hand-drawn style">Sketch</button>
-      <button id="png-btn">Export PNG</button>
     </div>
   </div>
   <div id="viewport"><div id="stage"></div></div>
@@ -172,10 +172,15 @@
         applyTransform();
       }
 
+      // Plain scroll keeps scrolling the page; Ctrl/Cmd + wheel or a pinch zooms.
       viewport.addEventListener('wheel', function (e) {
+        if (!window.giuIsZoomWheel(e)) {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) window.giuShowZoomHint();
+          return;
+        }
         e.preventDefault();
         var r = viewport.getBoundingClientRect();
-        zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - r.left, e.clientY - r.top);
+        zoomAt(window.giuWheelZoomFactor(e), e.clientX - r.left, e.clientY - r.top);
       }, { passive: false });
 
       var dragging = false, startX = 0, startY = 0;
@@ -205,30 +210,6 @@
         sketch = !sketch;
         sketchBtn.classList.toggle('active', sketch);
         await render();
-      });
-
-      document.getElementById('png-btn').addEventListener('click', function () {
-        var svgEl = stage.querySelector('svg');
-        if (!svgEl) return;
-        var svgData = new XMLSerializer().serializeToString(svgEl);
-        var blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-        var url = URL.createObjectURL(blob);
-        var img = new Image();
-        img.onload = function () {
-          var canvas = document.createElement('canvas');
-          canvas.width = (svgW || img.width || 800) * 2;
-          canvas.height = (svgH || img.height || 600) * 2;
-          var ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#11111a';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          URL.revokeObjectURL(url);
-          var a = document.createElement('a');
-          a.download = 'gemini-diagram.png';
-          a.href = canvas.toDataURL('image/png');
-          a.click();
-        };
-        img.src = url;
       });
 
       await render();

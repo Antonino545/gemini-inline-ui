@@ -74,6 +74,7 @@
   }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.min.js" integrity="sha384-LxfWGZyh6PaLjBRPf7NWiEYs9Mn0UQ6ZmqbLLZhxlOBBNWF2a2K0Pfc5efkrNnhQ" crossorigin="anonymous"></script>
+  ${T.WHEEL_ZOOM_JS}
 </head>
 <body>
   <div class="oi-card">
@@ -84,12 +85,11 @@
       </div>
       <div class="oi-controls">
         <button class="oi-btn" id="reset-btn" type="button">Reset View</button>
-        <button class="oi-btn" id="png-btn" type="button">Export PNG</button>
       </div>
     </div>
     <svg id="graph-svg"></svg>
     <div class="oi-info" id="node-info">
-      <span>Drag nodes · Scroll to zoom · Click a node to inspect details</span>
+      <span>Drag nodes · Ctrl/⌘ + scroll to zoom · Click a node to inspect details</span>
     </div>
   </div>
   <script>
@@ -175,6 +175,7 @@
         g.attr('transform', event.transform);
       });
       svg.call(zoom);
+      window.giuGuardD3Zoom(zoom, svg);
 
       var nodes = spec.nodes.map(function (n) { return Object.assign({}, n); });
       var links = spec.edges.map(function (e) { return Object.assign({}, e); });
@@ -331,29 +332,6 @@
 
       document.getElementById('reset-btn').addEventListener('click', function () {
         svg.transition().duration(300).call(zoom.transform, d3.zoomIdentity);
-      });
-
-      document.getElementById('png-btn').addEventListener('click', function () {
-        var svgNode = document.getElementById('graph-svg');
-        var svgData = new XMLSerializer().serializeToString(svgNode);
-        var blob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-        var url = URL.createObjectURL(blob);
-        var img = new Image();
-        img.onload = function () {
-          var canvas = document.createElement('canvas');
-          canvas.width = width * 2;
-          canvas.height = height * 2;
-          var ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#0f0f17';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          URL.revokeObjectURL(url);
-          var a = document.createElement('a');
-          a.download = 'gemini-graph.png';
-          a.href = canvas.toDataURL('image/png');
-          a.click();
-        };
-        img.src = url;
       });
     })();
   </script>

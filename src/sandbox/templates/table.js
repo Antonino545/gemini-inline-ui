@@ -70,7 +70,6 @@ ${KATEX_HEAD}
         <div id="view-switch" style="display:flex;gap:4px;"></div>
         <select id="pie-col-select" class="oi-select" style="display:none;"></select>
         <input id="tbl-search" class="oi-search" type="search" placeholder="Filter rows..." />
-        <button id="csv-btn" class="oi-btn" type="button">Export CSV</button>
       </div>
     </div>
     <div class="tbl-wrap" id="tbl-wrap">
@@ -298,19 +297,6 @@ ${KATEX_HEAD}
       document.getElementById('tbl-search').addEventListener('input', function (e) {
         query = (e.target.value || '').trim().toLowerCase();
         render();
-      });
-
-      document.getElementById('csv-btn').addEventListener('click', function () {
-        var lines = [spec.columns].concat(spec.rows).map(function (r) {
-          return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(',');
-        });
-        var blob = new Blob([lines.join('\\n')], { type: 'text/csv;charset=utf-8' });
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement('a');
-        a.download = 'gemini-table.csv';
-        a.href = url;
-        a.click();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
       });
 
       render();

@@ -109,13 +109,67 @@
     return pref === 'light' || pref === 'dark' ? pref : detectGeminiTheme();
   }
 
+  function syncChips() {
+    if (!chipsMod) return;
+    chipsMod.syncPromptChips(
+      Boolean(currentSettings.showPromptChips),
+      Boolean(currentSettings.autoUiPrompt),
+      () => {
+        const next = !currentSettings.autoUiPrompt;
+        currentSettings.autoUiPrompt = next;
+        saveSetting('autoUiPrompt', next);
+        applySettingsToDom();
+      }
+    );
+  }
+
+  // Registers OpenDyslexic for the widget chrome when that font is chosen. The bytes are
+  // read from the extension and handed to FontFace directly, so no font URL goes through
+  // Gemini's font-src CSP (which only allows data: and Google's font hosts).
+  let dyslexicFontRequested = false;
+  function loadDyslexicFont() {
+    if (dyslexicFontRequested || typeof FontFace === 'undefined' || !document.fonts || extensionState() !== 'alive') {
+      return;
+    }
+    dyslexicFontRequested = true;
+    [['Regular', '400'], ['Bold', '700']].forEach(([name, weight]) => {
+      fetch(chrome.runtime.getURL(`src/fonts/OpenDyslexic-${name}.woff2`))
+        .then((res) => res.arrayBuffer())
+        .then((buf) => {
+          const face = new FontFace('OpenDyslexic', buf, { weight, style: 'normal', display: 'swap' });
+          document.fonts.add(face);
+          return face.load();
+        })
+        .catch((err) => console.warn('[Gemini Inline UI] Could not load OpenDyslexic:', err));
+    });
+  }
+
+  // Appearance last written to the page; writes are skipped while it is unchanged.
+  let appliedAppearanceKey = '';
+  let appearanceCheckedAt = 0;
+
   function applySettingsToDom() {
+    appearanceCheckedAt = Date.now();
     const theme = effectiveTheme();
     const paletteId = currentSettings.palette || 'violet';
     const fontId = currentSettings.font || 'sans';
+    const appearanceKey = `${theme}|${paletteId}|${fontId}|${Boolean(currentSettings.widerChat)}`;
+    // Still rewrite everything if the page dropped what we set (Gemini replacing <html>'s
+    // style or class attribute); these reads don't force style or layout.
+    const html = document.documentElement;
+    const intact =
+      html.style.getPropertyValue('--giu-font') !== '' &&
+      html.classList.contains('giu-wider-chat') === Boolean(currentSettings.widerChat) &&
+      html.classList.contains('giu-theme-light') === (theme === 'light');
+    if (appearanceKey === appliedAppearanceKey && intact) {
+      syncChips();
+      return;
+    }
+    appliedAppearanceKey = appearanceKey;
     const rootStyle = document.documentElement.style;
     const preset = (FONT_PRESETS && FONT_PRESETS[fontId]) || (FONT_PRESETS && FONT_PRESETS.sans);
     if (preset) {
+      if (preset.id === 'dyslexic') loadDyslexicFont();
       rootStyle.setProperty('--giu-font', preset.stack);
       rootStyle.setProperty(
         '--giu-code-font',
@@ -142,17 +196,18 @@
     } else if (mountMod.setTheme) {
       mountMod.setTheme(theme);
     }
-    if (chipsMod) {
-      chipsMod.syncPromptChips(
-        Boolean(currentSettings.showPromptChips),
-        Boolean(currentSettings.autoUiPrompt),
-        () => {
-          const next = !currentSettings.autoUiPrompt;
-          currentSettings.autoUiPrompt = next;
-          saveSetting('autoUiPrompt', next);
-          applySettingsToDom();
-        }
-      );
+    syncChips();
+  }
+
+  // Theme changes are caught by themeObserver and the storage listener; scans only
+  // re-check the painted background (getComputedStyle forces a style recalc) every few
+  // seconds, as a fallback, and otherwise just make sure the chips bar is present.
+  const SCAN_APPEARANCE_CHECK_MS = 2000;
+  function refreshAppearanceForScan() {
+    if (Date.now() - appearanceCheckedAt >= SCAN_APPEARANCE_CHECK_MS) {
+      applySettingsToDom();
+    } else {
+      syncChips();
     }
   }
 
@@ -250,7 +305,7 @@
     }
     scanTimer = setTimeout(() => {
       scanTimer = null;
-      applySettingsToDom();
+      refreshAppearanceForScan();
       if (mountMod.healWidgets) {
         mountMod.healWidgets();
       }

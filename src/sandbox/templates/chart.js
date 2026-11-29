@@ -69,7 +69,6 @@
       </div>
       <div class="oi-controls" id="chart-controls">
         <button class="oi-btn" id="table-toggle-btn" type="button">Table</button>
-        <button class="oi-btn" id="png-btn" type="button">Export PNG</button>
       </div>
     </div>
     <div class="oi-kpis" id="chart-kpis" style="display:none;"></div>
@@ -143,7 +142,6 @@
         ? ['scatter']
         : ['bar', 'line', 'area', 'pie', 'doughnut', 'radar'];
 
-      var pngBtn = document.getElementById('png-btn');
       var tblBtn = document.getElementById('table-toggle-btn');
       var canvasWrap = document.getElementById('chart-canvas-wrap');
       var tableWrap = document.getElementById('chart-table-wrap');
@@ -371,22 +369,6 @@
           }
         });
       }
-
-      pngBtn.addEventListener('click', function () {
-        var canvas = document.getElementById('oi-chart');
-        if (!canvas) return;
-        var out = document.createElement('canvas');
-        out.width = canvas.width;
-        out.height = canvas.height;
-        var ctx = out.getContext('2d');
-        ctx.fillStyle = '#161622';
-        ctx.fillRect(0, 0, out.width, out.height);
-        ctx.drawImage(canvas, 0, 0);
-        var a = document.createElement('a');
-        a.download = 'gemini-chart.png';
-        a.href = out.toDataURL('image/png');
-        a.click();
-      });
 
       renderChart();
     })();

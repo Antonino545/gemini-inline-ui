@@ -155,3 +155,44 @@ test('popup.html and popup.js include opt-autoConvertAll, font, and palette cont
   assert.ok(js.includes('autoRenderMermaid: el.checked'));
   assert.ok(js.includes('palette'));
 });
+
+test('zoomable widgets only zoom on Ctrl/Cmd + wheel, never on a plain page scroll', () => {
+  const docs = {
+    mermaid: T.buildMermaidHtml('flowchart LR\n A --> B'),
+    graph: T.buildGraphHtml(parsed(P.parseGraphSpec, { nodes: [{ id: 'a' }, { id: 'b' }], edges: [{ from: 'a', to: 'b' }] })),
+    markmap: T.buildMarkmapHtml('# Root\n## Child')
+  };
+  for (const [name, html] of Object.entries(docs)) {
+    assert.ok(html.includes('window.giuGuardD3Zoom = function'), `${name} includes the shared zoom rule`);
+    assert.ok(!/Scroll to zoom/.test(html), `${name} hint mentions the modifier`);
+  }
+  assert.ok(docs.graph.includes('giuGuardD3Zoom(zoom, svg)'));
+  assert.ok(docs.markmap.includes('giuGuardD3Zoom(radialZoom, svg)'));
+  assert.ok(docs.markmap.includes('giuGuardD3Zoom(mmInstance.zoom, mmInstance.svg)'));
+  assert.ok(docs.markmap.includes('pan: false'));
+  assert.ok(docs.mermaid.includes('if (!window.giuIsZoomWheel(e))'));
+
+  // Run the shared helpers against a fake d3 zoom behaviour.
+  const src = T.WHEEL_ZOOM_JS.replace(/^<script>/, '').replace(/<\/script>$/, '');
+  const win = {};
+  vm.runInNewContext(src, { window: win, navigator: { platform: 'MacIntel' }, document: {}, setTimeout, clearTimeout, Math });
+  const zoom = { filter(fn) { this.f = fn; return this; }, wheelDelta(fn) { this.wd = fn; return this; } };
+  const handlers = {};
+  win.giuGuardD3Zoom(zoom, { on(name, fn) { handlers[name] = fn; return this; } });
+  assert.equal(zoom.f({ type: 'wheel', deltaY: 100 }), false, 'plain wheel scrolls the page');
+  assert.equal(zoom.f({ type: 'wheel', deltaY: 100, ctrlKey: true }), true, 'ctrl/pinch zooms');
+  assert.equal(zoom.f({ type: 'wheel', deltaY: 100, metaKey: true }), true, 'cmd zooms');
+  assert.equal(zoom.f({ type: 'mousedown', button: 0 }), true, 'drag still pans');
+  assert.equal(handlers['dblclick.zoom'], null, 'double-click no longer zooms');
+  // A Ctrl + mouse-wheel notch is capped (d3 would otherwise zoom 4x per notch).
+  assert.ok(Math.abs(zoom.wd({ deltaY: -100, deltaMode: 0, ctrlKey: true }) - 0.25) < 1e-9);
+  assert.ok(win.giuWheelZoomFactor({ deltaY: 4, deltaMode: 0, ctrlKey: true }) < 1);
+});
+
+test('templates never download files themselves (the sandboxed frame blocks it; the toolbar Export menu does it)', () => {
+  for (const f of readdirSync(TEMPLATE_DIR).filter((n) => n.endsWith('.js'))) {
+    const src = readFileSync(new URL(f, TEMPLATE_DIR), 'utf8');
+    assert.ok(!/\.download\s*=/.test(src), `${f} sets <a download>`);
+    assert.ok(!/id="(png|csv|anki)-btn"/.test(src), `${f} has its own export button`);
+  }
+});

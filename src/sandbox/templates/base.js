@@ -174,7 +174,57 @@
     };
   </script>`;
 
+  // Zoomable widgets share one rule: a plain scroll wheel scrolls the Gemini page, and only
+  // Ctrl/Cmd + wheel (a trackpad pinch sends ctrlKey) zooms. A plain scroll over the diagram
+  // shows a short hint instead, so the page never zooms a widget by accident.
+  const WHEEL_ZOOM_JS = `<script>
+    (function () {
+      var hintEl = null, hintTimer = null;
+      var isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
+      window.giuIsZoomWheel = function (e) { return Boolean(e && (e.ctrlKey || e.metaKey)); };
+      window.giuShowZoomHint = function () {
+        if (!hintEl) {
+          hintEl = document.createElement('div');
+          hintEl.className = 'giu-zoom-hint';
+          hintEl.textContent = (isMac ? '⌘' : 'Ctrl') + ' + scroll to zoom';
+          hintEl.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);' +
+            'padding:8px 14px;border-radius:999px;background:rgba(13,13,18,0.88);color:#f3f4f6;' +
+            'font:500 12px/1.2 var(--giu-font, system-ui, sans-serif);pointer-events:none;z-index:9999;' +
+            'opacity:0;transition:opacity 160ms ease;';
+          document.body.appendChild(hintEl);
+        }
+        hintEl.style.opacity = '1';
+        clearTimeout(hintTimer);
+        hintTimer = setTimeout(function () { hintEl.style.opacity = '0'; }, 1100);
+      };
+      // Zoom step for one wheel event, capped so a mouse notch (deltaY ~100) is ~19%.
+      window.giuWheelZoomFactor = function (e) {
+        var unit = e.deltaMode === 1 ? 0.05 : e.deltaMode ? 1 : 0.002;
+        var d = -e.deltaY * unit * (e.ctrlKey ? 10 : 1);
+        return Math.pow(2, Math.max(-0.25, Math.min(0.25, d)));
+      };
+      // Applies the rule to a d3.zoom() behaviour already called on 'selection'.
+      window.giuGuardD3Zoom = function (zoom, selection) {
+        if (!zoom || typeof zoom.filter !== 'function') return;
+        zoom.filter(function (e) {
+          if (e.type === 'wheel') return window.giuIsZoomWheel(e);
+          return !e.ctrlKey && !e.button;
+        });
+        if (typeof zoom.wheelDelta === 'function') {
+          zoom.wheelDelta(function (e) { return Math.log2(window.giuWheelZoomFactor(e)); });
+        }
+        if (selection && typeof selection.on === 'function') {
+          selection.on('dblclick.zoom', null);
+          selection.on('wheel.giuhint', function (e) {
+            if (!window.giuIsZoomWheel(e) && Math.abs(e.deltaY) > Math.abs(e.deltaX)) window.giuShowZoomHint();
+          });
+        }
+      };
+    })();
+  </script>`;
+
   root.GeminiInlineTemplates = {
+    WHEEL_ZOOM_JS,
     BASE_DARK_CSS,
     KATEX_HEAD,
     KATEX_RENDER_JS,

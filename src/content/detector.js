@@ -81,6 +81,11 @@
     if (format === 'svg') {
       return /<\/svg>\s*$/i.test(trimmed);
     }
+    // A Mermaid chart has no closing bracket to tell when it ends; wait for the reply to
+    // finish (or move on past the block) instead of drawing half the series.
+    if (format === 'chart' && protocol.isMermaidChart && protocol.isMermaidChart(trimmed)) {
+      return false;
+    }
     const parserName = FORMAT_PARSERS[format];
     if (parserName && typeof protocol[parserName] === 'function') {
       return /[}\]]\s*$/.test(trimmed) && Boolean(protocol[parserName](trimmed).ok);
@@ -96,6 +101,9 @@
     }
     if (format === 'svg') {
       return /<\/svg>\s*$/i.test(trimmed);
+    }
+    if (format === 'chart' && protocol.isMermaidChart && protocol.isMermaidChart(trimmed)) {
+      return true;
     }
     if (
       format === 'schema' ||
@@ -608,6 +616,14 @@
     return buildFlowSpecFromBlocks(blocks);
   }
 
+  // Cheap signature of a reply's content (native counters only, no tree walk). A finished
+  // reply that didn't yield a flow is only re-extracted when this changes.
+  function contentFingerprint(el) {
+    if (!el) return '';
+    const imgs = el.getElementsByTagName ? el.getElementsByTagName('img').length : 0;
+    return `${el.childElementCount || 0}|${(el.textContent || '').length}|${imgs}`;
+  }
+
   function createDetector(options) {
     const getSettings = (options && options.getSettings) || (() => DEFAULT_SETTINGS);
     const onBlockReady = options && options.onBlockReady;
@@ -621,8 +637,34 @@
     const isUiAlive = (options && options.isUiAlive) || (() => true);
     const trackedTables = new WeakSet();
     const trackedFlows = new WeakSet();
+    // Replies already checked for a step-list flow without a result, keyed to their fingerprint.
+    const checkedFlows = new WeakMap();
+    // Classification is cached per block while its text, label and settings are unchanged:
+    // classifying can JSON.parse (and repair) the whole block. Settings are mutated in place
+    // by content.js, so they're compared by value; scan() serialises them once per pass.
+    function classifyCached(state, lang, codeText, settingsJson) {
+      const cacheKey = `${lang}\u0000${settingsJson || JSON.stringify(getSettings())}`;
+      if (state.classifiedText === codeText && state.classifiedKey === cacheKey) {
+        return state.classification;
+      }
+      const classification = classifyCodeBlock(lang, codeText, getSettings());
+      state.classifiedText = codeText;
+      state.classifiedKey = cacheKey;
+      state.classification = classification;
+      state.earlyText = null;
+      return classification;
+    }
 
-    function evaluateBlock(blockRoot, codeEl) {
+    function completeForEarlyRenderCached(state, format, text) {
+      if (state.earlyText !== text || state.earlyFormat !== format) {
+        state.earlyText = text;
+        state.earlyFormat = format;
+        state.earlyResult = isBlockCompleteForEarlyRender(format, text);
+      }
+      return state.earlyResult;
+    }
+
+    function evaluateBlock(blockRoot, codeEl, stopVisible, settingsJson) {
       let state = tracked.get(blockRoot);
       if (!state) {
         state = {
@@ -647,20 +689,10 @@
 
       const codeText = codeEl.textContent || '';
       const lang = extractLanguageLabel(blockRoot, codeEl);
-      // Plain code blocks are never finalized, so every scan revisits them. Classifying can
-      // JSON.parse the whole block; reuse the result while text, label and settings are unchanged.
-      const cacheKey = `${lang}\u0000${JSON.stringify(getSettings())}`;
-      let classification;
-      if (state.classifiedText === codeText && state.classifiedKey === cacheKey) {
-        classification = state.classification;
-      } else {
-        classification = classifyCodeBlock(lang, codeText, getSettings());
-        state.classifiedText = codeText;
-        state.classifiedKey = cacheKey;
-        state.classification = classification;
-      }
+      // Plain code blocks are never finalized, so every scan revisits them.
+      const classification = classifyCached(state, lang, codeText, settingsJson);
 
-      const active = isGenerationActive(blockRoot);
+      const active = isGenerationActive(blockRoot, stopVisible);
       let streamingFormat = classification.mode === 'auto-render' ? classification.format : null;
       if (!streamingFormat && active && (getSettings().autoRender || getSettings().autoConvertAll) && looksLikeStreamingInteractiveBlock) {
         streamingFormat = looksLikeStreamingInteractiveBlock(lang, codeText);
@@ -718,13 +750,13 @@
       }
 
       const lang = extractLanguageLabel(blockRoot, codeEl);
-      const classification = classifyCodeBlock(lang, currentText, getSettings());
+      const classification = classifyCached(state, lang, currentText);
       if (classification.mode === 'ignore') {
         return;
       }
 
       const hasAfter = hasContentAfterBlock(blockRoot);
-      const readyEarly = hasAfter || isBlockCompleteForEarlyRender(classification.format, currentText);
+      const readyEarly = hasAfter || completeForEarlyRenderCached(state, classification.format, currentText);
       if (!shouldFinalize(isGenerationActive(blockRoot), Date.now() - state.changedAt, readyEarly)) {
         state.timer = setTimeout(() => checkStable(blockRoot, codeEl, state), STREAM_DEBOUNCE_MS);
         return;
@@ -778,10 +810,8 @@
       return { title: '', subtitle: '', columns, rows };
     }
 
-    function scanTables() {
+    function scanTables(containers, stopVisible) {
       if (!onTableReady) return;
-      const containers = document.querySelectorAll(S.MODEL_RESPONSE);
-      const stopVisible = isStopButtonVisible();
       containers.forEach((container) => {
         if (isGenerationActive(container, stopVisible)) return;
         const tables = container.querySelectorAll('table:not([data-giu-table-attached])');
@@ -795,10 +825,8 @@
       });
     }
 
-    function scanStructuredFlows() {
+    function scanStructuredFlows(containers, stopVisible) {
       if (!onFlowReady) return;
-      const containers = document.querySelectorAll(S.MODEL_RESPONSE);
-      const stopVisible = isStopButtonVisible();
       containers.forEach((container) => {
         if (isGenerationActive(container, stopVisible)) return;
         const targetEl = container.querySelector('.markdown, .markdown-main-panel') || container;
@@ -806,20 +834,31 @@
         if (trackedFlows.has(targetEl) || targetEl.dataset.giuFlowAttached === '1' || targetEl.dataset.giuMounted === '1') {
           return;
         }
+        const fingerprint = contentFingerprint(targetEl);
+        if (checkedFlows.get(targetEl) === fingerprint) return;
         const spec = extractStructuredFlow(targetEl);
-        if (!spec) return;
+        if (!spec) {
+          checkedFlows.set(targetEl, fingerprint);
+          return;
+        }
         trackedFlows.add(targetEl);
         onFlowReady({ targetEl, spec });
       });
     }
 
+    // The Stop-button check forces a layout, so it runs once per scan, not once per block.
     function scan() {
+      const stopVisible = isStopButtonVisible();
+      const settingsJson = JSON.stringify(getSettings());
       const blocks = collectCodeBlocks(document, isUiAlive);
       for (let i = 0; i < blocks.length; i += 1) {
-        evaluateBlock(blocks[i].blockRoot, blocks[i].codeEl);
+        evaluateBlock(blocks[i].blockRoot, blocks[i].codeEl, stopVisible, settingsJson);
       }
-      scanTables();
-      scanStructuredFlows();
+      if (onTableReady || onFlowReady) {
+        const containers = document.querySelectorAll(S.MODEL_RESPONSE);
+        scanTables(containers, stopVisible);
+        scanStructuredFlows(containers, stopVisible);
+      }
     }
 
     return {
@@ -835,6 +874,7 @@
     isBlockCompleteForEarlyRender,
     buildFlowSpecFromBlocks,
     extractTextWithMath,
+    contentFingerprint,
     STUCK_FINALIZE_MS
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
