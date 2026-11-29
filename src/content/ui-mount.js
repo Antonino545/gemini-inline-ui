@@ -142,6 +142,17 @@
     });
   }
 
+  // One document listener closes every open menu on an outside click. A listener per widget
+  // would never be removed, and its closure would keep each disposed widget in memory.
+  let menuCloserInstalled = false;
+  function ensureMenuCloser() {
+    if (menuCloserInstalled) return;
+    menuCloserInstalled = true;
+    document.addEventListener('click', () => {
+      document.querySelectorAll('.giu-menu').forEach((m) => m.classList.add('giu-hidden'));
+    });
+  }
+
   // Drops records for widgets that have been off the page for a while, so switching chats
   // does not accumulate iframes/closures. A short grace period keeps widgets that Gemini
   // detaches and re-attaches (re-attached iframes reload and need their record to re-render).
@@ -825,10 +836,7 @@
       e.stopPropagation();
       toggleAnchoredMenu(moreBtn, moreMenu);
     });
-    document.addEventListener('click', () => {
-      exportMenu.classList.add('giu-hidden');
-      moreMenu.classList.add('giu-hidden');
-    });
+    ensureMenuCloser();
 
     // Saves the rendered widget (same template and theme as on screen). Falls back to the
     // source code if the widget never loaded or the sandbox doesn't answer.

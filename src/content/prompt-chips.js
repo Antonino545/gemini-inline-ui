@@ -172,6 +172,25 @@
     return new File([blob], name, { type: 'image/png' });
   }
 
+  // One document listener closes the chips menus on an outside click (not one per menu:
+  // the bar is rebuilt whenever Gemini re-renders its composer).
+  let menuCloserInstalled = false;
+  function ensureMenuCloser() {
+    if (menuCloserInstalled) return;
+    menuCloserInstalled = true;
+    document.addEventListener('click', () => {
+      document.querySelectorAll('[data-giu-chips-menu]').forEach((m) => m.classList.add('giu-hidden'));
+    });
+  }
+
+  // Chips menus are moved to <body> when first opened, so they outlive the bar they belong
+  // to; drop them whenever the bar is removed or rebuilt.
+  function removeChipMenus() {
+    document.querySelectorAll('[data-giu-chips-menu]').forEach((m) => {
+      if (m.parentNode) m.parentNode.removeChild(m);
+    });
+  }
+
   function createPillMenu(label, title, items) {
     const wrap = document.createElement('span');
     wrap.className = 'giu-menu-wrap';
@@ -211,7 +230,8 @@
       }
     });
 
-    document.addEventListener('click', () => menu.classList.add('giu-hidden'));
+    menu.setAttribute('data-giu-chips-menu', '');
+    ensureMenuCloser();
     wrap.appendChild(btn);
     return { wrap, btn };
   }
@@ -298,6 +318,7 @@
       if (existing && existing.parentNode) {
         existing.parentNode.removeChild(existing);
       }
+      removeChipMenus();
       return;
     }
 
@@ -321,6 +342,7 @@
       return;
     }
 
+    removeChipMenus(); // left over from a bar Gemini's re-render threw away
     const bar = document.createElement('div');
     bar.id = BAR_ID;
     bar.className = 'giu-chips-bar';

@@ -311,6 +311,9 @@ function createMockDom() {
     querySelectorAll(sel) {
       return doc.documentElement.querySelectorAll(sel);
     },
+    getElementById(id) {
+      return Array.from(doc.documentElement.querySelectorAll('*')).find((n) => n.id === id) || null;
+    },
     contains(target) {
       return doc.documentElement.contains(target);
     },
@@ -628,6 +631,8 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
     });
     assert.ok(rec2);
     assert.notEqual(rec2.instanceId, rec.instanceId);
+    // A per-widget document listener would keep every disposed widget alive in memory.
+    assert.equal((doc.listeners.get('click') || []).length, 1, 'one shared menu-closing listener, not one per widget');
   } finally {
     t.mock.timers.reset();
     globalThis.document = prevDoc;
@@ -1111,5 +1116,45 @@ test('content.js: autoConvertAll mounts tables, flows, and manual blocks without
     globalThis.MutationObserver = prevMO;
     globalThis.__giuContentStarted = prevStarted;
     globalThis.getComputedStyle = prevGetComputedStyle;
+  }
+});
+
+test('prompt-chips.js: rebuilding the chips bar leaves no stale menus or extra listeners', () => {
+  const { doc, win } = createMockDom();
+  const prev = { document: globalThis.document, window: globalThis.window };
+  globalThis.document = doc;
+  globalThis.window = win;
+  try {
+    const composer = doc.createElement('rich-textarea');
+    composer.appendChild(doc.createElement('textarea'));
+    const holder = doc.createElement('div');
+    holder.appendChild(composer);
+    doc.body.appendChild(holder);
+
+    delete require.cache[require.resolve('../src/content/prompt-chips.js')];
+    require('../src/content/prompt-chips.js');
+    const C = globalThis.GeminiInlineUIChips;
+
+    const chipsMenus = () => doc.querySelectorAll('[data-giu-chips-menu]').length;
+    const openInsertMenu = () => doc.querySelectorAll('.giu-chip').find((b) => /Insert UI/.test(b.textContent)).click();
+
+    C.syncPromptChips(true, true, () => {});
+    openInsertMenu();
+    assert.equal(chipsMenus(), 1, 'the open menu lives in <body>');
+
+    // Gemini re-renders its composer and throws our bar away; the next sync rebuilds it.
+    doc.getElementById('giu-prompt-chips-bar').remove();
+    C.syncPromptChips(true, true, () => {});
+    assert.ok(doc.getElementById('giu-prompt-chips-bar'));
+    assert.equal(chipsMenus(), 0, 'the old bar menu was removed');
+    openInsertMenu();
+    assert.equal(chipsMenus(), 1);
+
+    C.syncPromptChips(false, true, () => {});
+    assert.equal(chipsMenus(), 0, 'turning chips off removes their menus too');
+    assert.equal((doc.listeners.get('click') || []).length, 1, 'one shared outside-click listener');
+  } finally {
+    globalThis.document = prev.document;
+    globalThis.window = prev.window;
   }
 });
