@@ -407,6 +407,17 @@
       .trim();
   }
 
+  // The "|---|:---:|" row under a Markdown table header.
+  const TABLE_SEP_RE = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/;
+
+  // While a block streams: does it start like a Markdown table (header + separator row)?
+  // Must match parseMarkdownTable's rule, or ASCII art drawn with "|" (floor plans, boxes)
+  // shows a table placeholder that the final classification then rejects.
+  function looksLikeMarkdownTableStart(text) {
+    const lines = String(text || '').trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    return lines.length >= 2 && lines[0].startsWith('|') && TABLE_SEP_RE.test(lines[1]);
+  }
+
   // Parses a GitHub-style pipe table ("| a | b |" header, "|---|---|" separator, rows).
   // Returns { columns, rows } or null when the text is not a table.
   function parseMarkdownTable(text) {
@@ -415,7 +426,7 @@
       return null;
     }
     const split = (line) => line.replace(/^\|/, '').replace(/\|$/, '').split('|').map(stripMarkdownInline);
-    if (!/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/.test(lines[1])) {
+    if (!TABLE_SEP_RE.test(lines[1])) {
       return null;
     }
     const columns = split(lines[0]);
@@ -1673,7 +1684,7 @@
     if (lang === 'html') return null;
     if (/^<svg[\s>]/i.test(trimmed)) return 'svg';
     if (MERMAID_START_RE.test(trimmed)) return isMermaidChart(trimmed) ? 'chart' : 'mermaid';
-    if (GENERIC_CODE_LANGS.has(lang) && /^\s*\|.+\|\r?\n\s*\|[\s:|-]+\|/m.test(trimmed)) return 'table';
+    if (GENERIC_CODE_LANGS.has(lang) && looksLikeMarkdownTableStart(trimmed)) return 'table';
 
     const head = trimmed.slice(0, 2000);
     if (/^\s*\{[\s\S]*"(tables|tabelle|entities|entita)"\s*:/i.test(head)) return 'schema';

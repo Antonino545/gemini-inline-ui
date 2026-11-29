@@ -99,3 +99,43 @@ test('content.css loads nothing by relative URL (it would resolve against gemini
   const js = readFileSync(new URL('../src/content/content.js', import.meta.url), 'utf8');
   assert.ok(js.includes("chrome.runtime.getURL(`src/fonts/OpenDyslexic-${name}.woff2`)"));
 });
+
+test('a wrong mid-stream guess is cleared when the reply finishes, so the code shows again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const state = { text: '| a | b |\n| --- | --- |', streaming: true };
+  const label = { textContent: 'text' };
+  const codeEl = { get textContent() { return state.text; }, className: '', closest: () => null };
+  const blockRoot = {
+    nodeType: 1,
+    dataset: {},
+    querySelector: (sel) => (sel === S.CODE_IN_BLOCK ? codeEl : sel === S.LANGUAGE_LABELS[0] ? label : null),
+    closest: () => null
+  };
+  const stopBtn = { offsetParent: {} };
+  const doc = {
+    querySelector: (sel) => (sel === S.STOP_BUTTON && state.streaming ? stopBtn : null),
+    querySelectorAll: (sel) => (sel === S.CODE_BLOCK ? [blockRoot] : []),
+    contains: () => true
+  };
+  const calls = [];
+  const prev = globalThis.document;
+  globalThis.document = doc;
+  try {
+    const detector = createDetector({
+      onStreamingState: (root, on, format) => calls.push([on, format]),
+      onBlockReady: () => calls.push(['ready'])
+    });
+    detector.scan();
+    assert.deepEqual(calls, [[true, 'table']], 'looks like a table while streaming');
+
+    // Gemini finishes: only two lines, so it was never a table.
+    state.streaming = false;
+    detector.scan();
+    t.mock.timers.tick(1000);
+    assert.deepEqual(calls[calls.length - 1], [false, null], 'placeholder removed');
+    assert.ok(!calls.some((c) => c[0] === 'ready'), 'nothing mounted');
+  } finally {
+    globalThis.document = prev;
+    t.mock.timers.reset();
+  }
+});
