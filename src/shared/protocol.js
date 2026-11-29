@@ -224,7 +224,9 @@
     // 'auto' follows Gemini's own light/dark mode; 'dark' / 'light' force one.
     theme: 'auto',
     font: 'sans',
-    palette: 'violet'
+    palette: 'violet',
+    // Daily check of GitHub for a newer release (service worker + popup banner).
+    checkUpdates: true
   });
 
   const SKILL_MENTION = '@inline-ui Do NOT generate an image or open Canvas.';

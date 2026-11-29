@@ -28,6 +28,83 @@ async function injectIntoOpenGeminiTabs() {
   );
 }
 
+// ---------- New-version check ----------
+// Once a day (and when Chrome starts) asks GitHub for the latest release. When it is newer
+// than this copy, the toolbar icon shows a "NEW" badge and the popup offers the download.
+// Users can turn this off in the popup ("checkUpdates").
+
+importScripts('../shared/update-check.js');
+const Update = self.GeminiInlineUpdate;
+const UPDATE_ALARM = 'giu-update-check';
+
+function showUpdateBadge(update) {
+  chrome.action.setBadgeText({ text: update ? 'NEW' : '' });
+  if (update) chrome.action.setBadgeBackgroundColor({ color: '#8b5cf6' });
+  chrome.action.setTitle({
+    title: update ? `Gemini Inline UI: version ${update.version} is available` : 'Gemini Inline UI'
+  });
+}
+
+async function updateChecksEnabled() {
+  const { checkUpdates } = await chrome.storage.local.get({ checkUpdates: true });
+  return checkUpdates !== false;
+}
+
+async function checkForUpdate() {
+  if (!(await updateChecksEnabled())) {
+    showUpdateBadge(null);
+    return;
+  }
+  const current = chrome.runtime.getManifest().version;
+  try {
+    const res = await fetch(Update.LATEST_RELEASE_API, {
+      headers: { Accept: 'application/vnd.github+json' },
+      cache: 'no-store',
+      credentials: 'omit'
+    });
+    if (!res.ok) return; // rate-limited or offline: keep the last result
+    const release = Update.parseLatestRelease(await res.json());
+    if (!release) return;
+    const record = { checkedAt: Date.now(), latest: release.version, url: release.url };
+    await chrome.storage.local.set({ [Update.STORAGE_KEY]: record });
+    showUpdateBadge(Update.pendingUpdate(record, current));
+  } catch (err) {
+    console.warn('[Gemini Inline UI] update check failed:', err && err.message);
+  }
+}
+
+async function refreshBadgeFromStorage() {
+  const stored = (await chrome.storage.local.get(Update.STORAGE_KEY))[Update.STORAGE_KEY];
+  const enabled = await updateChecksEnabled();
+  showUpdateBadge(enabled ? Update.pendingUpdate(stored, chrome.runtime.getManifest().version) : null);
+}
+
+function startUpdateChecks() {
+  chrome.alarms.create(UPDATE_ALARM, {
+    delayInMinutes: Update.CHECK_EVERY_MINUTES,
+    periodInMinutes: Update.CHECK_EVERY_MINUTES
+  });
+  checkForUpdate();
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === UPDATE_ALARM) checkForUpdate();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  refreshBadgeFromStorage();
+  startUpdateChecks();
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes.checkUpdates) return;
+  if (changes.checkUpdates.newValue === false) showUpdateBadge(null);
+  else checkForUpdate();
+});
+
 chrome.runtime.onInstalled.addListener(() => {
   injectIntoOpenGeminiTabs();
+  // After an update the stored "new version" may now be the installed one.
+  refreshBadgeFromStorage();
+  startUpdateChecks();
 });

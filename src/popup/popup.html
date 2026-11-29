@@ -16,6 +16,14 @@
         </div>
       </header>
 
+      <div id="update-banner" class="update-banner" role="status" hidden>
+        <div class="update-text">
+          <strong id="update-title">New version available</strong>
+          <span>Download the zip, replace the extension folder, then click reload in <code>chrome://extensions</code>. Installed from git? Run <code>git pull</code> instead.</span>
+        </div>
+        <a id="update-link" class="update-link" target="_blank" rel="noopener noreferrer">Download</a>
+      </div>
+
       <section class="toggles">
         <label class="toggle-row">
           <span>Auto-render Gemini UI &amp; Mermaid</span>
@@ -32,6 +40,10 @@
         <label class="toggle-row">
           <span>Show Study Quick-Prompt Chips</span>
           <input type="checkbox" id="opt-showPromptChips" />
+        </label>
+        <label class="toggle-row">
+          <span>Check GitHub for new versions</span>
+          <input type="checkbox" id="opt-checkUpdates" />
         </label>
         <label class="toggle-row">
           <span>Widget theme</span>
@@ -63,8 +75,11 @@
           </div>
         </div>
       </section>
+
+      <p class="hint" id="version-line"></p>
     </div>
     <script src="../shared/protocol.js"></script>
+    <script src="../shared/update-check.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

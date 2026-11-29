@@ -25,6 +25,10 @@ export default [
     }
   },
   {
+    files: ['src/background/**/*.js'],
+    languageOptions: { globals: { ...globals.serviceworker, chrome: 'readonly' } }
+  },
+  {
     files: ['src/content/**/*.js'],
     rules: { 'no-restricted-syntax': NO_HTML_SINKS }
   },

@@ -7,7 +7,25 @@
   }
 
   const { DEFAULT_SETTINGS, FONT_PRESETS, COLOR_PALETTES } = protocol;
-  const keys = ['autoRender', 'autoConvertAll', 'widerChat', 'showPromptChips'];
+  const keys = ['autoRender', 'autoConvertAll', 'widerChat', 'showPromptChips', 'checkUpdates'];
+  const Update = globalThis.GeminiInlineUpdate;
+
+  // Shows the banner when the service worker's last check found a newer release.
+  function showUpdateBanner() {
+    const banner = document.getElementById('update-banner');
+    const versionLine = document.getElementById('version-line');
+    const current = chrome.runtime.getManifest().version;
+    if (versionLine) versionLine.textContent = `Version ${current}`;
+    if (!banner || !Update) return;
+    chrome.storage.local.get({ [Update.STORAGE_KEY]: null, checkUpdates: true }, (stored) => {
+      const update = stored.checkUpdates !== false ? Update.pendingUpdate(stored[Update.STORAGE_KEY], current) : null;
+      banner.hidden = !update;
+      if (!update) return;
+      document.getElementById('update-title').textContent = `Version ${update.version} is available (you have ${current})`;
+      document.getElementById('update-link').href = update.url;
+    });
+  }
+
 
   function applyPopupAppearance(fontId, paletteId) {
     const rootStyle = document.documentElement.style;
@@ -86,4 +104,10 @@
   }
 
   bindSettings();
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.runtime) {
+    showUpdateBanner();
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && Update && (changes[Update.STORAGE_KEY] || changes.checkUpdates)) showUpdateBanner();
+    });
+  }
 })();

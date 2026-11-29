@@ -64,7 +64,9 @@ A Chrome extension that turns parts of Gemini's answers into **interactive widge
 
 ### Updating
 
-After `git pull` (or downloading a new release), open `chrome://extensions`, click the **reload** icon on the extension, then reload your Gemini tabs.
+The extension checks GitHub once a day for a new release. When there is one, its toolbar icon shows a **NEW** badge and the popup shows a **Download** link. (You can turn the check off in the popup: *Check GitHub for new versions*.)
+
+To update: download the new zip and replace the extension folder (or run `git pull` if you cloned the repo), open `chrome://extensions`, click the **reload** icon on the extension, then reload your Gemini tabs.
 
 ## Teach Gemini the formats (`@inline-ui` Skill)
 
@@ -75,9 +77,9 @@ Gemini needs to know the compact formats, otherwise it answers with plain text o
    - build it yourself with `npm run zip` (it lands in `dist/gemini-inline-ui-skill.zip`), or
    - create a Skill named `inline-ui` by hand and paste in [`gemini-skill/SKILL.md`](gemini-skill/SKILL.md).
 2. In Gemini, open **Customize → Skills** and import it.
-3. Leave **Auto-UI: ON** in the bar above Gemini's message box (also in the extension popup). When you send a message, the extension adds `@inline-ui` so Gemini uses the Skill. Short messages and quiz requests are left alone, because Gemini's own quiz UI handles those.
+3. Leave **Auto-UI: ON** in the bar above Gemini's message box. When you send a message, the extension adds `@inline-ui` so Gemini uses the Skill. Short messages and quiz requests are left alone, because Gemini's own quiz UI handles those.
 
-*No Skills in your account?* Click **Copy Gemini Saved Info Prompt** in the extension popup and paste it into a Gem or into Saved Info.
+*No Skills in your account?* Create a Gem and paste the contents of [`gemini-skill/SKILL.md`](gemini-skill/SKILL.md) into its instructions.
 
 When the Skill changes (after an update), import the new zip again.
 
