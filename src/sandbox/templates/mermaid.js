@@ -91,19 +91,6 @@
       if (!window.mermaid) {
         throw new Error('Failed to load Mermaid v11 from CDN');
       }
-      // Mermaid measures text and paths while laying out, which fails or comes out wrong
-      // ("Could not find a suitable point for the given distance") in a background tab.
-      if (document.hidden) {
-        await new Promise(function (resolve) {
-          document.addEventListener('visibilitychange', function onVis() {
-            if (!document.hidden) {
-              document.removeEventListener('visibilitychange', onVis);
-              resolve();
-            }
-          });
-        });
-      }
-
       var code = ${serializedCode};
       var themeVariables = ${serializedTheme};
       var viewport = document.getElementById('viewport');
@@ -115,7 +102,47 @@
       var scale = 1, panX = 0, panY = 0;
       var PAD = 16, MIN_H = 160, MAX_H = 560;
 
+      // Mermaid measures text and edge lengths while laying out. With no layout (background
+      // tab, or the widget collapsed / showing its code, which hides this frame) every size
+      // is 0 and it throws "Could not find a suitable point for the given distance". So wait
+      // until the diagram area really has a size before every render.
+      function hasLayout() {
+        return !document.hidden && viewport.getBoundingClientRect().width > 0;
+      }
+      function waitForLayout() {
+        if (hasLayout()) return Promise.resolve();
+        return new Promise(function (resolve) {
+          var ro = null;
+          function check() {
+            if (!hasLayout()) return;
+            document.removeEventListener('visibilitychange', check);
+            if (ro) ro.disconnect();
+            resolve();
+          }
+          document.addEventListener('visibilitychange', check);
+          if (typeof ResizeObserver !== 'undefined') {
+            ro = new ResizeObserver(check);
+            ro.observe(viewport);
+          }
+        });
+      }
+      var LAYOUT_ERROR_RE = /suitable point for the given distance/i;
+
       async function render() {
+        await waitForLayout();
+        try {
+          await renderNow();
+        } catch (err) {
+          // The frame can be hidden between the check and Mermaid's measuring: retry once
+          // it has a size again instead of reporting an error for a valid diagram.
+          if (!LAYOUT_ERROR_RE.test(String(err && err.message))) throw err;
+          await new Promise(function (resolve) { setTimeout(resolve, 50); });
+          await waitForLayout();
+          await renderNow();
+        }
+      }
+
+      async function renderNow() {
         window.mermaid.initialize({
           startOnLoad: false,
           securityLevel: 'strict',

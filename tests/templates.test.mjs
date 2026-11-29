@@ -196,3 +196,13 @@ test('templates never download files themselves (the sandboxed frame blocks it; 
     assert.ok(!/id="(png|csv|anki)-btn"/.test(src), `${f} has its own export button`);
   }
 });
+
+test('mermaid waits for a laid-out frame before rendering and retries the layout error once', () => {
+  const html = T.buildMermaidHtml('flowchart TD\n A -->|Si| B');
+  // Rendering while the frame is display:none (collapsed widget, "show code", hidden tab)
+  // throws "Could not find a suitable point for the given distance" for valid diagrams.
+  assert.ok(/async function render\(\) \{\s*await waitForLayout\(\);/.test(html), 'render waits for layout');
+  assert.ok(html.includes('viewport.getBoundingClientRect().width > 0'));
+  assert.ok(html.includes('new ResizeObserver(check)'));
+  assert.ok(html.includes('/suitable point for the given distance/i'), 'layout error is retried, not reported');
+});
