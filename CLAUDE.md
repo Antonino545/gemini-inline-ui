@@ -27,6 +27,7 @@ Every source file is an IIFE that attaches one namespace to `globalThis` (for ex
 ### Three isolation layers (the security model)
 1. **Content script** (`src/content/`), in the isolated world.
    - `detector.js` finds code blocks and decides when they are finished. It renders a block early, mid-stream, when it already looks complete; otherwise it watches the Stop button and a stability debounce (`STREAM_DEBOUNCE_MS`), and falls back to rendering after 10 s of unchanged text. Finished blocks are flagged `data-giu-done` so later scans skip them. It also offers widgets for plain response content: Markdown tables (`scanTables`) and structured step lists (`scanStructuredFlows`).
+     - While a block streams, `looksLikeStreamingInteractiveBlock` may guess a format and show a loading card (hiding the code). Its rules must not be looser than the final classifier's, and when the final classification is `ignore` the detector removes the card (`clearStreamingCard`). If a mounted widget errors or times out, `ui-mount.js` shows the original code under the error banner, and hides it again if a late `RENDER_OK` arrives.
      - Scans run every 150 ms while Gemini streams, so keep them cheap. `scan()` reads the Stop button once (it forces a layout) and passes it down. Classification and the early-render check are cached per block while text and settings are unchanged. Replies that yielded no flow are remembered by `contentFingerprint` and skipped until it changes.
    - `ui-mount.js` builds the widget chrome and the bridge iframe.
    - `content.js` runs the `MutationObserver`. It ignores mutations inside the extension's own UI. Scans don't re-apply settings: `applySettingsToDom` skips writes when the appearance is unchanged (and our variables and classes are still on `<html>`), and scans only re-check the painted background every 2 s.
@@ -68,6 +69,7 @@ Gemini also falls back to plain text, which is parsed too:
 
 ### Prompting Gemini (Auto-UI and the Skill)
 - On send, `installAutoRouter` (`prompt-chips.js`) appends what `resolveAutoPromptDirective` returns: only a short `@inline-ui` mention (`SKILL_MENTION`, or `SKILL_MENTION_WITH_PHOTO` for recipe and travel requests). Short messages, quiz requests and messages containing code fences are left alone. The format instructions live in `gemini-skill/SKILL.md`, which the user imports into Gemini as a Skill.
+- Users install the **shared Gemini Skill** linked in the README (`gemini.google.com/customize/skills/d/1s130QtTTFS6ZdAi5-YqvFYDlCYE1_l3v`), not the repo file. After changing `gemini-skill/SKILL.md`, the shared Skill in Gemini must be updated by hand too, or users keep the old instructions.
 - `SAVED_INFO_PROMPT` (copied from the popup) is the alternative for users without the Skill.
 - Directives forbid Canvas because the extension can't render anything in Gemini's Canvas side panel.
 

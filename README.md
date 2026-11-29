@@ -72,16 +72,11 @@ To update: download the new zip and replace the extension folder (or run `git pu
 
 Gemini needs to know the compact formats, otherwise it answers with plain text or images. Do this once:
 
-1. Get the Skill file. Pick one:
-   - download [`gemini-inline-ui-skill.zip`](https://github.com/Antonino545/gemini-inline-ui/releases/latest/download/gemini-inline-ui-skill.zip) from the latest GitHub Release, or
-   - build it yourself with `npm run zip` (it lands in `dist/gemini-inline-ui-skill.zip`), or
-   - create a Skill named `inline-ui` by hand and paste in [`gemini-skill/SKILL.md`](gemini-skill/SKILL.md).
-2. In Gemini, open **Customize → Skills** and import it.
+1. Open the shared Skill, signed in to Gemini: **[Add the `inline-ui` Skill](https://gemini.google.com/customize/skills/d/1s130QtTTFS6ZdAi5-YqvFYDlCYE1_l3v?usp=sharing)**.
+2. Add it to your account. Use this shared Skill rather than making your own copy: it is the version the extension is built and tested against.
 3. Leave **Auto-UI: ON** in the bar above Gemini's message box. When you send a message, the extension adds `@inline-ui` so Gemini uses the Skill. Short messages and quiz requests are left alone, because Gemini's own quiz UI handles those.
 
 *No Skills in your account?* Create a Gem and paste the contents of [`gemini-skill/SKILL.md`](gemini-skill/SKILL.md) into its instructions.
-
-When the Skill changes (after an update), import the new zip again.
 
 ## Troubleshooting
 
