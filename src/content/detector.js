@@ -177,34 +177,43 @@
 
   function collectCodeBlocks(rootNode, isUiAlive) {
     const alive = isUiAlive || (() => true);
-    const scope = rootNode || document;
+    const scopes =
+      rootNode && typeof rootNode.querySelectorAll !== 'function' && typeof rootNode[Symbol.iterator] === 'function'
+        ? Array.from(rootNode)
+        : [rootNode || document];
     const results = [];
     const seenCodeEls = new Set();
 
-    const customBlocks = scope.querySelectorAll(S.CODE_BLOCK);
-    customBlocks.forEach((cb) => {
-      if (cb.dataset && cb.dataset.giuDone === '1' && alive(cb)) {
-        return;
+    for (let s = 0; s < scopes.length; s += 1) {
+      const scope = scopes[s];
+      if (!scope || scope.isConnected === false) {
+        continue;
       }
-      const codeEl = cb.querySelector(S.CODE_IN_BLOCK);
-      if (codeEl && !seenCodeEls.has(codeEl)) {
-        seenCodeEls.add(codeEl);
-        results.push({ blockRoot: cb, codeEl });
-      }
-    });
+      const customBlocks = scope.querySelectorAll(S.CODE_BLOCK);
+      customBlocks.forEach((cb) => {
+        if (cb.dataset && cb.dataset.giuDone === '1' && alive(cb)) {
+          return;
+        }
+        const codeEl = cb.querySelector(S.CODE_IN_BLOCK);
+        if (codeEl && !seenCodeEls.has(codeEl)) {
+          seenCodeEls.add(codeEl);
+          results.push({ blockRoot: cb, codeEl });
+        }
+      });
 
-    const preCodes = scope.querySelectorAll(S.PRE_CODE);
-    preCodes.forEach((codeEl) => {
-      if (seenCodeEls.has(codeEl)) {
-        return;
-      }
-      seenCodeEls.add(codeEl);
-      const blockRoot = codeEl.closest(S.CODE_BLOCK) || codeEl.closest('pre') || codeEl;
-      if (blockRoot.dataset && blockRoot.dataset.giuDone === '1' && alive(blockRoot)) {
-        return;
-      }
-      results.push({ blockRoot, codeEl });
-    });
+      const preCodes = scope.querySelectorAll(S.PRE_CODE);
+      preCodes.forEach((codeEl) => {
+        if (seenCodeEls.has(codeEl)) {
+          return;
+        }
+        seenCodeEls.add(codeEl);
+        const blockRoot = codeEl.closest(S.CODE_BLOCK) || codeEl.closest('pre') || codeEl;
+        if (blockRoot.dataset && blockRoot.dataset.giuDone === '1' && alive(blockRoot)) {
+          return;
+        }
+        results.push({ blockRoot, codeEl });
+      });
+    }
 
     return results;
   }
@@ -636,6 +645,7 @@
     // When it isn't, the block is processed again from scratch.
     const isUiAlive = (options && options.isUiAlive) || (() => true);
     const trackedTables = new WeakSet();
+    const checkedTableCounts = new WeakMap();
     const trackedFlows = new WeakSet();
     // Replies already checked for a step-list flow without a result, keyed to their fingerprint.
     const checkedFlows = new WeakMap();
@@ -653,6 +663,15 @@
       state.classification = classification;
       state.earlyText = null;
       return classification;
+    }
+
+    function streamingFormatCached(state, lang, codeText) {
+      if (state.streamingGuessText !== codeText || state.streamingGuessLang !== lang) {
+        state.streamingGuessText = codeText;
+        state.streamingGuessLang = lang;
+        state.streamingGuess = looksLikeStreamingInteractiveBlock(lang, codeText);
+      }
+      return state.streamingGuess;
     }
 
     function completeForEarlyRenderCached(state, format, text) {
@@ -702,7 +721,7 @@
       const active = isGenerationActive(blockRoot, stopVisible);
       let streamingFormat = classification.mode === 'auto-render' ? classification.format : null;
       if (!streamingFormat && active && (getSettings().autoRender || getSettings().autoConvertAll) && looksLikeStreamingInteractiveBlock) {
-        streamingFormat = looksLikeStreamingInteractiveBlock(lang, codeText);
+        streamingFormat = streamingFormatCached(state, lang, codeText);
       }
 
       if (classification.mode === 'ignore' && !streamingFormat) {
@@ -828,6 +847,14 @@
       if (!onTableReady) return;
       containers.forEach((container) => {
         if (isGenerationActive(container, stopVisible)) return;
+        const tableCount = container.getElementsByTagName ? container.getElementsByTagName('table').length : -1;
+        if (tableCount === 0) {
+          checkedTableCounts.set(container, 0);
+          return;
+        }
+        if (tableCount > 0 && checkedTableCounts.get(container) === tableCount) {
+          return;
+        }
         const tables = container.querySelectorAll('table:not([data-giu-table-attached])');
         tables.forEach((tbl) => {
           if (trackedTables.has(tbl) || (tbl.dataset && tbl.dataset.giuMounted === '1') || tbl.closest('.giu-widget, maps, .gm-style')) return;
@@ -836,6 +863,9 @@
           trackedTables.add(tbl);
           onTableReady({ tableEl: tbl, spec });
         });
+        if (tableCount > 0) {
+          checkedTableCounts.set(container, tableCount);
+        }
       });
     }
 
@@ -861,15 +891,30 @@
     }
 
     // The Stop-button check forces a layout, so it runs once per scan, not once per block.
-    function scan() {
+    // When dirtyContainers is provided (e.g. from MutationObserver), only those response
+    // containers are scanned instead of re-walking every historical turn in the chat.
+    function scan(dirtyContainers) {
+      const hasScoped =
+        dirtyContainers &&
+        typeof dirtyContainers[Symbol.iterator] === 'function' &&
+        typeof dirtyContainers.querySelectorAll !== 'function';
+      const scopeList = hasScoped
+        ? Array.from(dirtyContainers).filter((el) => el && el.isConnected !== false)
+        : null;
+      if (hasScoped && scopeList.length === 0) {
+        return;
+      }
+
       const stopVisible = isStopButtonVisible();
-      const settingsJson = JSON.stringify(getSettings());
-      const blocks = collectCodeBlocks(document, isUiAlive);
-      for (let i = 0; i < blocks.length; i += 1) {
-        evaluateBlock(blocks[i].blockRoot, blocks[i].codeEl, stopVisible, settingsJson);
+      const blocks = collectCodeBlocks(scopeList || document, isUiAlive);
+      if (blocks.length > 0) {
+        const settingsJson = JSON.stringify(getSettings());
+        for (let i = 0; i < blocks.length; i += 1) {
+          evaluateBlock(blocks[i].blockRoot, blocks[i].codeEl, stopVisible, settingsJson);
+        }
       }
       if (onTableReady || onFlowReady) {
-        const containers = document.querySelectorAll(S.MODEL_RESPONSE);
+        const containers = scopeList || document.querySelectorAll(S.MODEL_RESPONSE);
         scanTables(containers, stopVisible);
         scanStructuredFlows(containers, stopVisible);
       }

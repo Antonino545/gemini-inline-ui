@@ -572,3 +572,40 @@ test('buildCsvExport: table, chart (incl. Mermaid source) and flashcards as spre
   assert.equal(P.buildCsvExport('mermaid', 'flowchart LR\n A-->B'), null);
   assert.equal(P.buildCsvExport('table', 'not a table'), null);
 });
+
+test('validateMessage: FREEZE_SNAPSHOT and FREEZE_SNAPSHOT_RESULT', () => {
+  assert.equal(
+    validateMessage(createMessage(MESSAGE_TYPES.FREEZE_SNAPSHOT, { instanceId: 'w1' }), 'w1').ok,
+    true
+  );
+  assert.equal(
+    validateMessage(
+      createMessage(MESSAGE_TYPES.FREEZE_SNAPSHOT_RESULT, {
+        instanceId: 'w1',
+        dataUrl: 'data:image/png;base64,iVBORw0KGgo='
+      }),
+      'w1'
+    ).ok,
+    true
+  );
+  assert.equal(
+    validateMessage(
+      createMessage(MESSAGE_TYPES.FREEZE_SNAPSHOT_RESULT, {
+        instanceId: 'w1',
+        error: 'offline'
+      }),
+      'w1'
+    ).ok,
+    true
+  );
+  assert.equal(
+    validateMessage(
+      createMessage(MESSAGE_TYPES.FREEZE_SNAPSHOT_RESULT, {
+        instanceId: 'w1',
+        dataUrl: 'https://evil.example/a.png'
+      }),
+      'w1'
+    ).ok,
+    false
+  );
+});

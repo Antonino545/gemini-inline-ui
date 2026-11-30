@@ -34,6 +34,9 @@
   const RENDER_TIMEOUT_MS = 15000;
   // A widget detached from the page for this long is assumed gone for good (e.g. chat switched).
   const DETACHED_PRUNE_MS = 60000;
+  // Offscreen widgets are snapshotted and torn down after this delay outside the preload margin.
+  const FREEZE_DELAY_MS = 4000;
+  const FREEZE_ROOT_MARGIN = '600px 0px';
 
   // Styles for the widget iframe inside its shadow root (content.css can't reach in there).
   const FORMAT_IFRAME_HEIGHT = {
@@ -61,15 +64,37 @@
   }
 
   const FRAME_SHADOW_CSS = [
-    ':host { display: block; }',
+    ':host { display: block; position: relative; }',
     'iframe { width: 100%; min-height: 160px; height: var(--giu-frame-h, 320px); border: 0; display: block; background: #0d0d12; transition: height 150ms ease; }',
-    ':host-context(html.giu-theme-light) iframe { background: #f9f9fb; }',
+    '.giu-frozen-img { width: 100%; display: block; object-fit: cover; object-position: top left; border: 0; background: #0d0d12; }',
+    '.giu-frozen-img.giu-frozen-overlay { position: absolute; inset: 0; height: 100%; z-index: 1; pointer-events: none; }',
+    ':host-context(html.giu-theme-light) iframe, :host-context(html.giu-theme-light) .giu-frozen-img { background: #f9f9fb; }',
     ':host-context(.giu-in-modal) { flex: 1; min-height: 0; display: flex; flex-direction: column; }',
     ':host-context(.giu-in-modal) iframe { flex: 1; height: 100% !important; min-height: 100%; }'
   ].join('\n');
 
   let instanceCounter = 0;
   const activeWidgets = new Map();
+  const widgetIntersectionTargets = new WeakMap();
+  let visibilityObserver = null;
+
+  function getVisibilityObserver() {
+    if (visibilityObserver || typeof IntersectionObserver === 'undefined') {
+      return visibilityObserver;
+    }
+    visibilityObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          const onIntersect = widgetIntersectionTargets.get(entry.target);
+          if (onIntersect) {
+            onIntersect(entry.isIntersecting);
+          }
+        });
+      },
+      { rootMargin: FREEZE_ROOT_MARGIN, threshold: 0 }
+    );
+    return visibilityObserver;
+  }
   // What we attached to each Gemini code block (widget wrapper or manual-button bar).
   // Gemini reuses code-block elements across chat switches and re-renders, keeping our
   // data-* flags but dropping our sibling nodes, so flags alone can't say "already done".
@@ -636,6 +661,15 @@
     let showingEditor = false;
     let loadTimeout = null;
     let bridgeReady = false;
+    let renderedOnce = false;
+    let lastHeight = iframeHeight(format);
+    let isOffscreen = false;
+    let frozen = false;
+    let freezePending = false;
+    let freezeTimer = null;
+    let frozenImg = null;
+    let frozenBlobUrl = null;
+    let pendingActionAfterUnfreeze = null;
     let renderedTheme = null;
     let renderedPalette = null;
     let renderedFont = null;
@@ -646,8 +680,131 @@
     // Set when a failed render revealed the original code on its own (see showError).
     let autoShowedCode = false;
 
+    function clearFreezeTimer() {
+      if (freezeTimer) {
+        clearTimeout(freezeTimer);
+        freezeTimer = null;
+      }
+    }
+
+    function clearFrozenVisual() {
+      if (frozenImg && frozenImg.parentNode) {
+        frozenImg.parentNode.removeChild(frozenImg);
+      }
+      frozenImg = null;
+      if (frozenBlobUrl && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+        URL.revokeObjectURL(frozenBlobUrl);
+      }
+      frozenBlobUrl = null;
+    }
+
+    function canFreeze() {
+      return (
+        renderedOnce &&
+        bridgeReady &&
+        !frozen &&
+        wrapper.isConnected &&
+        !collapsed &&
+        !showingCode &&
+        !showingEditor &&
+        !wrapper.classList.contains('giu-in-modal') &&
+        !exportBtn.disabled &&
+        !htmlExportTimer &&
+        !document.hidden
+      );
+    }
+
+    function requestFreeze() {
+      if (!isOffscreen || freezePending || !canFreeze() || !iframe.contentWindow) {
+        return;
+      }
+      freezePending = true;
+      iframe.contentWindow.postMessage(createMessage(MESSAGE_TYPES.FREEZE_SNAPSHOT, { instanceId }), '*');
+    }
+
+    function scheduleFreeze() {
+      clearFreezeTimer();
+      if (!isOffscreen || !canFreeze()) {
+        return;
+      }
+      freezeTimer = setTimeout(() => {
+        freezeTimer = null;
+        requestFreeze();
+      }, FREEZE_DELAY_MS);
+    }
+
+    function dataUrlToBlobUrl(dataUrl) {
+      if (typeof URL === 'undefined' || !URL.createObjectURL || typeof Blob === 'undefined' || typeof atob !== 'function') {
+        return null;
+      }
+      try {
+        const bytes = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
+        const buf = new Uint8Array(bytes.length);
+        for (let i = 0; i < bytes.length; i += 1) {
+          buf[i] = bytes.charCodeAt(i);
+        }
+        return URL.createObjectURL(new Blob([buf], { type: 'image/png' }));
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function applyFreeze(dataUrl) {
+      if (!isOffscreen || !canFreeze()) {
+        return;
+      }
+      clearFrozenVisual();
+      frozenBlobUrl = dataUrlToBlobUrl(dataUrl);
+      const img = document.createElement('img');
+      img.className = 'giu-frozen-img';
+      img.alt = FORMAT_LABELS[format] || 'Interactive UI';
+      img.style.height = `${lastHeight}px`;
+      img.src = frozenBlobUrl || dataUrl;
+      frozenImg = img;
+      frameRoot.appendChild(img);
+
+      // Tear down the 3 nested iframes immediately so their JS/DOM contexts are freed.
+      try {
+        iframe.src = 'about:blank';
+      } catch (_) {
+        // Ignore cross-origin or detached frame errors.
+      }
+      if (iframe.parentNode) {
+        iframe.parentNode.removeChild(iframe);
+      }
+      if (loadTimeout) {
+        clearTimeout(loadTimeout);
+        loadTimeout = null;
+      }
+      frozen = true;
+      bridgeReady = false;
+    }
+
+    function unfreezeWidget(afterAction) {
+      if (afterAction) {
+        pendingActionAfterUnfreeze = afterAction;
+      }
+      clearFreezeTimer();
+      freezePending = false;
+      if (!frozen) {
+        return;
+      }
+      frozen = false;
+      bridgeReady = false;
+      if (frozenImg) {
+        frozenImg.classList.add('giu-frozen-overlay');
+      }
+      iframe.classList.remove('giu-ready');
+      iframe.style.height = `${lastHeight}px`;
+      iframe.src = bridgeUrl;
+      frameRoot.appendChild(iframe);
+      statusDot.className = 'giu-dot giu-dot-loading';
+      statusText.textContent = 'Reactivating…';
+      setLoading(false);
+    }
+
     function syncSkeleton() {
-      skeletonSlot.classList.toggle('giu-hidden', !loading || collapsed || showingCode);
+      skeletonSlot.classList.toggle('giu-hidden', !loading || collapsed || showingCode || Boolean(frozenImg));
     }
 
     function setLoading(next) {
@@ -788,7 +945,9 @@
       currentCode = editorInput.value;
       setShowingEditor(false);
       setShowingCode(false);
-      if (bridgeReady && iframe.contentWindow) {
+      if (frozen) {
+        unfreezeWidget();
+      } else if (bridgeReady && iframe.contentWindow) {
         sendPayload();
       }
     });
@@ -826,6 +985,10 @@
       moreMenu.classList.add('giu-hidden');
       if (collapsed) setCollapsed(false);
       setShowingCode(false);
+      if (frozen) {
+        unfreezeWidget();
+        return;
+      }
       // A full re-send (not RELOAD) so the widget gets its latest saved progress.
       sendPayload();
     });
@@ -833,6 +996,10 @@
       if (collapsed) setCollapsed(false);
       if (showingCode) {
         setShowingCode(false);
+      }
+      clearFreezeTimer();
+      if (frozen) {
+        unfreezeWidget();
       }
       openFullscreenModal(wrapper, FORMAT_LABELS[format] || 'Interactive UI');
     });
@@ -850,9 +1017,7 @@
     // Saves the rendered widget (same template and theme as on screen). Falls back to the
     // source code if the widget never loaded or the sandbox doesn't answer.
     let htmlExportTimer = null;
-    htmlItem.addEventListener('click', (e) => {
-      e.stopPropagation();
-      exportMenu.classList.add('giu-hidden');
+    function triggerHtmlExport() {
       if (!bridgeReady || !iframe.contentWindow || htmlExportTimer) {
         if (!htmlExportTimer) downloadHtmlFile(format, currentCode);
         return;
@@ -862,6 +1027,15 @@
         downloadHtmlFile(format, currentCode);
       }, 3000);
       iframe.contentWindow.postMessage(createMessage(MESSAGE_TYPES.EXPORT_HTML, { instanceId }), '*');
+    }
+    htmlItem.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exportMenu.classList.add('giu-hidden');
+      if (frozen) {
+        unfreezeWidget('html');
+        return;
+      }
+      triggerHtmlExport();
     });
 
     // Built from the widget's current source (including edits), here in the page: the
@@ -889,9 +1063,7 @@
         exportBtn.textContent = 'Export ▾';
       }, 2500);
     }
-    pngItem.addEventListener('click', (e) => {
-      e.stopPropagation();
-      exportMenu.classList.add('giu-hidden');
+    function triggerPngExport() {
       if (!bridgeReady || !iframe.contentWindow || exportBtn.disabled) {
         return;
       }
@@ -903,6 +1075,15 @@
       exportBtn.textContent = 'Exporting…';
       exportTimer = setTimeout(() => finishExport('Export timed out'), 20000);
       iframe.contentWindow.postMessage(createMessage(MESSAGE_TYPES.EXPORT_PNG, { instanceId }), '*');
+    }
+    pngItem.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exportMenu.classList.add('giu-hidden');
+      if (frozen) {
+        unfreezeWidget('png');
+        return;
+      }
+      triggerPngExport();
     });
 
     const widgetRecord = {
@@ -912,11 +1093,21 @@
       detachedSince: null,
       // Re-renders with the current theme/palette/font if this widget was drawn with another one.
       refreshTheme() {
+        if (frozen) {
+          return;
+        }
         if (bridgeReady && (renderedTheme !== currentTheme || renderedPalette !== currentPalette || renderedFont !== currentFont)) {
           sendPayload();
         }
       },
       dispose() {
+        clearFreezeTimer();
+        clearFrozenVisual();
+        const obs = getVisibilityObserver();
+        if (obs) {
+          obs.unobserve(wrapper);
+        }
+        widgetIntersectionTargets.delete(wrapper);
         if (loadTimeout) {
           clearTimeout(loadTimeout);
           loadTimeout = null;
@@ -963,7 +1154,18 @@
           return;
         }
         if (msg.type === MESSAGE_TYPES.RESIZE) {
+          lastHeight = msg.height;
           iframe.style.height = `${msg.height}px`;
+          return;
+        }
+        if (msg.type === MESSAGE_TYPES.FREEZE_SNAPSHOT_RESULT) {
+          if (!freezePending) {
+            return;
+          }
+          freezePending = false;
+          if (!msg.error && msg.dataUrl) {
+            applyFreeze(msg.dataUrl);
+          }
           return;
         }
         if (msg.type === MESSAGE_TYPES.RENDER_OK) {
@@ -971,6 +1173,8 @@
             clearTimeout(loadTimeout);
             loadTimeout = null;
           }
+          renderedOnce = true;
+          clearFrozenVisual();
           iframe.classList.add('giu-ready');
           setLoading(false);
           // A slow render can succeed after the timeout already showed an error.
@@ -982,6 +1186,15 @@
           }
           statusDot.className = 'giu-dot giu-dot-ok';
           statusText.textContent = 'Interactive UI';
+          if (pendingActionAfterUnfreeze) {
+            const action = pendingActionAfterUnfreeze;
+            pendingActionAfterUnfreeze = null;
+            if (action === 'png') triggerPngExport();
+            else if (action === 'html') triggerHtmlExport();
+          }
+          if (isOffscreen) {
+            scheduleFreeze();
+          }
           return;
         }
         if (msg.type === MESSAGE_TYPES.RENDER_ERROR) {
@@ -1007,7 +1220,7 @@
       healTimes.length = 0;
     };
     widgetRecord.heal = function heal() {
-      if (!wrapper.isConnected || iframe.isConnected) {
+      if (!wrapper.isConnected || iframe.isConnected || frozen) {
         return;
       }
       if (!canHeal()) {
@@ -1025,7 +1238,24 @@
 
     pruneDetachedWidgets();
     activeWidgets.set(instanceId, widgetRecord);
-    attachedUi.set(blockRoot, { node: wrapper, iframe, canHeal });
+    attachedUi.set(blockRoot, { node: wrapper, iframe, canHeal: () => frozen || canHeal() });
+
+    const obs = getVisibilityObserver();
+    if (obs) {
+      widgetIntersectionTargets.set(wrapper, (intersecting) => {
+        isOffscreen = !intersecting;
+        if (intersecting) {
+          clearFreezeTimer();
+          freezePending = false;
+          if (frozen) {
+            unfreezeWidget();
+          }
+        } else {
+          scheduleFreeze();
+        }
+      });
+      obs.observe(wrapper);
+    }
 
     // The iframe is lazy-loaded, so off-screen widgets may not load for a long time.
     // Start the render timeout only once the bridge page has actually loaded.

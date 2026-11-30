@@ -312,33 +312,47 @@
     return input.tagName === 'TEXTAREA' ? (input.value || '') : (input.textContent || '');
   }
 
+  let cachedBar = null;
+  let lastAutoUiEnabled = null;
+
   function syncPromptChips(enabled, autoUiEnabled, onToggleAutoUi) {
+    const nextAutoUi = Boolean(autoUiEnabled);
+    if (enabled && cachedBar && cachedBar.isConnected === true && lastAutoUiEnabled === nextAutoUi) {
+      return;
+    }
+
     const existing = document.getElementById(BAR_ID);
     if (!enabled) {
       if (existing && existing.parentNode) {
         existing.parentNode.removeChild(existing);
       }
+      cachedBar = null;
+      lastAutoUiEnabled = null;
       removeChipMenus();
       return;
     }
 
     if (existing) {
+      cachedBar = existing;
+      lastAutoUiEnabled = nextAutoUi;
       const autoBtn = existing.querySelector('.giu-auto-chip');
       if (autoBtn) {
-        const label = autoUiEnabled ? 'Auto-UI: ON' : 'Auto-UI: OFF';
+        const label = nextAutoUi ? 'Auto-UI: ON' : 'Auto-UI: OFF';
         if (autoBtn.textContent !== label) autoBtn.textContent = label;
-        autoBtn.classList.toggle('giu-chip-active', Boolean(autoUiEnabled));
+        autoBtn.classList.toggle('giu-chip-active', nextAutoUi);
       }
       return;
     }
 
     const input = findComposerInput();
     if (!input) {
+      cachedBar = null;
       return;
     }
 
     const anchor = input.closest(S.COMPOSER_ANCHOR) || input.parentElement;
     if (!anchor || !anchor.parentNode) {
+      cachedBar = null;
       return;
     }
 
@@ -349,8 +363,8 @@
 
     const autoBtn = document.createElement('button');
     autoBtn.type = 'button';
-    autoBtn.className = 'giu-chip giu-auto-chip' + (autoUiEnabled ? ' giu-chip-active' : '');
-    autoBtn.textContent = autoUiEnabled ? 'Auto-UI: ON' : 'Auto-UI: OFF';
+    autoBtn.className = 'giu-chip giu-auto-chip' + (nextAutoUi ? ' giu-chip-active' : '');
+    autoBtn.textContent = nextAutoUi ? 'Auto-UI: ON' : 'Auto-UI: OFF';
     autoBtn.title = 'Automatically append compact UI instructions based on your prompt';
     autoBtn.addEventListener('click', () => {
       if (onToggleAutoUi) onToggleAutoUi();
@@ -371,6 +385,8 @@
     if (notebookChip) bar.appendChild(notebookChip);
 
     anchor.parentNode.insertBefore(bar, anchor);
+    cachedBar = bar;
+    lastAutoUiEnabled = nextAutoUi;
   }
 
   let routerInstalled = false;

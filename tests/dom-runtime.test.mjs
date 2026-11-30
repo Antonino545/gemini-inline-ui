@@ -744,6 +744,15 @@ test('runtime-shim.js: generated shim reports state, resize, render ok, errors a
     await Promise.resolve();
     await Promise.resolve();
     assert.equal(posted.some((m) => m.type === 'EXPORT_RESULT' && m.dataUrl === 'data:image/png;base64,CC=='), true);
+
+    // FREEZE_SNAPSHOT
+    winListeners.message.forEach((fn) => fn({
+      source: win.parent,
+      data: { channel: P.CHANNEL, instanceId: 'w-test', type: 'FREEZE_SNAPSHOT' }
+    }));
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(posted.some((m) => m.type === 'FREEZE_SNAPSHOT_RESULT' && m.dataUrl === 'data:image/png;base64,CC=='), true);
   } finally {
     t.mock.timers.reset();
   }
@@ -1167,5 +1176,106 @@ test('prompt-chips.js: rebuilding the chips bar leaves no stale menus or extra l
   } finally {
     globalThis.document = prev.document;
     globalThis.window = prev.window;
+  }
+});
+
+test('ui-mount.js: freezes offscreen widgets into static images and reactivates them when visible', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { doc, win } = createMockDom();
+  const prev = {
+    document: globalThis.document,
+    window: globalThis.window,
+    Node: globalThis.Node,
+    getComputedStyle: globalThis.getComputedStyle,
+    IntersectionObserver: globalThis.IntersectionObserver
+  };
+
+  let observerCallback = null;
+  globalThis.IntersectionObserver = class {
+    constructor(cb) { observerCallback = cb; }
+    observe() {}
+    unobserve() {}
+  };
+  globalThis.document = doc;
+  globalThis.window = win;
+  globalThis.Node = { ELEMENT_NODE: 1 };
+  globalThis.getComputedStyle = () => ({ maxWidth: 'none', marginLeft: '0px', marginRight: '0px' });
+
+  try {
+    delete require.cache[require.resolve('../src/content/ui-mount.js')];
+    require('../src/content/ui-mount.js');
+    const M = globalThis.GeminiInlineUIMount;
+
+    const container = doc.createElement('div');
+    const blockRoot = doc.createElement('pre');
+    container.appendChild(blockRoot);
+    doc.body.appendChild(container);
+
+    const rec = M.mountWidget({
+      blockRoot,
+      format: 'chart',
+      code: '{"type":"bar","labels":["a"],"datasets":[{"label":"x","data":[1]}]}',
+      buildBridgeUrl: (id) => `https://example.test/host.html?instanceId=${id}`
+    });
+
+    const frameWin = rec.iframe.contentWindow;
+
+    // Boot widget to RENDER_OK
+    win.dispatchMessage(
+      P.createMessage(P.MESSAGE_TYPES.BRIDGE_READY, { instanceId: rec.instanceId }),
+      frameWin
+    );
+    await Promise.resolve();
+    win.dispatchMessage(
+      P.createMessage(P.MESSAGE_TYPES.RESIZE, { instanceId: rec.instanceId, height: 300 }),
+      frameWin
+    );
+    win.dispatchMessage(
+      P.createMessage(P.MESSAGE_TYPES.RENDER_OK, { instanceId: rec.instanceId, renderMs: 12 }),
+      frameWin
+    );
+
+    // Scroll offscreen -> wait cooldown -> FREEZE_SNAPSHOT sent
+    observerCallback([{ target: rec.wrapper, isIntersecting: false }]);
+    t.mock.timers.tick(4100);
+    assert.equal(frameWin.posted.some((m) => m.type === P.MESSAGE_TYPES.FREEZE_SNAPSHOT), true);
+
+    // Snapshot returns -> iframe removed, static image mounted, hasLiveUi stays true, healWidgets leaves it frozen
+    win.dispatchMessage(
+      P.createMessage(P.MESSAGE_TYPES.FREEZE_SNAPSHOT_RESULT, {
+        instanceId: rec.instanceId,
+        dataUrl: 'data:image/png;base64,iVBORw0KGgo='
+      }),
+      frameWin
+    );
+    assert.equal(rec.iframe.parentNode, null, 'iframe torn down while frozen');
+    const frozenImg = rec.wrapper.querySelector('.giu-viewport')._shadow.querySelector('.giu-frozen-img');
+    assert.ok(frozenImg, 'static image rendered in shadow root');
+    assert.equal(M.hasLiveUi(blockRoot), true, 'frozen widget still counts as live UI');
+    M.healWidgets(true);
+    assert.equal(rec.iframe.parentNode, null, 'healWidgets does not unfreeze');
+
+    // Scroll back into view -> iframe re-attached, overlay stays until RENDER_OK
+    observerCallback([{ target: rec.wrapper, isIntersecting: true }]);
+    assert.ok(rec.iframe.parentNode, 'iframe restored on reactivation');
+    assert.equal(frozenImg.classList.contains('giu-frozen-overlay'), true);
+
+    win.dispatchMessage(
+      P.createMessage(P.MESSAGE_TYPES.BRIDGE_READY, { instanceId: rec.instanceId }),
+      frameWin
+    );
+    await Promise.resolve();
+    win.dispatchMessage(
+      P.createMessage(P.MESSAGE_TYPES.RENDER_OK, { instanceId: rec.instanceId, renderMs: 8 }),
+      frameWin
+    );
+    assert.equal(frozenImg.parentNode, null, 'frozen image removed after RENDER_OK');
+  } finally {
+    t.mock.timers.reset();
+    globalThis.document = prev.document;
+    globalThis.window = prev.window;
+    globalThis.Node = prev.Node;
+    globalThis.getComputedStyle = prev.getComputedStyle;
+    globalThis.IntersectionObserver = prev.IntersectionObserver;
   }
 });
