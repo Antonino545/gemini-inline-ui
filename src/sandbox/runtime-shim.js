@@ -269,13 +269,17 @@
     };
   }
 
+  function resolveSnapshotBg(target) {
+    var body = document.body;
+    var bg = target ? getComputedStyle(target).backgroundColor : '';
+    if (!bg || bg === 'rgba(0, 0, 0, 0)') bg = body ? getComputedStyle(body).backgroundColor : '';
+    if (!bg || bg === 'rgba(0, 0, 0, 0)') bg = document.documentElement ? getComputedStyle(document.documentElement).backgroundColor : '';
+    return bg && bg !== 'rgba(0, 0, 0, 0)' ? bg : '#0d0d12';
+  }
+
   function snapshot() {
     var target = findExportTarget();
-    var body = document.body;
-    var bg = getComputedStyle(target).backgroundColor;
-    if (!bg || bg === 'rgba(0, 0, 0, 0)') bg = getComputedStyle(body).backgroundColor;
-    if (!bg || bg === 'rgba(0, 0, 0, 0)') bg = getComputedStyle(document.documentElement).backgroundColor;
-    var finalBg = bg && bg !== 'rgba(0, 0, 0, 0)' ? bg : '#0d0d12';
+    var finalBg = resolveSnapshotBg(target);
 
     if (target.tagName === 'CANVAS') {
       try {
@@ -303,26 +307,62 @@
     );
   }
 
-  function exportPng() {
-    function run() {
-      snapshot()
-        .then(function (dataUrl) { post({ type: 'EXPORT_RESULT', dataUrl: dataUrl }); })
-        .catch(function (err) { post({ type: 'EXPORT_RESULT', error: String((err && err.message) || err || 'Export failed') }); });
-    }
-    if (window.htmlToImage) return run();
+  function viewportSnapshot() {
+    var target = document.body || document.documentElement;
+    var finalBg = resolveSnapshotBg(target);
+    var width = Math.max(1, window.innerWidth || (target ? target.clientWidth : 0) || 320);
+    var height = Math.max(1, window.innerHeight || lastHeight || measureHeight());
+    var ratio = Math.min(window.devicePixelRatio || 1, 2);
+    var restoreCanvases = freezeCanvases();
+    return window.htmlToImage.toPng(target, {
+      pixelRatio: ratio,
+      backgroundColor: finalBg,
+      width: width,
+      height: height
+    }).then(
+      function (url) { restoreCanvases(); return url; },
+      function (err) { restoreCanvases(); throw err; }
+    );
+  }
+
+  function withHtmlToImage(onReady, onError) {
+    if (window.htmlToImage) return onReady();
     var s = document.createElement('script');
     s.src = ${JSON.stringify(HTML_TO_IMAGE_URL)};
     s.integrity = ${JSON.stringify(HTML_TO_IMAGE_SRI)};
     s.crossOrigin = 'anonymous';
-    s.onload = run;
-    s.onerror = function () { post({ type: 'EXPORT_RESULT', error: 'Could not load the image exporter (offline or blocked).' }); };
+    s.onload = onReady;
+    s.onerror = function () { onError('Could not load the image exporter (offline or blocked).'); };
     document.head.appendChild(s);
+  }
+
+  function exportPng() {
+    withHtmlToImage(
+      function () {
+        snapshot()
+          .then(function (dataUrl) { post({ type: 'EXPORT_RESULT', dataUrl: dataUrl }); })
+          .catch(function (err) { post({ type: 'EXPORT_RESULT', error: String((err && err.message) || err || 'Export failed') }); });
+      },
+      function (msg) { post({ type: 'EXPORT_RESULT', error: msg }); }
+    );
+  }
+
+  function freezeSnapshot() {
+    withHtmlToImage(
+      function () {
+        viewportSnapshot()
+          .then(function (dataUrl) { post({ type: 'FREEZE_SNAPSHOT_RESULT', dataUrl: dataUrl }); })
+          .catch(function (err) { post({ type: 'FREEZE_SNAPSHOT_RESULT', error: String((err && err.message) || err || 'Snapshot failed') }); });
+      },
+      function (msg) { post({ type: 'FREEZE_SNAPSHOT_RESULT', error: msg }); }
+    );
   }
 
   window.addEventListener('message', function (event) {
     var d = event.data;
     if (event.source !== window.parent || !d || d.channel !== CHANNEL || d.instanceId !== INSTANCE_ID) return;
     if (d.type === 'EXPORT_PNG') exportPng();
+    else if (d.type === 'FREEZE_SNAPSHOT') freezeSnapshot();
   });
 })();
 </script>`;

@@ -169,7 +169,11 @@
         mountPayload(msg);
       } else if (msg.type === MESSAGE_TYPES.RELOAD && lastPayload) {
         mountPayload(lastPayload);
-      } else if (msg.type === MESSAGE_TYPES.EXPORT_PNG && currentInnerFrame && currentInnerFrame.contentWindow) {
+      } else if (
+        (msg.type === MESSAGE_TYPES.EXPORT_PNG || msg.type === MESSAGE_TYPES.FREEZE_SNAPSHOT) &&
+        currentInnerFrame &&
+        currentInnerFrame.contentWindow
+      ) {
         currentInnerFrame.contentWindow.postMessage(msg, '*');
       } else if (msg.type === MESSAGE_TYPES.EXPORT_HTML && lastStandaloneHtml) {
         postToHost(createMessage(MESSAGE_TYPES.EXPORT_HTML_RESULT, { instanceId, html: lastStandaloneHtml }));
@@ -207,7 +211,8 @@
         msg.type === MESSAGE_TYPES.RENDER_OK ||
         msg.type === MESSAGE_TYPES.RENDER_ERROR ||
         msg.type === MESSAGE_TYPES.STATE_SAVE ||
-        msg.type === MESSAGE_TYPES.EXPORT_RESULT
+        msg.type === MESSAGE_TYPES.EXPORT_RESULT ||
+        msg.type === MESSAGE_TYPES.FREEZE_SNAPSHOT_RESULT
       ) {
         postToHost(msg);
       }

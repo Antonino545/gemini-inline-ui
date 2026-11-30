@@ -42,7 +42,10 @@
     EXPORT_RESULT: 'EXPORT_RESULT',
     // Page -> sandbox: send back the rendered widget as a standalone HTML document.
     EXPORT_HTML: 'EXPORT_HTML',
-    EXPORT_HTML_RESULT: 'EXPORT_HTML_RESULT'
+    EXPORT_HTML_RESULT: 'EXPORT_HTML_RESULT',
+    // Page -> widget: capture a viewport-sized PNG snapshot before freezing an offscreen widget.
+    FREEZE_SNAPSHOT: 'FREEZE_SNAPSHOT',
+    FREEZE_SNAPSHOT_RESULT: 'FREEZE_SNAPSHOT_RESULT'
   });
 
   const MAX_EXPORT_HTML_CHARS = 8 * 1024 * 1024;
@@ -327,6 +330,7 @@
 
       case MESSAGE_TYPES.EXPORT_PNG:
       case MESSAGE_TYPES.EXPORT_HTML:
+      case MESSAGE_TYPES.FREEZE_SNAPSHOT:
         return { ok: true, value: data };
 
       case MESSAGE_TYPES.EXPORT_HTML_RESULT:
@@ -336,6 +340,7 @@
         return { ok: true, value: data };
 
       case MESSAGE_TYPES.EXPORT_RESULT:
+      case MESSAGE_TYPES.FREEZE_SNAPSHOT_RESULT:
         if (data.error !== undefined) {
           return typeof data.error === 'string'
             ? { ok: true, value: data }

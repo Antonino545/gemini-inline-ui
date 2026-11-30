@@ -139,3 +139,93 @@ test('a wrong mid-stream guess is cleared when the reply finishes, so the code s
     t.mock.timers.reset();
   }
 });
+
+test('detector.scan(dirtyContainers) scopes code, table, and flow scans to mutated containers', () => {
+  const r1 = makeReply();
+  const r2 = makeReply();
+  let r1TextReads = 0;
+  let r2TextReads = 0;
+  Object.defineProperty(r1.target, 'textContent', {
+    get() { r1TextReads += 1; return r1.state.text; }
+  });
+  Object.defineProperty(r2.target, 'textContent', {
+    get() { r2TextReads += 1; return r2.state.text; }
+  });
+
+  let docCodeQueries = 0;
+  let docResponseQueries = 0;
+  const doc = {
+    querySelector: () => null,
+    querySelectorAll: (sel) => {
+      if (sel === S.CODE_BLOCK || sel === S.PRE_CODE) docCodeQueries += 1;
+      if (sel === S.MODEL_RESPONSE) docResponseQueries += 1;
+      return [r1.container, r2.container];
+    }
+  };
+
+  withDocument(doc, () => {
+    const detector = createDetector({ onFlowReady: () => {}, onTableReady: () => {} });
+    // Initial full scan touches both containers.
+    detector.scan();
+    const r1ReadsAfterFirst = r1TextReads;
+    const r2ReadsAfterFirst = r2TextReads;
+    assert.ok(r1ReadsAfterFirst >= 1);
+    assert.ok(r2ReadsAfterFirst >= 1);
+    assert.equal(docCodeQueries, 2);
+    assert.equal(docResponseQueries, 1);
+
+    // Scoped scan only touches r2, never queries document for MODEL_RESPONSE or CODE_BLOCK.
+    r2.state.text = 'Updated second reply.';
+    detector.scan(new Set([r2.container]));
+    assert.equal(r1TextReads, r1ReadsAfterFirst, 'untouched historical container is not fingerprinted');
+    assert.ok(r2TextReads > r2ReadsAfterFirst, 'dirty container is scanned');
+    assert.equal(docCodeQueries, 2, 'document-wide code queries skipped');
+    assert.equal(docResponseQueries, 1, 'document-wide response queries skipped');
+  });
+});
+
+test('streamingFormatCached avoids re-running looksLikeStreamingInteractiveBlock on unchanged blocks', () => {
+  const origFn = globalThis.GeminiInlineUIProtocol.looksLikeStreamingInteractiveBlock;
+  let guessCalls = 0;
+  globalThis.GeminiInlineUIProtocol.looksLikeStreamingInteractiveBlock = (...args) => {
+    guessCalls += 1;
+    return origFn(...args);
+  };
+  delete require.cache[require.resolve('../src/content/detector.js')];
+  require('../src/content/detector.js');
+  const { createDetector: createDet } = globalThis.GeminiInlineUIDetector;
+
+  const state = { text: 'print("hello")' };
+  const label = { textContent: 'python' };
+  const codeEl = { get textContent() { return state.text; }, className: 'language-python', closest: () => null };
+  const blockRoot = {
+    nodeType: 1,
+    dataset: {},
+    querySelector: (sel) => (sel === S.CODE_IN_BLOCK ? codeEl : sel === S.LANGUAGE_LABELS[0] ? label : null),
+    closest: () => null
+  };
+  const stopBtn = { offsetParent: {} };
+  const doc = {
+    querySelector: (sel) => (sel === S.STOP_BUTTON ? stopBtn : null),
+    querySelectorAll: (sel) => (sel === S.CODE_BLOCK ? [blockRoot] : []),
+    contains: () => true
+  };
+
+  try {
+    withDocument(doc, () => {
+      const detector = createDet({});
+      detector.scan();
+      detector.scan();
+      detector.scan();
+      assert.equal(guessCalls, 1, 'unchanged python block only checked once while streaming');
+
+      state.text = 'print("hello world")';
+      detector.scan();
+      assert.equal(guessCalls, 2, 're-evaluated when text changes');
+    });
+  } finally {
+    globalThis.GeminiInlineUIProtocol.looksLikeStreamingInteractiveBlock = origFn;
+    delete require.cache[require.resolve('../src/content/detector.js')];
+    require('../src/content/detector.js');
+  }
+});

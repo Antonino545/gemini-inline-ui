@@ -299,17 +299,60 @@
     return !node || !node.closest(OWN_UI_SELECTOR);
   }
 
-  function scheduleScan() {
+  const pendingDirtyContainers = new Set();
+  let pendingFullScan = false;
+
+  function recordGeminiMutations(records) {
+    let sawGemini = false;
+    for (let i = 0; i < records.length; i += 1) {
+      const record = records[i];
+      if (!isGeminiMutation(record)) {
+        continue;
+      }
+      sawGemini = true;
+      if (pendingFullScan) {
+        continue;
+      }
+      let hasRemovedIframe = false;
+      for (let j = 0; j < record.removedNodes.length; j += 1) {
+        if (record.removedNodes[j].nodeName === 'IFRAME') {
+          hasRemovedIframe = true;
+          break;
+        }
+      }
+      if (hasRemovedIframe) {
+        pendingFullScan = true;
+        continue;
+      }
+      const node = record.target.nodeType === Node.ELEMENT_NODE ? record.target : record.target.parentElement;
+      const container = node && node.closest ? node.closest(S.MODEL_RESPONSE) : null;
+      if (container) {
+        pendingDirtyContainers.add(container);
+      } else {
+        // Mutation outside/above a response container (e.g. new turn added, chat switched).
+        pendingFullScan = true;
+      }
+    }
+    return sawGemini;
+  }
+
+  function scheduleScan(forceFull) {
+    if (forceFull) {
+      pendingFullScan = true;
+    }
     if (stopIfOrphaned() || scanTimer) {
       return;
     }
     scanTimer = setTimeout(() => {
       scanTimer = null;
+      const dirty = pendingFullScan ? undefined : Array.from(pendingDirtyContainers);
+      pendingFullScan = false;
+      pendingDirtyContainers.clear();
       refreshAppearanceForScan();
       if (mountMod.healWidgets) {
         mountMod.healWidgets();
       }
-      detector.scan();
+      detector.scan(dirty);
       checkSelectorHealth();
       if (mountMod.pruneDetachedWidgets) {
         mountMod.pruneDetachedWidgets();
@@ -346,7 +389,7 @@
     const observer = new MutationObserver((records) => {
       // Our own widgets update their status text and size constantly; those changes can
       // never reveal a new Gemini code block, so they should not trigger a full rescan.
-      if (records.some(isGeminiMutation)) {
+      if (recordGeminiMutations(records)) {
         scheduleScan();
       }
     });
@@ -359,12 +402,19 @@
 
     // Gemini switches light/dark by changing classes/styles on <body>/<html>, which the
     // subtree observer above does not report; the OS preference can change too.
-    const themeObserver = new MutationObserver(() => {
-      if (!stopIfOrphaned()) applySettingsToDom();
+    // Also watch <html lang> so a UI language switch triggers a rescan.
+    const themeObserver = new MutationObserver((records) => {
+      if (stopIfOrphaned()) return;
+      if (records.some((r) => r.attributeName !== 'lang')) {
+        applySettingsToDom();
+      }
+      if (records.some((r) => r.attributeName === 'lang')) {
+        scheduleScan(true);
+      }
     });
     observers.push(themeObserver);
     themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme'] });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme', 'lang'] });
     if (window.matchMedia) {
       window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applySettingsToDom());
     }
@@ -379,7 +429,7 @@
       if (mountMod.healWidgets) {
         mountMod.healWidgets(true);
       }
-      scheduleScan();
+      scheduleScan(true);
     });
   });
 })();
