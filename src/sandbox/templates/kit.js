@@ -39,8 +39,12 @@
   .giu-meter > span { display: block; height: 8px; border-radius: 99px; background: #262338; overflow: hidden; }
   .giu-meter i { display: block; height: 100%; border-radius: 99px; background: #8b5cf6; }
   .giu-svg { display: block; width: 100%; height: auto; background: #11111a; border: 1px solid #262338; border-radius: 12px; }
-  .giu-svg text { fill: #ececf1; font-size: 12px; font-family: inherit; }
-  .giu-flow { fill: none; stroke-dasharray: 8 8; animation: giu-flow var(--speed, 0.8s) linear infinite; }
+  /* Only what the author left open: a CSS rule would beat fill="..." and font-size="...". */
+  .giu-svg:not([font-size]) { font-size: 12px; }
+  .giu-svg text:not([fill], [fill] *) { fill: #ececf1; }
+  .giu-flow:not([fill]) { fill: none; }
+  .giu-flow:not([stroke-dasharray]) { stroke-dasharray: 8 8; }
+  .giu-flow { animation: giu-flow var(--speed, 0.8s) linear infinite; }
   @keyframes giu-flow { to { stroke-dashoffset: -16; } }
   @media (prefers-reduced-motion: reduce) { .giu-flow { animation: none; } }
   .giu-app { display: flex; flex-direction: column; gap: 18px; }
@@ -501,7 +505,9 @@
       const all = datasets.map(function (_, i) { return i; });
       const groups = jsType === 'bar' || jsType === 'line' ? groupByUnit(datasets, unitOfLabel) : [all];
       const styled = datasets.map(function (d, i) {
-        const c = color(d.color) || PALETTE[i % PALETTE.length];
+        // Chart.js names are what Gemini knows best.
+        const given = d.color || d.borderColor;
+        const c = color(typeof given === 'string' ? given : '') || PALETTE[i % PALETTE.length];
         return {
           label: d.label,
           data: d.data,

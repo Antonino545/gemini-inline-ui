@@ -1107,3 +1107,68 @@ test('every format example in the Skill is accepted by its parser', () => {
     });
   }
 });
+
+test('tidy: labels leave what they cover and stay where they were right', () => {
+  const view = [0, 0, 400, 200];
+  const t = (x, y, w = 60, h = 12) => ({ x, y, w, h });
+  const cover = (a, b) => Math.max(0, (a.w + b.w) / 2 - Math.abs(a.x - b.x)) * Math.max(0, (a.h + b.h) / 2 - Math.abs(a.y - b.y));
+  const moved = (texts, boxes = [], points = []) => T.labelMoves(texts, boxes, points, view).map((m, i) => ({ ...texts[i], x: texts[i].x + m.dx, y: texts[i].y + m.dy, dx: m.dx, dy: m.dy }));
+  // Free, or inside its own box: untouched.
+  const box = { x: 100, y: 100, w: 100, h: 40 };
+  assert.deepEqual(moved([t(100, 100), t(300, 50)], [box]).map((m) => [m.dx, m.dy]), [[0, 0], [0, 0]]);
+  // Two texts on top of each other.
+  const [a, b] = moved([t(200, 100), t(205, 102)]);
+  assert.ok(cover(a, b) < 60);
+  // On the edge of a shape that isn't its own.
+  const [edge] = moved([t(168, 100)], [box]);
+  assert.ok(cover(edge, box) < 80);
+  // Cut off by the frame.
+  const [cut] = moved([t(390, 100)]);
+  assert.ok(cut.x + cut.w / 2 <= 401);
+  // Struck through by a line.
+  const line = Array.from({ length: 50 }, (_, i) => ({ x: i * 8, y: 100 }));
+  const [off] = moved([t(200, 100)], [], line);
+  assert.ok(Math.abs(off.y - 100) >= 5);
+  // A background is not an obstacle, and a moved label goes back when its place is free again.
+  assert.deepEqual(moved([t(200, 100)], [{ x: 200, y: 100, w: 400, h: 200 }]).map((m) => [m.dx, m.dy]), [[0, 0]]);
+  assert.deepEqual(T.labelMoves([{ ...t(200, 100), dx: 20, dy: 9 }], [], [], view), [{ dx: 0, dy: 0 }]);
+});
+
+test('tidy: only pages with drawings get it', () => {
+  const insert = (html, head) => html.replace('<head>', () => `<head>${head}`);
+  assert.equal(T.addTidy('<p>x</p>', insert), '<p>x</p>');
+  assert.match(T.addTidy('<svg></svg>', insert), /^<script>[\s\S]*labelMoves[\s\S]*<svg><\/svg>$/);
+  inlineScripts(T.addTidy('<svg></svg>', insert)).forEach((js) => assert.doesNotThrow(() => new vm.Script(js)));
+});
+
+test('scene: a label hidden by a later shape moves out of its box', () => {
+  const { labels } = layoutOf({ shapes: [{ box: [0, 0, 120, 60], label: 'Bob' }, { box: [40, 20, 30, 120], color: 'cyan' }] });
+  const bob = labels.find((l) => l.lines[0] === 'Bob');
+  assert.ok(bob.y < 0 || bob.x < 0 || bob.x > 120 || bob.y > 60);
+});
+
+test('tidy: a redrawn label is recognised by its words, whatever its numbers', () => {
+  assert.deepEqual(T.labelKeys(['v = 1.20 m/s', 'f_d', 'f_d']), T.labelKeys(['v = -0.8 m/s', ' f_d ', 'f_d']));
+  assert.equal(new Set(T.labelKeys(['a', 'a', 'b'])).size, 3);
+});
+
+test('tidy: of two labels in one box the one in the middle keeps it', () => {
+  const box = { x: 100, y: 100, w: 160, h: 30 };
+  const texts = [{ x: 100, y: 100, w: 90, h: 12 }, { x: 60, y: 96, w: 60, h: 10 }];
+  const moves = T.labelMoves(texts, [box], [], [0, 0, 400, 200]);
+  assert.deepEqual(moves[0], { dx: 0, dy: 0 });
+  assert.ok(Math.abs(96 + moves[1].dy - 100) >= 15 || Math.abs(60 + moves[1].dx - 100) > 100);
+});
+
+test('giu kit: the author’s SVG colours and sizes win over the kit', () => {
+  const css = T.addKit('<svg class="giu-svg"></svg>', insert);
+  assert.doesNotMatch(css, /\.giu-svg text\s*\{/);
+  assert.match(css, /\.giu-svg text:not\(\[fill\]/);
+});
+
+test('html pages: formulas still work on a kit page with a drawing', () => {
+  const code = '<svg class="giu-svg"><text>f_d = 2</text></svg>';
+  const page = T.addTidy(T.addHtmlMath(T.addKit(code, insert), insert), insert);
+  assert.match(page, /renderPlainMath/);
+  assert.match(page, /labelMoves/);
+});
