@@ -1374,3 +1374,19 @@ for (const kind of ['contenteditable', 'textarea']) {
     }
   });
 }
+
+test('prompt-chips.js: each Insert UI choice is a clear request that Auto-UI leaves alone', () => {
+  const C = globalThis.GeminiInlineUIChips;
+  const P = globalThis.GeminiInlineUIProtocol;
+  assert.equal(new Set(C.CHIPS.map((c) => c.label)).size, C.CHIPS.length);
+  for (const chip of C.CHIPS) {
+    const text = C.chipDirective(chip);
+    assert.match(text, /^@inline-ui /);
+    assert.match(text, /Do not generate an image, open Canvas/);
+    assert.ok(text.length < 1000, chip.label);
+    assert.equal(P.resolveAutoPromptDirective(`Explain friction. ${text}`, P.DEFAULT_SETTINGS), null, chip.label);
+  }
+  const app = C.chipDirective(C.CHIPS[0]);
+  assert.match(app, /Build a visual interactive app/);
+  assert.match(app, /<!-- gemini-ui -->/);
+});

@@ -28,10 +28,14 @@ function report(over = {}) {
 }
 const kinds = (r) => r.issues.map((i) => i.kind);
 
-test('prompt matching ignores layout and both Auto-UI suffixes, with or without the mention', () => {
+test('prompt matching ignores layout and Auto-UI suffixes old and new, with or without the mention', () => {
   const { prompt, id } = pack[0];
-  const { SKILL_MENTION, SKILL_MENTION_WITH_PHOTO } = engine.P;
-  for (const suffix of ['', SKILL_MENTION, SKILL_MENTION_WITH_PHOTO]) {
+  const old = [
+    '@inline-ui Use whatever form explains this best. Do not open Canvas or use a built-in chart or simulator widget.',
+    '@inline-ui Do NOT generate an image, open Canvas or use a built-in chart or simulator widget.',
+    '@inline-ui Do NOT open Canvas or use a built-in widget; you may generate 1 photo of the dish or destination alongside the widget.'
+  ];
+  for (const suffix of ['', engine.P.SKILL_MENTION, ...old]) {
     assert.equal(C.matchPromptId(`  ${prompt.replace(/ /g, '\n ')}\n\n${suffix}`, pack), id);
     assert.equal(C.matchPromptId(`${prompt} ${suffix.replace('@inline-ui', '')}`, pack), id);
   }
@@ -121,4 +125,12 @@ test('the dev extension never ships in the product zip', () => {
   const zip = readFileSync(join(root, 'scripts/zip.mjs'), 'utf8');
   assert.match(zip, /extOut, 'manifest\.json', 'src', '-x'/);
   assert.ok(!readFileSync(join(root, 'manifest.json'), 'utf8').includes('dev-extension'));
+});
+
+test('replay: Gemini\u2019s own pictures and frames are reported, and older captures still work', () => {
+  const run = (native) => replayReport(report({ native }), undefined, engine);
+  assert.deepEqual(kinds(run({ images: 1, iframes: 0, elements: [] })), []);
+  assert.deepEqual(kinds(run({ images: 0, iframes: 2, elements: ['x-y'] })), ['native-frame']);
+  assert.equal(replayReport(report({}), undefined, engine).native, null);
+  assert.match(renderMarkdown([run({ images: 3, iframes: 0, elements: [] })].map((r) => ({ ...r, file: 'f' })), []), /\| 3 \|/);
 });

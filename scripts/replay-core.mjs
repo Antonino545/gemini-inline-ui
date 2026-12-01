@@ -102,6 +102,10 @@ export function replayReport(report, promptEntry, engine) {
     .forEach((w) => add('fail', 'live-error', `${w.badge}: ${w.error}`));
   if (report.stuckCards > 0) add('fail', 'stuck-card', `${report.stuckCards} loading card(s) left after the reply ended`);
 
+  // Older captures don't have it.
+  const native = isObject(report.native) ? report.native : null;
+  if (native && native.iframes > 0) add('warn', 'native-frame', `${native.iframes} embedded frame(s) of Gemini's own: Canvas or a built-in simulator?`);
+
   const detected = blocks.map((b) => b.format).filter(Boolean);
   const expect = promptEntry ? promptEntry.expect : null;
   if (expect && expect.length === 0) {
@@ -127,6 +131,7 @@ export function replayReport(report, promptEntry, engine) {
     text: report.text,
     tables: report.tables,
     otherWidgets: report.otherWidgets,
+    native,
     issues,
     failed: issues.some((x) => x.level === 'fail')
   };
@@ -144,10 +149,10 @@ export function renderMarkdown(results, skipped) {
     '',
     `${results.length} replayed, ${results.filter((r) => r.failed).length} failed, ${skipped.length} skipped.`,
     '',
-    '| ID | Saved | Expected | Detected | Live | Replay | Result | Issues |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| ID | Saved | Expected | Detected | Images | Live | Replay | Result | Issues |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...results.map((r) =>
-      [r.id, r.capturedAt, expected(r.expect), r.detected.join(', ') || 'none', live(r), replay(r), r.failed ? 'FAIL' : 'ok',
+      [r.id, r.capturedAt, expected(r.expect), r.detected.join(', ') || 'none', r.native ? String(r.native.images) : '-', live(r), replay(r), r.failed ? 'FAIL' : 'ok',
         r.issues.map((x) => `${x.level} ${x.kind}: ${x.detail}`).join('; ') || '-']
         .map(cell).join(' | ')
     ).map((row) => `| ${row} |`)

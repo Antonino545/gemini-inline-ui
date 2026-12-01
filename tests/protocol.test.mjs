@@ -407,11 +407,12 @@ test('resolveAutoPromptDirective: on by default; inserts only @inline-ui without
   assert.equal(resolveAutoPromptDirective("Fammi un'analisi dei mercati globali", DEFAULT_SETTINGS), protocol.SKILL_MENTION);
   assert.equal(resolveAutoPromptDirective('Fammi un quiz sui controlli automatici', DEFAULT_SETTINGS), null);
   assert.equal(resolveAutoPromptDirective("Fammi un'analisi dei mercati globali @inline-ui", DEFAULT_SETTINGS), null);
+  assert.equal(resolveAutoPromptDirective("Fammi un'analisi dei mercati. Do not open Canvas.", DEFAULT_SETTINGS), null);
   assert.equal(resolveAutoPromptDirective('Ciao', DEFAULT_SETTINGS), null);
   assert.equal(resolveAutoPromptDirective('What is 2+2?', DEFAULT_SETTINGS), null);
   assert.equal(resolveAutoPromptDirective("Fammi un'analisi dei mercati globali", { ...DEFAULT_SETTINGS, autoUiPrompt: false }), null);
-  assert.equal(resolveAutoPromptDirective('Organizza un viaggio di 5 giorni in Giappone', DEFAULT_SETTINGS), protocol.SKILL_MENTION_WITH_PHOTO);
-  assert.equal(resolveAutoPromptDirective('Dammi la ricetta della pasta alla carbonara', DEFAULT_SETTINGS), protocol.SKILL_MENTION_WITH_PHOTO);
+  assert.equal(resolveAutoPromptDirective('Organizza un viaggio di 5 giorni in Giappone', DEFAULT_SETTINGS), protocol.SKILL_MENTION);
+  assert.equal(resolveAutoPromptDirective('Dammi la ricetta della pasta alla carbonara', DEFAULT_SETTINGS), protocol.SKILL_MENTION);
 });
 
 test('parsePlotSpec: validates function plots and Bode plots', () => {

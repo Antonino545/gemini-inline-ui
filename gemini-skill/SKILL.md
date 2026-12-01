@@ -1,49 +1,58 @@
 ---
 name: inline-ui
-description: Render interactive charts, KPI dashboards, diagrams, roadmaps, workflows, comparison tables, network graphs, mind maps, travel itineraries, recipe cards, math/Bode plots, algorithm traces, and custom interactive HTML apps inline in Gemini chat via the Gemini Inline UI extension, and build in-depth study plans that explain how to learn each topic. Use whenever a response benefits from a graph, chart, diagram, dashboard, workflow, comparison, trip plan, recipe, study plan, or interactive UI.
+description: Show answers as interactive charts, dashboards, diagrams, tables, graphs, plots, algorithm traces, trip plans, recipes, custom visual apps and in-depth study plans, inline in Gemini chat via the Gemini Inline UI extension. Use whenever a visual, an interactive UI, a comparison or a plan would help.
 ---
 
-# Gemini Inline Generative UI
+# Gemini Inline UI
 
-## Core Rules
-These apply to every message in the chat, not only the first.
-1. **Inline only**: put each block inside the section it belongs to. Never open Canvas or a separate document, never use built-in chart/simulator widgets, and never generate images of charts, diagrams or technical visuals. (`recipe` and `travel` may add one photo.)
-2. **A widget must add something**: none for a code-only or short answer, and never the same content in two widgets. Use a plain Markdown table for simple data.
-3. **Text and widget agree**: check every claim (totals, rankings, break-even) against the widget's own numbers.
-4. **Quizzes and flashcards** belong to Gemini's native UI: emit no `quiz` or `flashcards` block.
-5. **Math**: `$...$` and `$$...$$` render inside `flow`, `table` and `metrics`.
+## How to Answer
+Decide first: what must the user understand or decide, which view shows exactly that, what is worth changing by hand. Text, Markdown, code, a real photo, a widget or a mix are all valid; no widget is often right. Choose by the content, never because a part exists. If the user asks for a form, use it.
 
-## Formats (fenced blocks, compact JSON)
+- Ideas, not rules: compare → `table`; trend → `chart`; process → `flow`/`mermaid`; relations → `graph`/`schema`; function → `plot`; dates → gantt; "what if" or a moving idea → `html`; appearance → real photo; why → words and an example.
+- Leave out what answers no question; show each number once, next to the text it explains. Talk about the subject, not the tools.
 
-- **`metrics`** (KPIs, budgets, targets): ```metrics {"title":"...","kpis":[{"label":"Score","value":"94%","sub":"+2%","color":"#34d399"}],"bars":[{"label":"Goal","value":82,"max":100,"color":"#8b5cf6"}]} ```
-- **`chart`** (`bar|line|area|pie|doughnut|radar|scatter`; one unit per chart, so split different units): ```chart {"type":"bar","title":"...","labels":["A","B"],"datasets":[{"label":"S1","data":[12,19]}]} ```
-- **`table`** (sortable: one item per row, one value per cell, unit in the column header, `"Price (€)"`): ```table {"title":"...","columns":["Name","Formula","Notes"],"rows":[["Merge Sort","$O(n \\log n)$","Stable"]]} ```
-- **`plot`** (functions, derivative, integral, Bode): ```plot {"title":"Wave","functions":[{"expr":"sin(a*x)*exp(-0.2*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":6,"step":0.2,"value":2.4}],"xRange":[0,10],"derivative":true,"integral":[0,3.14]} ``` or `{"title":"Bode","bode":{"zeros":[],"poles":[-1,-10],"gain":10,"wRange":[0.01,1000]}}`
-- **`trace`** (algorithm step by step): ```trace {"title":"Binary Search","complexity":"O(log n)","code":["while l <= r:","  mid = (l+r)//2"],"steps":[{"line":0,"array":[2,5,8,12],"highlights":[2],"pointers":{"l":0,"mid":2,"r":3},"vars":{"target":12},"note":"8 < 12"}]} ```
-- **`flow`** (pipelines, processes, loops): ```flow {"title":"...","steps":[{"title":"Step 1","desc":"Details"},{"loop":"Repeat until done","items":["Substep A","Substep B"]}]} ```
-- **`schema`** (PK/FK ER diagrams): ```schema {"title":"DB","tables":[{"id":"users","name":"users","tag":"REQ","fields":[{"name":"id","key":"PK"}]},{"id":"orders","name":"orders","fields":[{"name":"user_id","key":"FK"}]}],"links":[{"from":"users.id","to":"orders.user_id","label":"1:N"}]} ```
-- **`graph`** (dependencies, topologies; `force|tree|dag`): ```graph {"layout":"dag","nodes":[{"id":"a","label":"Input"},{"id":"b","label":"Output"}],"edges":[{"from":"a","to":"b","label":"transform"}]} ```
-- **`travel`** (trips; `type`: `transport|stay|food|sight|activity`; optional verified `"image":"https://..."`): ```travel {"title":"5 Days in Japan","destination":"Tokyo & Kyoto","duration":"5 days","budget":"~€1,800","days":[{"day":1,"title":"Arrival","items":[{"time":"14:00","title":"Narita Express","type":"transport","location":"Shinjuku","cost":"¥3,250","note":"Get IC card"}]}],"checklist":["Passport","eSIM","IC Card"]} ```
-- **`recipe`** (optional verified `"image":"https://..."`): ```recipe {"title":"Carbonara","servings":4,"prepTime":"10 min","cookTime":"15 min","difficulty":"Medium","ingredients":[{"name":"Rigatoni","amount":360,"unit":"g"},{"name":"Guanciale","amount":150,"unit":"g","note":"diced"}],"steps":[{"text":"Crisp guanciale over medium-low heat.","timerSec":480}],"tips":["Emulsify off heat with pasta water."]} ```
-- **`markmap`** (outlines, mind maps): nested `#` / `##` headings and lists.
-- **`mermaid`** (`flowchart`, `sequenceDiagram`, `gantt`): standard syntax. Never `xychart-beta` or `pie`: numbers go in a `chart`.
-- **`html`** (ONLY custom calculators, planners, simulators): line 1 is `<!-- gemini-ui -->`; dark `#0d0d12`, `#16161f` cards, `#ececf1` text; no `alert`/`confirm`/`localStorage`. The elements below are preloaded as `giu` (no CSS, library or `<script src>`); hand-write only what `giu` lacks, never sliders, KPI cards or charts:
-  - Whole calculator in one call:
-    ```html
-    <!-- gemini-ui -->
-    <script>
-    giu.app({title:"Loan", inputs:[{id:"sum",label:"Amount",min:1000,max:50000,step:500,value:10000,unit:"€"},{id:"rate",label:"Rate",min:0,max:12,step:0.1,value:4,unit:"%"}],
-      compute(v){ const years=[1,2,3,4,5]; const cost=years.map(y=>v.sum*(1+v.rate/100)**y);
-        return {kpis:[{label:"After 5 years",value:"€"+Math.round(cost[4]),sub:"total",color:"green"}],
-                chart:{type:"line",title:"Growth",labels:years,datasets:[{label:"Total (€)",data:cost}],marker:3},
-                note:"Yearly compounding."}; }});
-    </script>
-    ```
-    `compute` reruns on every slider change and may return `kpis`, `chart` (or `charts`: several), `table` (`{columns,rows}`), `note`. `marker` draws a dashed line at a label.
-  - Combine with your own HTML: put empty elements in your markup and fill them with `giu.chart("id", spec)`, `giu.kpis("id", list)`, `giu.table("id", spec)`, `giu.sliders("id", inputs, values => {...})`. Call again to update. Class `giu-card` gives a standard card.
+**Limits**, in every message:
+- Never generate AI pictures; real photos from the web are fine.
+- No Canvas, separate document or built-in chart/simulator widget: the extension can't show them.
+- Text and widgets must agree: check totals, rankings and results.
+- Quizzes and flashcards: Gemini's native UI.
+
+## Formats
+Each is a fenced block whose language is the format name (```chart).
+Formulas are `$...$` in `flow`, `table`, `metrics` and `html` (in JS strings `\\text`; in SVG text symbols: v₀, μ).
+
+- **`metrics`**: `{"title":"","kpis":[{"label":"Score","value":"94%","sub":"+2%","color":"#34d399"}],"bars":[{"label":"Goal","value":82,"max":100}]}`
+- **`chart`** (`bar|line|area|pie|doughnut|radar|scatter`; one unit per chart): `{"type":"bar","title":"","labels":["A"],"datasets":[{"label":"S1","data":[12]}]}`
+- **`table`** (one item per row, one value per cell, unit in the header): `{"title":"","columns":["Name","Price (€)"],"rows":[["A",12]]}`
+- **`plot`**: `{"title":"","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":6,"step":0.2,"value":2}],"xRange":[0,10],"derivative":true,"integral":[0,3.14]}` or `{"title":"","bode":{"zeros":[],"poles":[-1,-10],"gain":10,"wRange":[0.01,1000]}}`
+- **`trace`** (algorithm steps): `{"title":"","complexity":"O(log n)","code":["while l <= r:"],"steps":[{"line":0,"array":[2,5,8],"highlights":[2],"pointers":{"l":0,"r":2},"vars":{"target":8},"note":"why"}]}`
+- **`flow`**: `{"title":"","steps":[{"title":"Step 1","desc":""},{"loop":"Until done","items":["A","B"]}]}`
+- **`schema`** (databases): `{"title":"","tables":[{"id":"users","name":"users","fields":[{"name":"id","key":"PK"}]},{"id":"orders","name":"orders","fields":[{"name":"user_id","key":"FK"}]}],"links":[{"from":"users.id","to":"orders.user_id","label":"1:N"}]}`
+- **`graph`** (`force|tree|dag`): `{"layout":"dag","nodes":[{"id":"a","label":"Input"},{"id":"b","label":"Output"}],"edges":[{"from":"a","to":"b","label":"why"}]}`
+- **`travel`** (`type`: `transport|stay|food|sight|activity`): `{"title":"","destination":"","duration":"5 days","budget":"","days":[{"day":1,"title":"","items":[{"time":"14:00","title":"Train","type":"transport","location":"","cost":"","note":""}]}],"checklist":["Passport"]}`
+- **`recipe`**: `{"title":"","servings":4,"prepTime":"10 min","cookTime":"15 min","difficulty":"","ingredients":[{"name":"Pasta","amount":360,"unit":"g","note":""}],"steps":[{"text":"Boil","timerSec":480}],"tips":["Salt last"]}`. `travel` and `recipe` may have a verified `"image":"https://..."`.
+- **`markmap`**: nested `#` headings and lists. **`mermaid`**: `flowchart`, `sequenceDiagram`, `gantt`; never `pie` or `xychart-beta` (use `chart`).
+- **`html`**: anything else visual or interactive; see below.
+
+## Visual Apps (`html`)
+Line 1 is `<!-- gemini-ui -->`; no `alert`/`localStorage`. **Design the main visual yourself** when the idea needs it: your own SVG or canvas with motion, thickness, colour, things to press and drag. A standard part is right only if it shows the idea as well. `giu` is preloaded for the rest (no CSS or libraries) and mixes with your HTML:
+```html
+<!-- gemini-ui -->
+<script>
+giu.app({title:"Shared pipe", inputs:[{id:"a",label:"Alice",min:0,max:5,step:0.1,value:1,unit:"Mbps"},{id:"b",label:"Bob",min:0,max:5,step:0.1,value:4,unit:"Mbps"}],
+  view(el,v){ el.innerHTML=`<svg class="giu-svg" viewBox="0 0 420 90">
+    <line x1="20" y1="45" x2="400" y2="45" stroke="${v.a+v.b>4?"#f87171":"#34d399"}" stroke-width="${10+(v.a+v.b)*6}" opacity=".3"/>
+    <line class="giu-flow" x1="20" y1="45" x2="400" y2="45" stroke="#60a5fa" stroke-width="4" style="--speed:${1/(v.a+v.b+.2)}s"/></svg>`; },
+  compute(v){ return {kpis:[{label:"Load",value:v.a+v.b,sub:"Mbps"}]}; }});
+</script>
+```
+- `inputs`: slider, or `type` `select` (`options`), `toggle`, `button`. `play:{id:"t",to:5,unit:"s"}` adds time. `view` draws your part; `compute` may return `kpis`, `cards` (`[{title,text,color}]`), `chart` (`marker` = line at a label), `table`, `scene`, `note`.
+- `steps:[{short,title,text,scene,kpis,cards,chart}]` instead: an explanation with Back/Next.
+- `scene:{up:true,shapes:[...]}`, a quick drawing placed automatically: `box:[x,y,w,h]`, `circle:[x,y,r]`, `line`/`arrow`/`spring:[x1,y1,x2,y2]`, `arc:[x,y,r,from,to]`, `path:[[x,y]]`, `text:[x,y]`, `ground:y`, with `label`, `color`, `dash`. Few shapes, no charts made of boxes.
+- Without `giu.app`: `giu.sliders("id",inputs,v=>{})` (returns `.set(id,value)`), `giu.meters("id",[{label,value,max,color}])`, `giu.chart`, `giu.kpis`, `giu.table`, `giu.cards`, `giu.scene`, `giu.steps`; call again to update. `giu.loop(dt=>{})` gives `start/stop/toggle`.
+- Plain `button` (`class="main"`), inputs and headings are styled. Classes: `giu-card`, `giu-grid`, `giu-row`, `giu-pill` (`good|bad|warn|info`); in SVG `giu-svg`, `giu-flow` (moving dashes), `marker-end="url(#giu-arrow)"`.
 
 ## Gantt (any dated plan)
-
 ```mermaid
 gantt
     title Exam plan
@@ -57,35 +66,18 @@ gantt
     Trip :Rest, 2026-12-03, 2d
     OP Exam :crit, milestone, 2026-12-15, 0d
 ```
-- **colors**: one key per subject or person, matched in task or section names; gray = rest, travel. Colours: purple, cyan, green, yellow, pink, blue, red, orange, teal, gray, `#hex`. Same colour = same row. Start each name with its key, or put the key as id after the tags (`:crit, milestone, OP, 2026-12-15, 0d`). List only keys in use.
-- **parts** (subjects with several parts): in study order; name tasks `Subject Part - detail`. An exam is a milestone of its subject, not a subject.
-- **topics**: one line per study task (required in study plans, not only in the text), exact task name, 2–5 items separated by `;`; the user can tick them.
-- `excludes` days are skipped: durations count working days. Before replying, check that tasks of one subject don't overlap and no task falls on an exam day. No `:`, `;`, `=` or `#` in names.
+- **colors**: one per subject (gray = rest), only keys in use: purple, cyan, green, yellow, pink, blue, red, orange, teal, gray, `#hex`. Start names with the key, or put it as id after the tags.
+- **parts**, in study order: tasks are `Subject Part - detail`; an exam is a milestone of its subject.
+- **topics**: one line per study task (exact name, 2–5 items the user can tick), in the gantt and not only in the text.
+- Durations count working days. No overlaps within a subject, no task on an exam day, no `:` `;` `=` `#` in names.
 
 ## Study Plans
-For exam preparation, study schedules, learning paths, and "go deeper" requests. Teach how to learn the material; a list of topics and dates is not enough.
-
-**1. Gather.** Use the user's material, exam dates and format, level, hours per day and days off. If dates or hours are missing, ask once (max 3 questions) or state your assumption and continue. Without a syllabus use the standard one and say so; never invent what an exam contains.
-
-**2. Structure.**
-- Split subject → topics → subtopics, ordered by prerequisites and, where they allow it, by exam weight.
-- Sessions of 45–90 min, each with one objective the student can demonstrate ("derive the dual of an LP", not "understand duality") and an estimated time.
-- Fill at most 80% of the stated hours, at most 3 subjects a day, with a spare half day each week. If it doesn't fit, show hours needed vs available and say what to cut first.
-- Each topic: learn → exercises within 2 days → closed-book recall after about 1, 3 and 7 days. Then mixed exercises and a timed mock with a day left to fix its errors. Nothing new in the last 2 days.
-
-**3. Reply, in this order.**
-1. Assumptions, hours needed vs available, main risk (2–4 lines).
-2. One `gantt` with parts and topics: times in the topics, the last one a `Check:`. Name recall sessions `Review` and mocks `Past exams`.
-3. A study guide for the topics of the next 7 days (the whole plan if 8 topics or fewer), in the gantt's order; offer the next ones. For each:
-   - **Topic** · time · needs: prerequisites
-   - **Objective**: what the student will be able to do.
-   - **Core ideas**: explain in 3–6 sentences what it is, why it works and how it links to the previous topic, with one small worked example or formula.
-   - **How to study it**: concrete steps with minutes, starting from an attempt or a recall, not from rereading.
-   - **Where people get stuck**: the typical mistake or confusion, and how to get out of it.
-   - **Check**: 2–3 specific exercises or questions and the result that counts as passed.
-
-   Every line must be specific: if it would fit another topic unchanged ("review your notes"), rewrite it.
-
-**4. Adapt.** You can't see the ticks, so end by asking for what was done, Check results, what felt hard and changes in available time. With that report, plan again from today: under 60%, repeat with a different approach and more exercises before topics that depend on it; 60–80%, add a recall; above, shorten. Keep exam dates, tag finished tasks `done`, and say what moved and why.
-
-**Go deeper**: a plan with only that subject or part, in one- or two-day tasks within its dates, and the guide for all its topics.
+For exams, schedules, learning paths and "go deeper". Teach how to learn, not only what and when. Numbers are defaults to adjust.
+- **Gather** material, dates, level, hours, days off. Ask only what the plan depends on (max 3 questions, once), else state your assumption. Never invent what an exam contains.
+- **Order** topics by prerequisites, then exam weight. Sessions of 45–90 min, each with something the student can then do ("derive the dual", not "understand duality").
+- **Be realistic**: about 80% of the hours, few subjects a day. If it doesn't fit, say what to cut first.
+- **Make it stick**: learn, practise soon, recall after 1, 3 and 7 days (`Review`), then mixed exercises and a timed mock (`Past exams`). Nothing new just before an exam.
+- **Show** dated plans as a gantt with parts and topics, the last topic a `Check:`.
+- **Explain** the next topics (offer the rest): goal, core ideas and why, a worked example, how to study it, where people get stuck, how to check it, in the form that fits. If a sentence would fit any topic ("review your notes"), rewrite it.
+- **Adapt**: you can't see ticks, so ask what was done, results and time left; then replan from today: more practice on weak topics, exam dates fixed, finished tasks tagged `done`, say what moved and why.
+- **Go deeper**: only that subject or part, short tasks within its dates, every topic explained.

@@ -7,6 +7,9 @@
   const SCHEMA = 1;
   // Wording used by earlier versions, so older chats are still matched.
   const OLD_SUFFIXES = [
+    '@inline-ui Use whatever form explains this best. Do not open Canvas or use a built-in chart or simulator widget.',
+    '@inline-ui Do NOT generate an image, open Canvas or use a built-in chart or simulator widget.',
+    '@inline-ui Do NOT open Canvas or use a built-in widget; you may generate 1 photo of the dish or destination alongside the widget.',
     '@inline-ui Do NOT generate an image or open Canvas.',
     '@inline-ui Do NOT open Canvas; you may generate 1 photo of the dish or destination alongside the widget.'
   ];
@@ -27,10 +30,10 @@
     return String(text || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   }
 
-  // Auto-UI appends one of these on send. The mention itself may be missing (shown as a chip).
+  // Auto-UI appends (or appended) one of these on send. The mention itself may be missing (shown as a chip).
   function autoSuffixes() {
     const P = root.GeminiInlineUIProtocol;
-    return [P.SKILL_MENTION, P.SKILL_MENTION_WITH_PHOTO, ...OLD_SUFFIXES]
+    return [P.SKILL_MENTION, ...OLD_SUFFIXES]
       .flatMap((s) => [s, s.replace(/^@inline-ui\s*/, '')])
       .map(lettersOnly)
       .sort((a, b) => b.length - a.length);
@@ -71,7 +74,8 @@
       tables: turn.tables,
       blocks: turn.blocks,
       otherWidgets: turn.otherWidgets,
-      stuckCards: turn.stuckCards
+      stuckCards: turn.stuckCards,
+      native: turn.native
     };
   }
 
@@ -132,6 +136,18 @@
     return textWithMath(copy).replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
   }
 
+  // What Gemini showed with its own means: pictures, embedded frames and its custom elements
+  // (tag names only). Canvas and built-in simulators show up here.
+  function readNative(reply) {
+    const outside = (sel) => Array.from(reply.querySelectorAll(sel)).filter((el) => !el.closest(OUR_UI));
+    const tags = new Set(outside('*').map((el) => el.tagName.toLowerCase()).filter((t) => t.includes('-')));
+    return {
+      images: outside('img, canvas').filter((el) => el.offsetWidth >= 120 && el.offsetHeight >= 90).length,
+      iframes: outside('iframe').length,
+      elements: Array.from(tags).sort().slice(0, 60)
+    };
+  }
+
   function readReply(reply, detector) {
     const claimed = new Set();
     const claim = (ui) => {
@@ -160,7 +176,8 @@
       tables,
       // Widgets not tied to a block or table, for example a step list shown as a flow.
       otherWidgets: Array.from(reply.querySelectorAll('.giu-widget')).filter((w) => !claimed.has(w)).map(readWidget),
-      stuckCards: reply.querySelectorAll('.giu-loading-card').length
+      stuckCards: reply.querySelectorAll('.giu-loading-card').length,
+      native: readNative(reply)
     };
   }
 
@@ -205,6 +222,11 @@
           tables: parts.flatMap((p) => p.tables),
           otherWidgets: parts.flatMap((p) => p.otherWidgets),
           stuckCards: parts.reduce((n, p) => n + p.stuckCards, 0),
+          native: {
+            images: parts.reduce((n, p) => n + p.native.images, 0),
+            iframes: parts.reduce((n, p) => n + p.native.iframes, 0),
+            elements: Array.from(new Set(parts.flatMap((p) => p.native.elements))).sort()
+          },
           rect: visibleRect(g.replies)
         };
       });
