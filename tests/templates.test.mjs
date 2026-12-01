@@ -852,3 +852,60 @@ test('the Skill\u2019s gantt example is a plan with the parts and topics it name
   assert.deepEqual(T.ganttColourRules(code).map((r) => r.key), ['OP', 'Physics', 'Rest']);
   assert.equal(T.fixGanttData(code).groups.includes('Rest'), true);
 });
+
+// ---------- Graph layout ----------
+const graphBoxes = (n, w = 160, h = 60) => Array.from({ length: n }, (_, i) => ({ id: `n${i}`, w, h }));
+const graphLinks = (...pairs) => pairs.map(([a, b, label = '']) => ({ source: `n${a}`, target: `n${b}`, label, lw: label ? 120 : 0, lh: label ? 30 : 0 }));
+const overlaps = (boxes) => boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2));
+
+test('graph: labels keep their line breaks and wrap to the box', () => {
+  const measure = (t) => t.length * 6;
+  assert.deepEqual(T.graphWrap('1. Intro\n(Graph, FIFO vs WFQ)', 72, measure), ['1. Intro', '(Graph, FIFO', 'vs WFQ)']);
+  assert.ok(T.graphWrap('Antidisestablishmentarianism', 60, measure).every((l) => measure(l) <= 60));
+  assert.deepEqual(T.graphWrap('', 60, measure), ['']);
+});
+
+test('graph: layers follow the edges and cycles end', () => {
+  const ranks = (n, ...pairs) => [...T.graphRanks(graphBoxes(n), graphLinks(...pairs)).rank.values()];
+  assert.deepEqual(ranks(4, [0, 1], [0, 2], [1, 3], [2, 3]), [0, 1, 1, 2]);
+  assert.deepEqual(ranks(4, [0, 1], [1, 2], [0, 3], [2, 3]), [0, 1, 2, 3], 'the furthest predecessor decides');
+  assert.deepEqual(ranks(3, [0, 1], [1, 0], [1, 2]), [0, 1, 2]);
+  assert.deepEqual(ranks(2, [0, 0], [0, 1]), [0, 1]);
+  const chain = Array.from({ length: 5000 }, (_, i) => [i, i + 1]);
+  assert.equal(ranks(5001, ...chain).at(-1), 5000, 'a long chain does not overflow');
+});
+
+test('graph: layered boxes never overlap, and long edges go around them', () => {
+  const pairs = [[0, 1, 'a'], [0, 2, 'b'], [0, 3], [1, 4, 'c'], [2, 4], [3, 4], [0, 4, 'skip'], [4, 5], [5, 0, 'back']];
+  for (const across of ['x', 'y']) {
+    const nodes = graphBoxes(6);
+    const links = graphLinks(...pairs);
+    const size = T.graphLayers(nodes, links, across);
+    assert.deepEqual(overlaps(nodes), []);
+    const skip = links.find((l) => l.label === 'skip');
+    assert.equal(skip.via.length, 1);
+    assert.deepEqual(overlaps(nodes.slice(1, 4).concat(skip.via)), [], 'the bend is clear of the boxes');
+    assert.ok(size.width > 0 && size.height > 0);
+  }
+});
+
+test('graph: boxes are pushed apart and edge labels avoid boxes and each other', () => {
+  const nodes = graphBoxes(8).map((n, i) => ({ ...n, x: i * 3, y: i % 2 }));
+  for (let i = 0; i < 200 && T.graphSeparate(nodes, 10); i += 1);
+  assert.deepEqual(overlaps(nodes), []);
+  const spots = [{ x: 0, y: 0 }, { x: 0, y: 50 }, { x: 0, y: 100 }];
+  const placed = T.graphPlaceLabels([{ w: 40, h: 20, spots }, { w: 40, h: 20, spots }], [{ x: 0, y: 0, w: 60, h: 30 }]);
+  assert.deepEqual(placed.map((p) => p.y), [50, 100]);
+});
+
+test('graph: a box on the edge of two others is moved off it', () => {
+  const [a, b, n] = graphBoxes(3).map((x, i) => ({ ...x, x: [0, 600, 300][i], y: [0, 0, 4][i] }));
+  for (let i = 0; i < 100 && T.graphClearEdges([a, b, n], [[a, b]], 10); i += 1);
+  assert.ok(Math.abs(n.y - (a.y + b.y) / 2) >= n.h / 2 + 9);
+});
+
+test('graph: edges end on the border of their boxes, shifted ones too', () => {
+  const box = { x: 100, y: 50, w: 80, h: 40 };
+  assert.deepEqual(T.graphEdgePoint(box, { x: 100, y: 50 }, { x: 400, y: 50 }), { x: 140, y: 50 });
+  assert.deepEqual(T.graphEdgePoint(box, { x: 109, y: 50 }, { x: 109, y: -200 }), { x: 109, y: 30 });
+});
