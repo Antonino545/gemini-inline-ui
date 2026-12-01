@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Gemini Inline Generative UI",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Renders interactive HTML, charts, mind maps, diagrams, and flashcards inline inside Gemini chat messages.",
   "icons": {
     "16": "src/icons/icon16.png",

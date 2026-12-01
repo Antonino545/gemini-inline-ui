@@ -52,20 +52,44 @@
     background: #1b1b29; color: #d4d4e8; border: 1px solid #8b5cf6; border-radius: 8px; padding: 8px 10px; font-size: 12px;
   }
   .plan-tip b { color: #f4f4f8; display: block; }
-  .plan-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .plan-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
   .plan-nav strong { font-size: 14px; color: #f4f4f8; min-width: 130px; text-align: center; }
   .plan-nav button:disabled { opacity: 0.4; cursor: default; }
-  .plan-day { display: flex; gap: 12px; padding: 9px 4px; border-top: 1px solid #26263a; }
-  .plan-day.today { background: rgba(139, 92, 246, 0.1); border-radius: 8px; }
-  .plan-date { flex: none; width: 78px; font-size: 13px; color: #9ca3af; }
-  .plan-day.today .plan-date { color: #c4b5fd; font-weight: 700; }
+  .plan-wmeta { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9ca3af; }
+  .plan-wprog { width: 64px; height: 6px; background: #26263a; border-radius: 99px; overflow: hidden; }
+  .plan-wprog i { display: block; height: 100%; background: #8b5cf6; border-radius: 99px; transition: width 0.15s; }
+  .plan-week-stack { display: flex; flex-direction: column; gap: 14px; }
+  .plan-week-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .plan-week-head strong { font-size: 13px; color: #f4f4f8; }
+  .plan-week { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .plan-week.wide { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .plan-week:not(.wide) .plan-day:last-child { grid-column: 1 / -1; min-height: 0; }
+  .plan-day {
+    display: flex; flex-direction: column; gap: 6px; padding: 8px;
+    background: #161622; border: 1px solid #26263a; border-radius: 8px; min-height: 104px;
+  }
+  .plan-day.today { border-color: #8b5cf6; background: rgba(139, 92, 246, 0.1); }
+  .plan-day.muted { background: #11111a; opacity: 0.65; }
+  .plan-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; padding-bottom: 4px; border-bottom: 1px solid #26263a; }
+  .plan-date { font-size: 12px; color: #d4d4e8; font-weight: 600; }
+  .plan-date em { font-style: normal; font-weight: 400; color: #9ca3af; margin-left: 4px; }
+  .plan-day.today .plan-date, .plan-day.today .plan-date em { color: #c4b5fd; }
+  .plan-badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 99px; background: #251e3e; color: #c4b5fd; }
+  .plan-badge.off { background: #1b1b29; color: #8b8ca3; font-weight: 600; }
   .plan-items { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  .plan-item { display: flex; align-items: flex-start; gap: 9px; border-left: 3px solid; padding-left: 9px; font-size: 13px; color: #ececf1; overflow-wrap: anywhere; }
-  .plan-item input { flex: none; margin: 3px 0 0; accent-color: #8b5cf6; }
-  .plan-item.checked span { text-decoration: line-through; color: #8b8ca3; }
-  .plan-item small { color: #9ca3af; }
-  .plan-item.exam { font-weight: 700; }
-  .plan-free { font-size: 13px; color: #8b8ca3; }`;
+  .plan-item {
+    display: flex; align-items: flex-start; gap: 7px; background: #11111a; border: 1px solid #26263a;
+    border-left: 3px solid; border-radius: 6px; padding: 6px 7px; font-size: 12px; color: #ececf1;
+    overflow-wrap: anywhere; cursor: pointer;
+  }
+  .plan-item input { flex: none; margin: 2px 0 0; accent-color: #8b5cf6; }
+  .plan-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .plan-tag { font-size: 10px; font-weight: 700; letter-spacing: 0.02em; }
+  .plan-item.checked { opacity: 0.65; }
+  .plan-item.checked .plan-task { text-decoration: line-through; color: #8b8ca3; }
+  .plan-item small { font-size: 11px; color: #9ca3af; }
+  .plan-item.exam { font-weight: 700; cursor: default; }
+  .plan-free { margin: auto 0; text-align: center; font-size: 12px; color: #8b8ca3; padding: 8px 2px; }`;
 
   function planDay(date, plus) {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate() + (plus || 0));
@@ -472,53 +496,112 @@
     const week = state.week;
     const short = function (d) { return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
 
+    const wide = view.clientWidth >= 780;
+    const weeks = [week];
+    if (wide && planDay(week, 7) <= lastWeek) weeks.push(planDay(week, 7));
+    const step = wide ? 14 : 7;
+
     const nav = make('div', 'plan-nav', view);
-    const go = function (label, date, title) {
+    const go = function (label, date, title, disabled) {
       const b = make('button', '', nav, label);
       b.type = 'button';
       b.title = title;
-      b.disabled = date < first || date > lastWeek;
+      b.disabled = disabled;
       b.addEventListener('click', function () {
         state.week = date;
         drawPlanWeek(view, model, state, onChange);
       });
       return b;
     };
-    go('‹', planDay(week, -7), 'Previous week');
-    make('strong', '', nav, short(week) + ' – ' + short(planDay(week, 6)));
-    go('›', planDay(week, 7), 'Next week');
-    if (planMonday(today).getTime() !== week.getTime()) go('This week', planMonday(today), 'Go to this week');
+    go('‹', new Date(Math.max(first.getTime(), planDay(week, -step).getTime())), 'Previous', week <= first);
+    make('strong', '', nav, short(weeks[0]) + ' – ' + short(planDay(weeks[weeks.length - 1], 6)));
+    go('›', planDay(week, step), 'Next', planDay(weeks[weeks.length - 1], 7) > lastWeek);
+    const thisMonday = planMonday(today);
+    const showsToday = weeks.some(function (w) { return w.getTime() === thisMonday.getTime(); });
+    if (!showsToday) go('This week', thisMonday, 'Go to this week', false);
 
-    planWeek(model, week, state.excludes).forEach(function (day) {
-      const line = make('div', 'plan-day' + (day.date.getTime() === today.getTime() ? ' today' : ''), view);
-      make('div', 'plan-date', line, day.date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }));
-      const items = make('div', 'plan-items', line);
-      day.items.forEach(function (x) {
-        const task = x.item.task;
-        const el = make(task.milestone ? 'div' : 'label', 'plan-item' + (task.milestone ? ' exam' : ''), items);
-        el.style.borderLeftColor = x.row.colour[1];
-        if (task.milestone) {
-          make('span', '', el, '◆ ' + task.task);
-          return;
-        }
-        const key = x.item.index + '.' + x.day;
-        const box = make('input', '', el);
-        box.type = 'checkbox';
-        box.checked = Boolean(state.done[key]);
-        el.classList.toggle('checked', box.checked);
-        box.addEventListener('change', function () {
-          if (box.checked) state.done[key] = 1;
-          else delete state.done[key];
-          el.classList.toggle('checked', box.checked);
-          onChange();
+    const stack = make('div', 'plan-week-stack', view);
+    weeks.forEach(function (w) {
+      const days = planWeek(model, w, state.excludes);
+      const wrap = make('div', '', stack);
+      const metaHost = weeks.length > 1 ? make('div', 'plan-week-head', wrap) : nav;
+      if (weeks.length > 1) make('strong', '', metaHost, short(w) + ' – ' + short(planDay(w, 6)));
+
+      const meta = make('div', 'plan-wmeta', metaHost);
+      const metaText = make('span', '', meta);
+      const barWrap = make('div', 'plan-wprog', meta);
+      const barFill = make('i', '', barWrap);
+      const examBadge = make('span', 'plan-badge', meta);
+      const updateMeta = function () {
+        let total = 0;
+        let ticked = 0;
+        let exams = 0;
+        days.forEach(function (d) {
+          d.items.forEach(function (x) {
+            if (x.item.task.milestone) {
+              exams += 1;
+            } else {
+              total += 1;
+              if (state.done[x.item.index + '.' + x.day]) ticked += 1;
+            }
+          });
         });
-        const text = make('span', '', el, task.task);
-        if (x.studyDays > 1) make('small', '', text, ' · day ' + x.study + ' of ' + x.studyDays);
+        metaText.textContent = total ? ticked + '/' + total + ' done' : '';
+        barWrap.style.display = total ? 'block' : 'none';
+        barFill.style.width = total ? Math.round((ticked / total) * 100) + '%' : '0%';
+        examBadge.style.display = exams ? 'inline-block' : 'none';
+        examBadge.textContent = exams ? '◆ ' + exams + (exams === 1 ? ' milestone' : ' milestones') : '';
+      };
+      updateMeta();
+
+      const grid = make('div', 'plan-week' + (wide ? ' wide' : ''), wrap);
+      days.forEach(function (day) {
+        const isToday = day.date.getTime() === today.getTime();
+        const outOfPlan = day.date < model.start || day.date >= model.end;
+        const isMuted = !isToday && !day.items.length && (day.off || outOfPlan || day.rest.length > 0);
+        const card = make('div', 'plan-day' + (isToday ? ' today' : '') + (isMuted ? ' muted' : ''), grid);
+        const head = make('div', 'plan-day-head', card);
+        const dateEl = make('div', 'plan-date', head, day.date.toLocaleDateString(undefined, { weekday: 'short' }));
+        make('em', '', dateEl, short(day.date));
+        if (isToday) make('span', 'plan-badge', head, 'Today');
+        else if (day.off) make('span', 'plan-badge off', head, 'Off');
+
+        const items = make('div', 'plan-items', card);
+        day.items.forEach(function (x) {
+          const task = x.item.task;
+          const el = make(task.milestone ? 'div' : 'label', 'plan-item' + (task.milestone ? ' exam' : ''), items);
+          el.style.borderLeftColor = x.row.colour[1];
+          const fill = x.row.tint ? x.row.colour[0] + (task.milestone ? '44' : '24') : x.row.colour[0];
+          el.style.backgroundImage = 'linear-gradient(' + fill + ', ' + fill + ')';
+          if (task.milestone) {
+            make('span', '', el, '◆');
+            const body = make('div', 'plan-item-body', el);
+            if (x.row.id) make('span', 'plan-tag', body, x.row.name).style.color = x.row.colour[1];
+            make('span', 'plan-task', body, planShort(x.item));
+            return;
+          }
+          const key = x.item.index + '.' + x.day;
+          const box = make('input', '', el);
+          box.type = 'checkbox';
+          box.checked = Boolean(state.done[key]);
+          el.classList.toggle('checked', box.checked);
+          box.addEventListener('change', function () {
+            if (box.checked) state.done[key] = 1;
+            else delete state.done[key];
+            el.classList.toggle('checked', box.checked);
+            updateMeta();
+            onChange();
+          });
+          const body = make('div', 'plan-item-body', el);
+          if (x.row.id) make('span', 'plan-tag', body, x.row.name).style.color = x.row.colour[1];
+          make('span', 'plan-task', body, planShort(x.item));
+          if (x.studyDays > 1) make('small', '', body, 'Day ' + x.study + ' of ' + x.studyDays);
+        });
+        day.rest.forEach(function (name) { make('div', 'plan-free', items, '☾ ' + name); });
+        if (!items.children.length) {
+          make('div', 'plan-free', items, day.off ? 'Day off' : outOfPlan ? 'Outside plan' : 'Free');
+        }
       });
-      day.rest.forEach(function (name) { make('div', 'plan-free', items, '☾ ' + name); });
-      if (!items.children.length) {
-        make('div', 'plan-free', items, day.off ? 'Day off' : day.date < model.start || day.date >= model.end ? '–' : 'Free');
-      }
     });
   }
 
