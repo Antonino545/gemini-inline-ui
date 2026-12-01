@@ -59,7 +59,10 @@
   function measureHeight() {
     var docEl = document.documentElement;
     var body = document.body;
-    var h = Math.max(
+    // The document is never shorter than its frame, so it can't tell that content shrank.
+    // Templates laid out only in normal flow opt in to fit their body instead.
+    var fit = Boolean(body && body.hasAttribute && body.hasAttribute('data-giu-fit'));
+    var h = fit ? body.offsetHeight : Math.max(
       docEl ? docEl.scrollHeight : 0,
       docEl ? docEl.offsetHeight : 0,
       body ? body.scrollHeight : 0,

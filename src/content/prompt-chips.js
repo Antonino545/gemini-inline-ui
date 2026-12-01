@@ -77,7 +77,11 @@
   const BAR_ID = 'giu-prompt-chips-bar';
 
   function findComposerInput() {
-    return document.querySelector(S.COMPOSER_INPUT);
+    for (const selector of S.COMPOSER_INPUTS) {
+      const found = Array.from(document.querySelectorAll(selector)).find((el) => !el.closest(S.COMPOSER_EXCLUDE));
+      if (found) return found;
+    }
+    return null;
   }
 
   // Appends text to Gemini's message box. Returns false when the box can't be found.

@@ -295,3 +295,24 @@ test('ASCII art drawn with "|" (a floor plan) is not guessed as a table while it
   // A real Markdown table is still recognised as soon as its separator row arrives.
   assert.equal(P.looksLikeStreamingInteractiveBlock('text', '| City | Pop |\n| --- | :---: |\n| Rome'), 'table');
 });
+
+test('Markdown table with <br> and blank lines inside cells is reconstructed', () => {
+  const broken = [
+    '| Materia / Prova | Finestra di studio | Giorni sul Gantt | Note operative |',
+    '| --- | --- | --- | --- |',
+    '| **Operational Research (`01QWTWY`)**<br>',
+    '',
+    '<br>*(Esame `15/01/2027`)* | `02/12–15/12` | **25 giorni** | Avvio a dicembre |',
+    '| **Smart Grids (`01QWVWY`)**<br>',
+    '',
+    '<br>*(Esame `29/01/2027`)* | `21/01–28/01` | **8 giorni** | Recupero post-orale |'
+  ].join('\n');
+
+  assert.equal(P.classifyCodeBlock('markdown', broken, S).format, 'table');
+  const parsed = P.parseTableSpec(broken);
+  assert.ok(parsed.ok, parsed.error);
+  assert.deepEqual(parsed.spec.columns, ['Materia / Prova', 'Finestra di studio', 'Giorni sul Gantt', 'Note operative']);
+  assert.equal(parsed.spec.rows.length, 2);
+  assert.equal(parsed.spec.rows[0][0], 'Operational Research (01QWTWY) (Esame 15/01/2027)');
+  assert.equal(parsed.spec.rows[1][2], '8 giorni');
+});

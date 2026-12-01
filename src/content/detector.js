@@ -76,6 +76,8 @@
       const closeScripts = (trimmed.match(/<\/script>/gi) || []).length;
       const openStyles = (trimmed.match(/<style\b/gi) || []).length;
       const closeStyles = (trimmed.match(/<\/style>/gi) || []).length;
+      // Markup for the giu kit does nothing until its script arrives.
+      if (openScripts === 0 && !trimmed.replace(/<!--[\s\S]*?-->/g, '').trim()) return false;
       return openScripts === closeScripts && openStyles === closeStyles && />\s*$/.test(trimmed);
     }
     if (format === 'svg') {
@@ -271,7 +273,7 @@
 
   // Reads text from Gemini's rendered Markdown DOM while restoring KaTeX / <math-inline>
   // elements back to $...$ / $$...$$ TeX instead of concatenating MathML + HTML glyphs.
-  function extractTextWithMath(node) {
+  function extractTextWithMath(node, brSep = ' ') {
     if (!node) return '';
     if (node.nodeType === 3) {
       return node.textContent || '';
@@ -293,10 +295,10 @@
     for (let i = 0; i < childNodes.length; i += 1) {
       const ch = childNodes[i];
       if (ch.nodeType === 1 && ch.tagName === 'BR') {
-        parts.push(' ');
+        parts.push(brSep);
         continue;
       }
-      const chunk = extractTextWithMath(ch);
+      const chunk = extractTextWithMath(ch, brSep);
       if (!chunk) continue;
       const isBlock = ch.nodeType === 1 && /^(P|DIV|BLOCKQUOTE|H[1-6]|LI)$/.test(ch.tagName);
       if (isBlock && parts.length > 0) parts.push(' ');
@@ -646,6 +648,7 @@
     const isUiAlive = (options && options.isUiAlive) || (() => true);
     const trackedTables = new WeakSet();
     const checkedTableCounts = new WeakMap();
+    const checkedBrokenTables = new WeakMap();
     const trackedFlows = new WeakSet();
     // Replies already checked for a step-list flow without a result, keyed to their fingerprint.
     const checkedFlows = new WeakMap();
@@ -730,7 +733,7 @@
       }
 
       if (streamingFormat && active && onStreamingState) {
-        onStreamingState(blockRoot, true, streamingFormat);
+        onStreamingState(blockRoot, true, streamingFormat, codeText.length);
         state.streamingShown = true;
       }
 
@@ -796,7 +799,7 @@
       const elapsed = Date.now() - state.changedAt;
       if (!hasAfter && !isBlockLikelyComplete(classification.format, currentText) && elapsed < STUCK_FINALIZE_MS) {
         if (classification.mode === 'auto-render' && onStreamingState) {
-          onStreamingState(blockRoot, true, classification.format);
+          onStreamingState(blockRoot, true, classification.format, currentText.length);
           state.streamingShown = true;
         }
         state.timer = setTimeout(() => checkStable(blockRoot, codeEl, state), STREAM_DEBOUNCE_MS);
@@ -843,6 +846,75 @@
       return { title: '', subtitle: '', columns, rows };
     }
 
+    const PIPE_TABLE_SEP_RE = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/;
+
+    function scanBrokenMarkdownTables(mdRoot) {
+      if (typeof protocol.parseMarkdownTable !== 'function') return;
+      if (!mdRoot || (mdRoot.closest && mdRoot.closest('.giu-widget, maps, .gm-style'))) {
+        return;
+      }
+      if (!String(mdRoot.textContent || '').includes('|') || !mdRoot.children) {
+        return;
+      }
+      const children = Array.from(mdRoot.children);
+      for (let i = 0; i < children.length; i += 1) {
+        const el = children[i];
+        if (!el || el.tagName !== 'P' || trackedTables.has(el)) continue;
+        if ((el.dataset && (el.dataset.giuTableAttached === '1' || el.dataset.giuMounted === '1'))) continue;
+        if (el.closest && el.closest('.giu-widget, code-block, pre, table, .giu-table-group')) continue;
+
+        const text = extractTextWithMath(el, '\n').trim();
+        if (!text.includes('|')) continue;
+        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        if (lines.length === 0 || !lines[0].startsWith('|')) continue;
+
+        let hasSep = lines.length >= 2 && PIPE_TABLE_SEP_RE.test(lines[1]);
+        if (!hasSep && lines.length === 1 && i + 1 < children.length && children[i + 1].tagName === 'P') {
+          const nextLines = extractTextWithMath(children[i + 1], '\n')
+            .trim()
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean);
+          hasSep = nextLines.length >= 1 && PIPE_TABLE_SEP_RE.test(nextLines[0]);
+        }
+        if (!hasSep) continue;
+
+        const group = [el];
+        const accLines = lines.slice();
+        for (let j = i + 1; j < children.length; j += 1) {
+          const nextEl = children[j];
+          if (!nextEl || nextEl.tagName !== 'P' || trackedTables.has(nextEl)) break;
+          if (nextEl.dataset && (nextEl.dataset.giuTableAttached === '1' || nextEl.dataset.giuMounted === '1')) break;
+          const nextText = extractTextWithMath(nextEl, '\n').trim();
+          if (!nextText) {
+            group.push(nextEl);
+            continue;
+          }
+          if (!nextText.includes('|')) break;
+          group.push(nextEl);
+          accLines.push(...nextText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+        }
+
+        const parsed = protocol.parseMarkdownTable(accLines.join('\n'));
+        if (!parsed || parsed.columns.length < 2 || parsed.rows.length === 0) continue;
+
+        let targetEl = group[0];
+        if (group.length > 1 && targetEl.parentNode) {
+          const wrapper = document.createElement('div');
+          wrapper.className = 'giu-table-group';
+          targetEl.parentNode.insertBefore(wrapper, targetEl);
+          group.forEach((p) => wrapper.appendChild(p));
+          targetEl = wrapper;
+        }
+        trackedTables.add(targetEl);
+        onTableReady({
+          tableEl: targetEl,
+          spec: { title: '', subtitle: '', columns: parsed.columns, rows: parsed.rows }
+        });
+        i += group.length - 1;
+      }
+    }
+
     function scanTables(containers, stopVisible) {
       if (!onTableReady) return;
       containers.forEach((container) => {
@@ -850,21 +922,24 @@
         const tableCount = container.getElementsByTagName ? container.getElementsByTagName('table').length : -1;
         if (tableCount === 0) {
           checkedTableCounts.set(container, 0);
-          return;
+        } else if (!(tableCount > 0 && checkedTableCounts.get(container) === tableCount)) {
+          const tables = container.querySelectorAll('table:not([data-giu-table-attached])');
+          tables.forEach((tbl) => {
+            if (trackedTables.has(tbl) || (tbl.dataset && tbl.dataset.giuMounted === '1') || tbl.closest('.giu-widget, maps, .gm-style')) return;
+            const spec = extractTableSpec(tbl);
+            if (!spec) return;
+            trackedTables.add(tbl);
+            onTableReady({ tableEl: tbl, spec });
+          });
+          if (tableCount > 0) {
+            checkedTableCounts.set(container, tableCount);
+          }
         }
-        if (tableCount > 0 && checkedTableCounts.get(container) === tableCount) {
-          return;
-        }
-        const tables = container.querySelectorAll('table:not([data-giu-table-attached])');
-        tables.forEach((tbl) => {
-          if (trackedTables.has(tbl) || (tbl.dataset && tbl.dataset.giuMounted === '1') || tbl.closest('.giu-widget, maps, .gm-style')) return;
-          const spec = extractTableSpec(tbl);
-          if (!spec) return;
-          trackedTables.add(tbl);
-          onTableReady({ tableEl: tbl, spec });
-        });
-        if (tableCount > 0) {
-          checkedTableCounts.set(container, tableCount);
+        const mdRoot = (container.querySelector && container.querySelector('.markdown, .markdown-main-panel')) || container;
+        const fp = contentFingerprint(mdRoot);
+        if (checkedBrokenTables.get(mdRoot) !== fp) {
+          scanBrokenMarkdownTables(mdRoot);
+          checkedBrokenTables.set(mdRoot, contentFingerprint(mdRoot));
         }
       });
     }

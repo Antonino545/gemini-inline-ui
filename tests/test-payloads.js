@@ -221,6 +221,50 @@
       name: '18. Relational Schema (ER Diagram)',
       lang: 'schema',
       code: `{"title":"Clinic Booking Model","focus":"appointments","tables":[{"id":"patients","name":"patients","tag":"REQ","fields":[{"name":"id","key":"PK"},{"name":"full_name"}]},{"id":"doctors","name":"doctors","tag":"REQ","fields":[{"name":"id","key":"PK"},{"name":"specialty"}]},{"id":"appointments","name":"appointments","tag":"REQ","fields":[{"name":"id","key":"PK"},{"name":"patient_id","key":"FK"},{"name":"doctor_id","key":"FK"},{"name":"scheduled_at"}]}],"links":[{"from":"patients.id","to":"appointments.patient_id","label":"1:N"},{"from":"doctors.id","to":"appointments.doctor_id","label":"1:N"}]}`
+    },
+    {
+      name: '19. HTML combined with standard elements (giu kit)',
+      lang: 'html',
+      code: `<!-- gemini-ui -->
+<p style="color:#9ca3af">Custom text above the standard elements.</p>
+<script>
+giu.app({
+  title: 'Rent or buy',
+  inputs: [
+    { id: 'price', label: 'Home price', min: 80000, max: 400000, step: 5000, value: 190000, unit: '€' },
+    { id: 'rent', label: 'Monthly rent', min: 300, max: 2000, step: 10, value: 850, unit: '€' },
+    { id: 'down', label: 'Down payment', min: 5, max: 60, step: 1, value: 20, unit: '%' },
+    { id: 'rate', label: 'Mortgage rate', min: 0.5, max: 8, step: 0.1, value: 3.4, unit: '%' },
+    { id: 'growth', label: 'Home growth', min: -2, max: 6, step: 0.1, value: 2, unit: '%' },
+    { id: 'invest', label: 'Investment return', min: 0, max: 10, step: 0.1, value: 4.5, unit: '%' }
+  ],
+  compute(v) {
+    const n = 300, r = v.rate / 1200, loan = v.price * (1 - v.down / 100);
+    const pay = loan * r / (1 - Math.pow(1 + r, -n));
+    let bal = loan, home = v.price, rentPot = v.price * (v.down / 100 + 0.04), buyPot = 0;
+    const labels = [0], buy = [home * 0.97 - bal], rent = [rentPot];
+    for (let y = 1; y <= 25; y++) {
+      for (let m = 0; m < 12; m++) bal -= pay - bal * r;
+      const diff = pay * 12 + home * 0.012 - v.rent * 12 * Math.pow(1.02, y - 1), g = 1 + v.invest / 100;
+      rentPot = rentPot * g + Math.max(diff, 0);
+      buyPot = buyPot * g + Math.max(-diff, 0);
+      home *= 1 + v.growth / 100;
+      labels.push(y); buy.push(home * 0.97 - bal + buyPot); rent.push(rentPot);
+    }
+    const even = buy.findIndex((b, i) => b >= rent[i]);
+    const eur = (x) => '€' + Math.round(x).toLocaleString('en-US');
+    return {
+      kpis: [
+        { label: 'Monthly mortgage', value: eur(pay), sub: 'vs ' + eur(v.rent) + ' rent' },
+        { label: 'Break-even', value: even < 0 ? 'Never' : 'Year ' + even, color: even < 0 ? 'red' : 'green' },
+        { label: 'Advantage at year 10', value: eur(buy[10] - rent[10]), color: buy[10] >= rent[10] ? 'green' : 'purple' }
+      ],
+      chart: { type: 'line', title: 'Net worth', labels, datasets: [{ label: 'Buy (€)', data: buy }, { label: 'Rent (€)', data: rent }], marker: 10 },
+      note: 'Assumes 4% closing costs, 3% selling costs, 1.2% yearly upkeep and 2% rent growth.'
+    };
+  }
+});
+</script>`
     }
   ];
 

@@ -229,3 +229,106 @@ test('streamingFormatCached avoids re-running looksLikeStreamingInteractiveBlock
     require('../src/content/detector.js');
   }
 });
+
+test('detector scan: broken Markdown pipe tables across <p> elements trigger onTableReady', () => {
+  function makeP(textParts) {
+    const childNodes = textParts.map((part) => (
+      part === '\n'
+        ? { nodeType: 1, tagName: 'BR' }
+        : { nodeType: 3, textContent: part }
+    ));
+    const p = {
+      nodeType: 1,
+      tagName: 'P',
+      dataset: {},
+      children: childNodes.filter((n) => n.nodeType === 1),
+      childNodes,
+      get textContent() { return textParts.filter((t) => t !== '\n').join(''); },
+      closest: () => null
+    };
+    return p;
+  }
+
+  const mdChildren = [
+    makeP(['Intro text before table.']),
+    makeP([
+      '| Materia | Giorni | Note |',
+      '\n',
+      '| --- | --- | --- |',
+      '\n',
+      '| Operational Research'
+    ]),
+    makeP(['(Esame 15/01) | 25 giorni | Avvio a dicembre |']),
+    makeP(['| Smart Grids | 8 giorni | Recupero |']),
+    makeP(['Outro text.'])
+  ];
+
+  const mdRoot = {
+    nodeType: 1,
+    tagName: 'DIV',
+    parentNode: {},
+    dataset: {},
+    get children() { return mdChildren; },
+    get childElementCount() { return mdChildren.length; },
+    get textContent() { return mdChildren.map((c) => c.textContent).join('\n'); },
+    getElementsByTagName: () => [],
+    querySelector: () => null,
+    closest: () => null,
+    insertBefore(newNode, refNode) {
+      const idx = mdChildren.indexOf(refNode);
+      if (idx >= 0) mdChildren.splice(idx, 0, newNode);
+      newNode.parentNode = mdRoot;
+    }
+  };
+  mdChildren.forEach((c) => { c.parentNode = mdRoot; });
+
+  const container = {
+    nodeType: 1,
+    closest: () => container,
+    getAttribute: () => null,
+    hasAttribute: () => false,
+    classList: { contains: () => false },
+    getElementsByTagName: () => [],
+    querySelector: (sel) => (sel === '.markdown, .markdown-main-panel' ? mdRoot : null),
+    querySelectorAll: () => []
+  };
+
+  const doc = {
+    createElement: (tag) => {
+      const children = [];
+      return {
+        nodeType: 1,
+        tagName: tag.toUpperCase(),
+        className: '',
+        dataset: {},
+        children,
+        appendChild(child) {
+          const idx = mdChildren.indexOf(child);
+          if (idx >= 0) mdChildren.splice(idx, 1);
+          children.push(child);
+          child.parentNode = this;
+        }
+      };
+    },
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel === S.MODEL_RESPONSE ? [container] : [])
+  };
+
+  const readyTables = [];
+  withDocument(doc, () => {
+    const detector = createDetector({
+      getSettings: () => ({ autoRender: true, autoRenderMermaid: true, autoConvertAll: false }),
+      onTableReady: (info) => readyTables.push(info)
+    });
+    detector.scan();
+    detector.scan();
+  });
+
+  assert.equal(readyTables.length, 1);
+  assert.equal(readyTables[0].tableEl.className, 'giu-table-group');
+  assert.deepEqual(readyTables[0].spec.columns, ['Materia', 'Giorni', 'Note']);
+  assert.deepEqual(readyTables[0].spec.rows, [
+    ['Operational Research (Esame 15/01)', '25 giorni', 'Avvio a dicembre'],
+    ['Smart Grids', '8 giorni', 'Recupero']
+  ]);
+});

@@ -14,7 +14,7 @@ export default [
   { ignores: ['node_modules/**', 'dist/**'] },
   js.configs.recommended,
   {
-    files: ['src/**/*.js'],
+    files: ['src/**/*.js', 'dev-extension/**/*.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'script',
@@ -29,7 +29,7 @@ export default [
     languageOptions: { globals: { ...globals.serviceworker, chrome: 'readonly' } }
   },
   {
-    files: ['src/content/**/*.js'],
+    files: ['src/content/**/*.js', 'dev-extension/**/*.js'],
     rules: { 'no-restricted-syntax': NO_HTML_SINKS }
   },
   {

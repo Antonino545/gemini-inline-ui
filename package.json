@@ -9,7 +9,9 @@
     "lint": "eslint .",
     "check": "npm run lint && npm test",
     "zip": "node scripts/zip.mjs",
-    "gen:light-css": "node scripts/gen-light-css.mjs"
+    "gen:light-css": "node scripts/gen-light-css.mjs",
+    "dev-ext": "node scripts/build-dev-extension.mjs",
+    "replay": "node scripts/replay.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

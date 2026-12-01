@@ -90,8 +90,119 @@ for (const [format, build] of Object.entries(DOCS)) {
   });
 }
 
-test('template table: numeric-column regex keeps its backslashes', () => {
-  assert.ok(DOCS.table().includes('(-?\\d+(?:\\.\\d+)?)'));
+const numbersOf = (...cells) => T.readTableNumbers(cells.map((c) => [c]), 1)[0].map((n) => n && n.num);
+
+test('table numbers: Italian thousands are recognised from the whole table', () => {
+  // Shapes from a real reply: the area column alone is ambiguous ("10.832").
+  const rows = [['1.270.000', '10.832', '117'], ['10.010.000', '23.864', '419'], ['123.000', '3.261', '38']];
+  const cols = T.readTableNumbers(rows, 3).map((c) => c.map((n) => n.num));
+  assert.deepEqual(cols, [[1270000, 10010000, 123000], [10832, 23864, 3261], [117, 419, 38]]);
+});
+
+test('table numbers: the column decides what a separator means', () => {
+  assert.deepEqual(numbersOf('€1,449', '€900'), [1449, 900]);
+  assert.deepEqual(numbersOf('1.23 kg', '10.5 kg'), [1.23, 10.5]);
+  assert.deepEqual(numbersOf('3,5%', '12,25%'), [3.5, 12.25]);
+  assert.deepEqual(numbersOf('1.234,50 €', '1.234 €'), [1234.5, 1234]);
+  assert.deepEqual(numbersOf('1,234.50', '1,234'), [1234.5, 1234]);
+  assert.deepEqual(numbersOf('1.234', '2.345'), [1.234, 2.345]);
+  assert.deepEqual(numbersOf('0.912', '0.875'), [0.912, 0.875]);
+  assert.deepEqual(numbersOf('534', '1.082'), [534, 1082]);
+  assert.deepEqual(numbersOf('1 270 000', "10'832"), [1270000, 10832]);
+  assert.deepEqual(numbersOf('~€1,357 – €1,399', '-5', '−5', '$-5', '-$5'), [1357, -5, -5, -5, -5]);
+});
+
+test('table numbers: dates, times, versions and text are not numbers', () => {
+  assert.deepEqual(numbersOf('2024-01-05', '05/01/2024', '10.12.2024', '09:30', '3/4', '1.2.3', '192.168.1.1', 'N/A', '', 'Up to 18'),
+    Array(10).fill(null));
+});
+
+test('table numbers: only bare values can be charted', () => {
+  const exact = T.readTableNumbers([['10 kg'], ['€5'], ['5 €'], ['~5'], ['€1,449 (16GB)'], ['10-15 h']], 1)[0].map((n) => n.exact);
+  assert.deepEqual(exact, [true, true, true, false, false, false]);
+});
+
+// Runs the real table script against a minimal DOM.
+function runTable(spec) {
+  const make = (tag) => {
+    const el = {
+      tag, children: [], style: {}, dataset: {}, listeners: {}, text: '', classList: { toggle() {} },
+      set textContent(v) { el.text = String(v); el.children = []; },
+      get textContent() { return el.text + el.children.map((c) => c.textContent).join(''); },
+      appendChild(c) { el.children.push(c); return c; },
+      addEventListener(type, fn) { el.listeners[type] = fn; },
+      querySelectorAll() { return el.children; }
+    };
+    return el;
+  };
+  const ids = {};
+  const math = [];
+  const document = {
+    getElementById: (id) => (ids[id] = ids[id] || make(id)),
+    createElement: make,
+    createTextNode: (t) => ({ tag: '#text', textContent: t })
+  };
+  const charts = [];
+  const window = { addEventListener() {}, Chart: function Chart(_, cfg) { charts.push(cfg); this.destroy = () => {}; } };
+  const ctx = vm.createContext({ document, window, NodeFilter: { SHOW_TEXT: 4 } });
+  for (const code of inlineScripts(T.buildTableHtml(parsed(P.parseTableSpec, spec)))) {
+    vm.runInContext(code, ctx);
+    if (window.giuRenderMath) window.giuRenderMath = (el) => math.push(el);
+  }
+  return {
+    ids, charts, math,
+    column: (i) => ids['tbl-body'].children.map((tr) => tr.children[i].textContent),
+    sort: (i) => ids['tbl-head'].children[0].children[i].listeners.click(),
+    view: (v) => ids['view-switch'].children.find((b) => b.dataset.view === v).listeners.click()
+  };
+}
+
+test('template table: sorts by number, with non-numbers last in both directions', () => {
+  const t = runTable({ columns: ['Regione', 'Popolazione'], rows: [['Abruzzo', '1.270.000'], ['Lombardia', '10.010.000'], ['X', 'N/A'], ['Aosta', '123.000'], ['Molise', '289.000'], ['Umbria', '854.000']] });
+  t.sort(1);
+  assert.deepEqual(t.column(0), ['Aosta', 'Molise', 'Umbria', 'Abruzzo', 'Lombardia', 'X']);
+  t.sort(1);
+  assert.deepEqual(t.column(0), ['Lombardia', 'Abruzzo', 'Umbria', 'Molise', 'Aosta', 'X']);
+});
+
+test('template table: text and ISO dates still sort as text', () => {
+  const t = runTable({ columns: ['n', 'd'], rows: [['item 10', '2024-02-01'], ['item 9', '2023-12-31']] });
+  t.sort(0);
+  assert.deepEqual(t.column(0), ['item 9', 'item 10']);
+  t.sort(1);
+  assert.deepEqual(t.column(1), ['2023-12-31', '2024-02-01']);
+});
+
+test('template table: charts use real values, one column at a time when sizes differ a lot', () => {
+  const t = runTable({ columns: ['r', 'pop', 'km²', 'dens'], rows: [['A', '1.270.000', '10.832', '117'], ['B', '10.010.000', '23.864', '419']] });
+  t.view('bar');
+  assert.deepEqual(JSON.parse(JSON.stringify(t.charts.at(-1).data.datasets.map((d) => d.data))), [[1270000, 10010000]]);
+  t.ids['pie-col-select'].value = '2';
+  t.ids['pie-col-select'].listeners.change();
+  assert.deepEqual(JSON.parse(JSON.stringify(t.charts.at(-1).data.datasets.map((d) => d.data))), [[10832, 23864]]);
+  const same = runTable({ columns: ['r', 'x', 'y'], rows: [['A', '1', '2'], ['B', '3', '4']] });
+  same.view('bar');
+  assert.equal(same.charts.at(-1).data.datasets.length, 2);
+});
+
+test('template table: the math helper is defined before the first render', () => {
+  const html = DOCS.table();
+  assert.ok(html.indexOf('window.giuRenderMath = function') < html.indexOf('var spec ='));
+});
+
+test('template table: backtick spans become code elements', () => {
+  const t = runTable({ columns: ['a', 'b'], rows: [['`x` + `y`', 'plain ` tick']] });
+  const [a, b] = t.ids['tbl-body'].children[0].children;
+  assert.deepEqual(a.children.map((c) => [c.tag, c.textContent]), [['code', 'x'], ['#text', ' + '], ['code', 'y']]);
+  assert.deepEqual(b.children.map((c) => [c.tag, c.textContent]), [['#text', 'plain ` tick']]);
+});
+
+test('math rendering leaves price ranges alone', () => {
+  const src = DOCS.table().match(/var MATH_RE = \/(.+)\/g;/)[1];
+  const found = (s) => [...s.matchAll(new RegExp(src, 'g'))].map((m) => m[0]);
+  assert.deepEqual(found('$899-$999'), []);
+  assert.deepEqual(found('US$5/US$10'), []);
+  assert.deepEqual(found('$O(n)$ average, $n > 1{,}000$'), ['$O(n)$', '$n > 1{,}000$']);
 });
 
 test('template quiz: whitespace-normalizing regex keeps its backslash', () => {
@@ -205,4 +316,475 @@ test('mermaid waits for a laid-out frame before rendering and retries the layout
   assert.ok(html.includes('viewport.getBoundingClientRect().width > 0'));
   assert.ok(html.includes('new ResizeObserver(check)'));
   assert.ok(html.includes('/suitable point for the given distance/i'), 'layout error is retried, not reported');
+});
+
+test('chart units: only real units in brackets count', () => {
+  const units = ['Weight (kg)', 'Battery (Hours)', 'Screen [inches]', 'Sales (2024)', 'Revenue (forecast)', 'Pace (€200k/yr)', 'Plain', 'Height (m)', 'Cost (EUR)'].map(T.unitOfLabel);
+  assert.deepEqual(units, ['kg', 'h', 'in', '', '', '', '', 'm', '€']);
+});
+
+test('chart units: datasets split only when units really differ', () => {
+  const groups = (...labels) => T.groupByUnit(labels.map((label) => ({ label })), T.unitOfLabel);
+  assert.deepEqual(groups('Weight (kg)', 'Battery (Hours)', 'Max weight (kg)', 'Score'), [[0, 2], [1], [3]]);
+  assert.deepEqual(groups('Monthly Sales (€)', 'Target Pace (€200k/yr)'), [[0, 1]]);
+  assert.deepEqual(groups('2023', '2024'), [[0, 1]]);
+});
+
+function runChart(spec) {
+  const make = (tag) => {
+    const el = {
+      tag, children: [], style: {}, dataset: {}, listeners: {}, classes: new Set(), parentNode: null,
+      classList: { toggle: (c, on) => (on ? el.classes.add(c) : el.classes.delete(c)), remove: (c) => el.classes.delete(c), add: (c) => el.classes.add(c) },
+      set textContent(v) { el.text = String(v); el.children = []; },
+      get textContent() { return el.text; },
+      appendChild(c) { c.parentNode = el; el.children.push(c); return c; },
+      insertBefore(c) { return el.appendChild(c); },
+      removeChild(c) { el.children = el.children.filter((x) => x !== c); },
+      addEventListener(type, fn) { el.listeners[type] = fn; },
+      querySelectorAll: () => el.children.filter((c) => c.dataset.chartType)
+    };
+    return el;
+  };
+  const ids = {};
+  const live = new Set();
+  const window = { Chart: function Chart(_, cfg) { live.add(cfg); this.destroy = () => live.delete(cfg); } };
+  const ctx = vm.createContext({ window, document: { getElementById: (id) => (ids[id] = ids[id] || make(id)), createElement: make } });
+  inlineScripts(T.buildChartHtml(parsed(P.parseChartSpec, spec))).forEach((code) => vm.runInContext(code, ctx));
+  const buttons = () => ids['chart-controls'].children.filter((b) => b.dataset.chartType);
+  return {
+    types: () => buttons().map((b) => b.dataset.chartType),
+    labels: () => [...live].map((c) => [...c.data.datasets].map((d) => d.label)),
+    data: () => [...live].map((c) => [...c.data.datasets].map((d) => [...d.data])),
+    click: (t) => buttons().find((b) => b.dataset.chartType === t).listeners.click()
+  };
+}
+
+test('template chart: mixed units get one chart each and no pie', () => {
+  // Shape of a real reply comparing laptops.
+  const t = runChart({ type: 'bar', labels: ['A', 'B'], datasets: [{ label: 'Weight (kg)', data: [1, 2] }, { label: 'Battery (Hours)', data: [18, 9] }] });
+  assert.deepEqual(t.labels(), [['Weight (kg)'], ['Battery (Hours)']]);
+  assert.deepEqual(t.types(), ['bar', 'line', 'area', 'radar']);
+  t.click('radar');
+  assert.deepEqual(t.data(), [[[50, 100], [100, 50]]]);
+  t.click('line');
+  assert.equal(t.labels().length, 2);
+});
+
+test('template chart: one unit stays one chart, and pie is kept for one series', () => {
+  const two = runChart({ type: 'line', labels: ['A'], datasets: [{ label: 'x', data: [1] }, { label: 'y', data: [2] }] });
+  assert.deepEqual(two.labels(), [['x', 'y']]);
+  assert.ok(!two.types().includes('pie'));
+  const one = runChart({ type: 'bar', labels: ['A', 'B'], datasets: [{ label: 'x', data: [1, 2] }] });
+  assert.ok(one.types().includes('pie'));
+  const asked = runChart({ type: 'pie', labels: ['A'], datasets: [{ label: 'x', data: [1] }, { label: 'y', data: [2] }] });
+  assert.ok(asked.types().includes('pie'));
+});
+
+test('content.js treats the loading card as its own UI', () => {
+  const src = readFileSync(new URL('../src/content/content.js', import.meta.url), 'utf8');
+  for (const name of ['STALE_UI =', 'OWN_UI_SELECTOR =']) {
+    assert.match(src.slice(src.indexOf(name)).split(';')[0], /\.giu-loading-card/, name);
+  }
+});
+
+// ---------- giu kit (standard elements inside html widgets) ----------
+const KIT_PAYLOAD = () => {
+  require('../tests/test-payloads.js');
+  return globalThis.GEMINI_TEST_PAYLOADS.find((p) => /giu kit/.test(p.name)).code;
+};
+const insert = (html, extra) => html.replace(/<head>/, () => `<head>${extra}`);
+
+function kitDom() {
+  const make = (tag) => {
+    const el = {
+      tag, children: [], style: {}, listeners: {}, text: '', className: '',
+      classList: { add: (c) => { el.className += ` ${c}`; } },
+      set textContent(v) { el.text = String(v); el.children = []; },
+      get textContent() { return el.text + el.children.map((c) => c.textContent).join(' '); },
+      get lastChild() { return el.children.at(-1); },
+      appendChild(c) { el.children.push(c); return c; },
+      removeChild(c) { el.children = el.children.filter((x) => x !== c); },
+      addEventListener(type, fn) { el.listeners[type] = fn; },
+      getBoundingClientRect: () => ({ left: kitDom.left }),
+      all(test) { return el.children.flatMap((c) => [...(test(c) ? [c] : []), ...c.all(test)]); }
+    };
+    return el;
+  };
+  const body = make('body');
+  const live = new Set();
+  const updates = [];
+  const window = {
+    Chart: function Chart(_, cfg) { Object.assign(this, cfg, { update: () => updates.push(this), destroy: () => live.delete(this) }); live.add(this); }
+  };
+  const document = { body, createElement: make, getElementById: () => null, querySelector: () => null };
+  const ctx = vm.createContext({ window, document });
+  return { body, live, updates, window, run: (code) => { vm.runInContext(code, ctx); if (window.giu) ctx.giu = window.giu; } };
+}
+const byClass = (name) => (el) => String(el.className).split(' ').includes(name);
+const runKit = (code, setup) => {
+  const dom = kitDom();
+  if (setup) setup(dom);
+  inlineScripts(T.addKit(code, insert)).forEach(dom.run);
+  return dom;
+};
+
+test('giu kit: added only to html that calls it', () => {
+  assert.ok(T.usesKit(KIT_PAYLOAD()));
+  assert.ok(!T.usesKit('<!DOCTYPE html><p>Plain page about giugno</p>'));
+  const full = T.addKit('<!DOCTYPE html><html><head><title>x</title></head><body><script>giu.chart("a",{})</script></body></html>', insert);
+  assert.ok(full.indexOf('window.giu =') < full.indexOf('giu.chart("a"'));
+  assert.equal(full.match(/<!doctype/gi).length, 1);
+});
+
+test('giu kit: a short app draws cards, chart and sliders, and recomputes on input', () => {
+  const dom = runKit(KIT_PAYLOAD());
+  const cards = () => dom.body.all(byClass('giu-kpi-value')).map((c) => c.textContent);
+  assert.equal(cards()[0], '€753');
+  assert.equal(dom.live.size, 1);
+  const inputs = dom.body.all((el) => el.tag === 'input');
+  assert.equal(inputs.length, 6);
+  inputs[3].value = '6';
+  inputs[3].listeners.input();
+  assert.notEqual(cards()[0], '€753');
+  assert.equal(dom.live.size, 1, 'the chart is updated, not rebuilt');
+  assert.ok(dom.updates.length > 0);
+});
+
+test('giu kit: an app keeps a margin even when the page resets its padding', () => {
+  const code = '<script>giu.app({kpis:[{label:"x",value:1}]})</script>';
+  const padding = (left) => {
+    kitDom.left = left;
+    return runKit(code).body.all(byClass('giu-app'))[0].style.padding;
+  };
+  assert.equal(padding(0), '14px');
+  assert.equal(padding(14), undefined);
+});
+
+// Real reply shape: the app used to be drawn outside <body>, without any margin.
+test('giu kit: a doctype followed by just a script is wrapped in a body', () => {
+  const html = T.addKit('<!-- gemini-ui -->\n<!doctype html>\n<script>\ngiu.app({kpis:[]});\n</script>', insert);
+  assert.equal(html.match(/<!doctype/gi).length, 1);
+  assert.ok(html.indexOf('<body>') < html.indexOf('giu.app({kpis'));
+});
+
+test('giu kit: an app called from <head> waits for the body', () => {
+  const ready = [];
+  const document = { body: null, addEventListener: (type, fn) => ready.push([type, fn]) };
+  T.giuKit({}, document, T.unitOfLabel, T.groupByUnit).app({ kpis: [] });
+  assert.deepEqual(ready.map(([type]) => type), ['DOMContentLoaded']);
+});
+
+test('giu kit: slider positions are restored and saved without losing other progress', () => {
+  let saved = null;
+  const dom = runKit('<script>giu.app({inputs:[{id:"a",label:"A",min:0,max:10,step:1,value:5,unit:"€"}],compute:(v)=>({kpis:[{label:"x",value:v.a}]})})</script>',
+    (d) => { d.window.giuState = { initial: { mine: 1, giuInputs: { a: 99 } }, save: (s) => { saved = s; } }; });
+  const input = dom.body.all((el) => el.tag === 'input')[0];
+  assert.equal(input.value, 10, 'kept inside the range');
+  assert.equal(dom.body.all(byClass('giu-slider-value'))[0].textContent, '€10');
+  input.value = '3';
+  input.listeners.input();
+  assert.deepEqual(JSON.parse(JSON.stringify(saved)), { mine: 1, giuInputs: { a: 3 } });
+});
+
+test('giu kit: mixed units get one chart each, like the chart widget', () => {
+  const dom = runKit('<script>giu.app({chart:{type:"bar",labels:["a"],datasets:[{label:"W (kg)",data:[1]},{label:"B (h)",data:[9]}]}})</script>');
+  assert.equal(dom.live.size, 2);
+});
+
+test('giu kit: html snippets that call it render without the gemini-ui comment', () => {
+  const S = P.DEFAULT_SETTINGS;
+  assert.equal(P.classifyCodeBlock('html', '<div id="a"></div><script>giu.chart("a", {})</script>', S).mode, 'auto-render');
+  assert.equal(P.classifyCodeBlock('html', '<p>giu.chart( in text</p>', S).mode, 'manual-button');
+});
+
+test('giu kit: the Skill and saved-info prompt teach only calls that exist', () => {
+  const skill = readFileSync(new URL('../gemini-skill/SKILL.md', import.meta.url), 'utf8');
+  const kit = Object.keys(T.giuKit({}, {}, T.unitOfLabel, T.groupByUnit));
+  const calls = [...(skill + P.SAVED_INFO_PROMPT).matchAll(/giu\.(\w+)\(/g)].map((m) => m[1]);
+  assert.ok(calls.length > 0);
+  calls.forEach((c) => assert.ok(kit.includes(c), c));
+  const example = skill.match(/<script>[\s\S]*?<\/script>/)[0];
+  assert.equal(runKit(example).body.all(byClass('giu-kpi')).length, 1);
+});
+
+test('charts: hovering shows every series at that label, with a line on line charts only', () => {
+  assert.deepEqual(T.hoverMode('line'), { mode: 'index', intersect: false });
+  assert.equal(T.hoverMode('pie').intersect, true);
+  const draw = (type, active) => {
+    const lines = [];
+    const ctx = { save() {}, restore() {}, beginPath() {}, stroke() {}, moveTo: (x, y) => lines.push([x, y]), lineTo: (x, y) => lines.push([x, y]) };
+    T.hoverLine().afterDatasetsDraw({ config: { type }, ctx, chartArea: { top: 5, bottom: 95 }, getActiveElements: () => active });
+    return lines;
+  };
+  assert.deepEqual(draw('line', [{ element: { x: 40 } }]), [[40, 5], [40, 95]]);
+  assert.deepEqual(draw('line', []), []);
+  assert.deepEqual(draw('bar', [{ element: { x: 40 } }]), []);
+  for (const html of [DOCS.chart(), DOCS.table(), T.addKit('<script>giu.app({})</script>', insert)]) {
+    assert.match(html, /plugins: \[(?:markerPlugin, )?hoverLine\(\)\]/);
+  }
+});
+
+test('mermaid gantt: no light colours from the base theme, and room for section names', () => {
+  const html = DOCS.mermaid();
+  for (const key of ['sectionBkgColor', 'altSectionBkgColor', 'gridColor', 'taskTextDarkColor', 'doneTaskBkgColor']) {
+    assert.match(html, new RegExp(`"${key}":"#`), key);
+  }
+  const short = T.ganttLayout('gantt\n section A\n x :a1, 2026-01-01, 1d', 900);
+  const long = T.ganttLayout('gantt\n  section Databases (Exam Day 18)\n  x :a1, 2026-01-01, 1d', 900);
+  assert.ok(long.leftPadding >= 160 && long.leftPadding > short.leftPadding);
+  assert.equal(long.useWidth, 868);
+  // A normal Gemini chat is about 550px wide: no column, text at full size.
+  const chat = T.ganttLayout('gantt\n  section Databases (Exam Day 18)\n  x :a1, 2026-01-01, 1d', 530);
+  assert.deepEqual([chat.leftPadding, chat.useWidth], [20, 498]);
+  // Fullscreen: rows spread over the height, within limits.
+  const rowsOf = (n) => `gantt\n title a: b\n dateFormat HH:mm\n %% note: x\n section S\n${' t :a, 2026-01-01, 1d\n'.repeat(n)}`;
+  const pitch = (n, w, h) => { const l = T.ganttLayout(rowsOf(n), w, h); return l.barHeight + l.barGap; };
+  assert.equal(pitch(13, 1200, 770), 40);
+  assert.equal(pitch(2, 1200, 850), 56);
+  assert.equal(pitch(40, 1200, 850), 28);
+  assert.equal(pitch(10, 530, 850), 38);
+  assert.equal(T.ganttLayout(rowsOf(1), 1200, 850).fontSize, chat.fontSize);
+  // Fit in fullscreen: the rows take exactly the height there is, whatever their number.
+  for (const n of [4, 13, 20, 30]) {
+    const l = T.ganttLayout(rowsOf(n), 1200, 620, 1, 480);
+    const height = n * (l.barHeight + l.barGap) + 2 * l.topPadding - 26;
+    assert.ok(height <= 506, `${n} rows: ${height}`);
+    assert.ok(l.fontSize >= 9 && l.barGap >= 3 && l.barHeight > l.fontSize, `${n} rows`);
+    assert.equal(l.useWidth, 1168);
+  }
+  assert.equal(T.ganttLayout(rowsOf(20), 1440, 630, 1, 466).fontSize, 11);
+  // - and + change text, bars and rows, never the width.
+  for (const [w, h] of [[530, 700], [1200, 620]]) {
+    const [small, normal, large] = [0.75, 1, 1.5].map((z) => T.ganttLayout(rowsOf(13), w, h, z));
+    assert.ok(small.fontSize < normal.fontSize && normal.fontSize < large.fontSize);
+    assert.ok(small.barHeight < normal.barHeight && normal.barHeight < large.barHeight);
+    assert.equal(small.useWidth, normal.useWidth);
+    assert.equal(large.useWidth, normal.useWidth);
+    [small, normal, large].forEach((l) => assert.ok(l.barGap >= 6));
+  }
+  assert.equal(T.ganttLayout('gantt\n x :a1, 2026-01-01, 1d', 300).useWidth, 480);
+});
+
+test('mermaid gantt: labels stay off the section names, and bars stay light in light mode', () => {
+  assert.deepEqual(T.ganttLabelSide({ x: 200, width: 60 }, 150, 800, 180), { side: 'right', room: 532 });
+  assert.deepEqual(T.ganttLabelSide({ x: 700, width: 60 }, 150, 800, 180), { side: 'left', room: 512 });
+  // No room on either side: the roomier one, where the label is shortened.
+  assert.deepEqual(T.ganttLabelSide({ x: 200, width: 120 }, 300, 498, 20), { side: 'left', room: 172 });
+  assert.deepEqual(T.ganttLabelSide({ x: 100, width: 120 }, 300, 498, 20), { side: 'right', room: 270 });
+  require('../src/sandbox/theme.js');
+  const brightness = (hex) => parseInt(hex.slice(1, 3), 16) + parseInt(hex.slice(3, 5), 16) + parseInt(hex.slice(5, 7), 16);
+  const html = DOCS.mermaid();
+  for (const key of ['taskBkgColor', 'activeTaskBkgColor', 'doneTaskBkgColor', 'critBkgColor']) {
+    const dark = html.match(new RegExp(`"${key}":"(#[0-9a-f]{6})"`))[1];
+    assert.ok(brightness(globalThis.GeminiInlineTheme.lightColor(dark)) > 480, key);
+  }
+});
+
+const ganttDate = (text) => new Date(`${text}T00:00:00`);
+const ganttTask = (start, end, extra = {}) => ({ task: 'T', section: 'S', startTime: ganttDate(start), endTime: ganttDate(end), ...extra });
+
+test('mermaid gantt: hover details count whole days, with an exclusive end', () => {
+  const info = (task, now) => T.ganttInfo(task, new Date(`${now}:00`), 'en-GB');
+  const six = ganttTask('2026-12-01', '2026-12-07');
+  assert.match(info(six, '2026-11-29T15:00').when, /1 Dec.*6 Dec.*6 days/);
+  assert.equal(info(six, '2026-11-29T15:00').status, 'Starts in 2 days');
+  assert.equal(info(six, '2026-12-01T09:00').status, '5 days left');
+  assert.equal(info(six, '2026-12-06T23:00').status, 'Last day');
+  assert.equal(info(six, '2026-12-07T01:00').status, 'Ended 1 day ago');
+  assert.equal(info({ ...six, done: true }, '2026-12-02T09:00').status, 'Done');
+  assert.match(info(ganttTask('2026-12-01', '2026-12-02'), '2026-12-01T09:00').when, /1 Dec · 1 day$/);
+  const exam = ganttTask('2026-12-13', '2026-12-13', { milestone: true });
+  assert.equal(info(exam, '2026-12-01T22:00').status, 'In 12 days');
+  assert.equal(info(exam, '2026-12-13T22:00').status, 'Today');
+  const timed = { ...six, startTime: new Date('2026-12-01T09:00:00'), endTime: new Date('2026-12-01T10:30:00') };
+  assert.match(info(timed, '2026-12-01T08:00').when, /09:00 – 10:30/);
+});
+
+test('mermaid gantt: days are right across the clock change', () => {
+  const t = ganttTask('2026-10-20', '2026-11-03');
+  assert.match(T.ganttInfo(t, ganttDate('2026-10-20'), 'en-GB').when, /14 days/);
+});
+
+test('mermaid gantt: countdown lists the next milestones, or the end of the plan', () => {
+  const now = new Date('2026-12-12T10:00:00');
+  const m = (task, day, extra) => ganttTask(day, day, { task, milestone: true, ...extra });
+  const tasks = [m('C', '2026-12-26'), m('Past', '2026-12-01'), m('A', '2026-12-13'), m('Now', '2026-12-12'), m('Ticked', '2026-12-20', { done: true })];
+  assert.deepEqual(T.ganttCountdowns(tasks, now).map((c) => [c.label, c.text]), [['Now', 'today'], ['A', 'tomorrow'], ['C', 'in 14 days']]);
+  assert.deepEqual(T.ganttCountdowns([ganttTask('2026-12-01', '2026-12-16')], now).map((c) => c.text), ['in 3 days']);
+  assert.deepEqual(T.ganttCountdowns([ganttTask('2026-01-01', '2026-01-05')], now), []);
+  assert.deepEqual(T.ganttCountdowns([m('Past', '2026-12-01')], now), []);
+  assert.deepEqual(T.ganttCountdowns([], now), []);
+  const many = Array.from({ length: 7 }, (_, i) => m(`E${i}`, `2026-12-2${i}`, { crit: i % 2 === 0 }));
+  assert.deepEqual(T.ganttCountdowns(many, now).map((c) => c.crit), [true, false, true, false, true, false, true]);
+});
+
+test('mermaid gantt: section colours stay readable in light mode', () => {
+  const brightness = (hex) => parseInt(hex.slice(1, 3), 16) + parseInt(hex.slice(3, 5), 16) + parseInt(hex.slice(5, 7), 16);
+  T.ganttColours().forEach(([fill, line]) => {
+    assert.ok(brightness(globalThis.GeminiInlineTheme.lightColor(fill)) > 450, fill);
+    assert.ok(brightness(globalThis.GeminiInlineTheme.lightColor(line)) < 400, line); // visible outline
+  });
+});
+
+// Shape of a real reply: Mermaid read "basic theory :2026-12-02" as the date.
+test('mermaid gantt: colons inside names are kept, the one before the dates still counts', () => {
+  const fix = (line) => T.fixGanttColons(`gantt\n dateFormat YYYY-MM-DD\n${line}`).split('\n')[2];
+  assert.equal(fix('  OP: basic theory   :2026-12-02, 10d'), '  OP∶ basic theory   :2026-12-02, 10d');
+  assert.equal(fix(' a: b: c :crit, done, t1, 2026-12-02, 2026-12-09'), ' a∶ b∶ c :crit, done, t1, 2026-12-02, 2026-12-09');
+  assert.equal(fix(' a: b :milestone, m1, after t1 t2, 0d'), ' a∶ b :milestone, m1, after t1 t2, 0d');
+  assert.equal(fix(' section January: exams'), ' section January∶ exams');
+  for (const same of [' Plain :2026-12-02, 10d', ' Timed :t1, 09:30, 10:15', ' Timed :09:30, 1.5h', ' title A: b', ' click t1 href "https://x.test"', ' Odd: not a date']) {
+    assert.equal(fix(same), same);
+  }
+  assert.equal(T.fixGanttColons('flowchart LR\n A: b'), 'flowchart LR\n A: b');
+});
+
+test('mermaid gantt: a wrong date is reported with its line and a correct example', () => {
+  const code = 'gantt\n dateFormat YYYY-MM-DD\n Exam :next friday, 1d';
+  assert.equal(
+    T.ganttDateError('Invalid date:next friday', code),
+    'Can\'t read the date "next friday" in "Exam :next friday, 1d". This plan uses YYYY-MM-DD, so a task looks like: Task name :2026-12-02, 10d'
+  );
+  assert.equal(T.ganttDateError('Parse error on line 3', code), null);
+});
+
+test('mermaid gantt: the author can choose colours in a comment', () => {
+  const rules = T.ganttColourRules('gantt\n %% colors: Maths=blue, "Smart Grids" = Violet, Bad=nocolour, =red, Lab=#FF8800\n %% colour: Rest=grey\n %% just a note: x=red\n');
+  assert.deepEqual(rules.map((r) => [r.key, r.name, r.tint]), [['Maths', 'blue', false], ['Smart Grids', 'purple', false], ['Lab', '#ff8800', true], ['Rest', 'gray', false]]);
+  assert.deepEqual(rules[2].colour, ['#ff8800', '#ff8800']);
+  const rule = (task, section) => (T.ganttRuleFor(rules, { task, section }) || {}).key;
+  assert.equal(rule('MATHS: exercises', 'January'), 'Maths');
+  assert.equal(rule('Exercises', 'Maths term'), 'Maths');
+  assert.equal(rule('Rest day', 'Maths term'), 'Rest', 'the task name wins over the section');
+  assert.equal(rule('Other', 'January'), undefined);
+  assert.deepEqual(T.ganttColourRules('gantt\n A :2026-01-01, 1d'), []);
+  // The comment never reaches Mermaid's task parser.
+  assert.match(T.fixGanttColons('gantt\n%% colors: A: b=red'), /%% colors: A: b=red/);
+  const brightness = (hex) => [1, 3, 5].reduce((n, i) => n + parseInt(hex.slice(i, i + 2), 16), 0);
+  const all = T.ganttColourRules(`gantt\n%% colors: ${['purple', 'cyan', 'green', 'yellow', 'pink', 'blue', 'red', 'orange', 'teal', 'gray'].map((c) => `${c}=${c}`).join(', ')}`);
+  assert.equal(all.length, 10);
+  all.forEach((r) => assert.ok(brightness(globalThis.GeminiInlineTheme.lightColor(r.colour[0])) > 450, r.key));
+});
+
+// ---------- Plan views (plan.js) ----------
+globalThis.ganttDays = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86400000);
+const PLAN_CODE = 'gantt\n%% colors: OP=blue, Operational=blue, Grids=yellow, Trip=gray';
+const planTasks = () => [
+  ganttTask('2026-12-02', '2026-12-12', { task: 'OP: theory' }),
+  ganttTask('2026-12-07', '2026-12-10', { task: 'OP exercises' }),
+  ganttTask('2026-12-10', '2026-12-14', { task: 'Grids notes' }),
+  ganttTask('2026-12-14', '2026-12-16', { task: 'Trip home' }),
+  ganttTask('2026-12-18', '2026-12-18', { task: 'Operational Research exam', milestone: true, crit: true }),
+  ganttTask('2026-12-16', '2026-12-17', { task: 'Laundry' })
+];
+const planOf = (code = PLAN_CODE) => T.planModel(planTasks(), T.ganttColourRules(code), T.ganttRuleFor);
+
+test('plan: same colour shares a row, gray is rest, the rest is Other', () => {
+  const m = planOf();
+  // Nearest deadline first; Other always last.
+  assert.deepEqual(m.rows.map((r) => [r.name, r.items.length]), [['Grids', 1], ['OP', 3], ['Other', 1]]);
+  assert.deepEqual(m.rest.map((r) => r.task.task), ['Trip home']);
+  assert.equal(globalThis.ganttDays(m.start, m.end), 17);
+  assert.equal(planOf('gantt\n%% colors: OP=blue, Trip=gray'), null, 'one subject is not a study plan');
+  assert.equal(planOf('gantt'), null);
+});
+
+test('plan: overlapping tasks of a subject get their own lane', () => {
+  const op = planOf().rows.find((r) => r.name === 'OP');
+  const lanes = T.planLanes(op.items);
+  assert.deepEqual(lanes.map((l) => l.lane), [0, 1, 0]);
+  // An exam avoids a task that runs on its day.
+  const busy = [{ task: ganttTask('2026-12-01', '2026-12-10') }, { task: ganttTask('2026-12-05', '2026-12-05', { milestone: true }) }];
+  assert.deepEqual(T.planLanes(busy).map((l) => l.lane), [0, 1]);
+  assert.equal(T.planShort(op.items[0]), 'theory');
+  const short = (key, task) => T.planShort({ key, task: { task } });
+  assert.equal(short('OP', 'OP'), 'OP');
+  assert.equal(short('SmartGrids', 'Smart Grids: oral'), 'oral');
+  assert.equal(short('OP', 'Optional oral'), 'Optional oral');
+  assert.equal(short('Mobility', 'Smart Mobility basics'), 'Smart Mobility basics');
+});
+
+test('plan: the week lists each day, exams first, and honours days off', () => {
+  const m = planOf();
+  const week = T.planWeek(m, ganttDate('2026-12-07'), ['sunday']);
+  assert.equal(week.length, 7);
+  assert.deepEqual(week[0].items.map((x) => [x.item.task.task, x.day, x.study, x.studyDays]), [['OP: theory', 6, 5, 9], ['OP exercises', 1, 1, 3]]);
+  assert.deepEqual([week[6].off, week[6].items.length], [true, 0]);
+  const next = T.planWeek(m, ganttDate('2026-12-14'), []);
+  assert.deepEqual(next[0].rest, ['Trip home']);
+  assert.deepEqual(next[2].rest, [], 'the end is exclusive');
+  assert.equal(next[4].items[0].item.task.task, 'Operational Research exam');
+  assert.ok(T.planExcluded(ganttDate('2026-12-12'), ['weekends']) && T.planExcluded(ganttDate('2026-12-25'), ['2026-12-25']));
+  assert.ok(!T.planExcluded(ganttDate('2026-12-11'), ['weekends', 'sunday']));
+});
+
+test('plan: progress counts study days without days off or exams', () => {
+  const row = planOf().rows.find((r) => r.name === 'OP');
+  assert.deepEqual(T.planProgress(row, { '0.1': 1, '1.2': 1, '4.1': 1 }, []), { total: 13, ticked: 2 });
+  assert.equal(T.planProgress(row, {}, ['sunday']).total, 12);
+});
+
+test('plan: axis dates keep their distance and stay inside the plan', () => {
+  for (const [end, width] of [['2026-12-09', 900], ['2027-02-19', 480], ['2027-12-01', 480], ['2029-12-01', 480]]) {
+    const start = ganttDate('2026-12-02');
+    const ticks = T.planTicks(start, ganttDate(end), width);
+    const px = (d) => ((d - start) / (ganttDate(end) - start)) * width;
+    assert.ok(ticks.length >= 2, end);
+    ticks.forEach((d, i) => {
+      assert.ok(d >= start && d < ganttDate(end));
+      if (i) assert.ok(px(d) - px(ticks[i - 1]) > 55, end);
+    });
+  }
+});
+
+// Shape of a real reply: the colour key as a repeated id, with tags after it. Mermaid crashed
+// with "Cannot read properties of undefined (reading 'type')".
+test('mermaid gantt: task data is put in the order Mermaid needs', () => {
+  const fix = (...lines) => {
+    const out = T.fixGanttData(`gantt\n dateFormat YYYY-MM-DD\n${lines.join('\n')}`);
+    return { lines: out.code.split('\n').slice(2), groups: out.groups };
+  };
+  const real = fix(' Trip :Rest, crit, milestone, 2027-01-03, 0d', ' Theory :OP, 2026-12-02, 7d', ' Exam :OP, crit, milestone, 2027-01-15, 0d', ' Plain :2026-12-02, 10d');
+  assert.deepEqual(real.lines, [' Trip :crit, milestone, 2027-01-03, 0d', ' Theory :2026-12-02, 7d', ' Exam :crit, milestone, 2027-01-15, 0d', ' Plain :2026-12-02, 10d']);
+  assert.deepEqual(real.groups, ['Rest', 'OP', 'OP', '']);
+  // Ids other tasks refer to stay, once.
+  assert.deepEqual(fix(' A :a1, 2026-12-01, 2d', ' B :a1, 2026-12-05, 2d', ' C :after a1, 3d').lines, [' A :a1, 2026-12-01, 2d', ' B :2026-12-05, 2d', ' C :after a1, 3d']);
+  assert.deepEqual(fix(' A :a, 2026-12-01, 2d', ' B :b, 2026-12-01, 2d', ' C :after a, b, 4d').lines[2], ' C :after a b, 4d');
+  assert.deepEqual(fix(' A :x, 2026-12-01, 2026-12-05, 4d').lines, [' A :2026-12-01, 2026-12-05']);
+  assert.deepEqual(fix(' A :crit, milestone').lines, [' A :crit, milestone'], 'a date is never invented');
+  assert.equal(T.fixGanttData('flowchart LR\n A: b, crit').code, 'flowchart LR\n A: b, crit');
+  assert.match(T.ganttDateError("Cannot read properties of undefined (reading 'match')", 'gantt\n Ok :2026-12-01, 1d\n Exam :crit, milestone'), /no date: "Exam :crit, milestone"/);
+});
+
+test('mermaid gantt: keys match whole words, ids first, and gray hex means rest', () => {
+  const has = T.ganttKeyIn;
+  assert.ok(has('Smart Grids oral', 'SmartGrids') && has('OP: theory', 'op') && has('Maths term', 'Math') && has('Esame C & D', 'C & D'));
+  assert.ok(!has('Orale opzionale', 'OP') && !has('Shop visit', 'OP') && !has('anything', '&'));
+  const rules = T.ganttColourRules('gantt\n %% colors: OP=#2563eb, SmartGrids=#d97706, MLNN=#9333ea, Rest=#9ca3af');
+  const rule = (task, group) => (T.ganttRuleFor(rules, { task, section: '', group }) || {}).key;
+  assert.equal(rule('Operational Research exam', 'OP'), 'OP');
+  assert.equal(rule('ML and NN exam', 'mlnn'), 'MLNN');
+  assert.equal(rule('Smart Grids project', ''), 'SmartGrids');
+  assert.deepEqual([rules[3].name, rules[3].tint, rules[0].name], ['gray', false, '#2563eb']);
+});
+
+test('plan: study days left count each day once, from today, without days off', () => {
+  const row = planOf().rows.find((r) => r.name === 'OP'); // 2-11 Dec, with 7-9 Dec twice
+  assert.equal(T.planStudyLeft(row, ganttDate('2026-11-20'), []), 10);
+  assert.equal(T.planStudyLeft(row, ganttDate('2026-11-20'), ['sunday']), 9);
+  assert.equal(T.planStudyLeft(row, new Date('2026-12-10T18:00:00'), []), 2);
+  assert.equal(T.planStudyLeft(row, ganttDate('2026-12-30'), []), 0);
+});
+
+test('plan: rest periods that touch, or are split by a day off, are one', () => {
+  const rest = [['A', '2026-12-24', '2026-12-27'], ['B', '2026-12-28', '2026-12-30'], ['C', '2027-01-05', '2027-01-06']]
+    .map(([task, from, to]) => ({ task: ganttTask(from, to, { task }) }));
+  assert.deepEqual(T.planRest(rest, ['sunday']).map((r) => r.names.join('+')), ['A+B', 'C']);
+  assert.deepEqual(T.planRest(rest, []).map((r) => r.names.join('+')), ['A', 'B', 'C']);
+});
+
+test('plan: subjects are named the way the plan writes them', () => {
+  const tasks = [ganttTask('2026-12-02', '2026-12-04', { task: 'Smart Grids: notes' }), ganttTask('2026-12-05', '2026-12-06', { task: 'OP' })];
+  const m = T.planModel(tasks, T.ganttColourRules('gantt\n%% colors: SmartGrids=blue, OP=green'), T.ganttRuleFor);
+  assert.deepEqual(m.rows.map((r) => r.name), ['Smart Grids', 'OP']);
 });

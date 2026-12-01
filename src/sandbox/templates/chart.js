@@ -7,6 +7,65 @@
   }
   const { BASE_DARK_CSS } = T;
 
+  // The unit in a label such as "Weight (kg)", or '' when the brackets hold anything else
+  // ("Sales (2024)", "Revenue (forecast)"). Embedded in the widget as source.
+  function unitOfLabel(label) {
+    const m = String(label || '').match(/[([]\s*([^()[\]]+?)\s*[)\]]\s*$/);
+    if (!m) return '';
+    const raw = m[1];
+    const unit = raw.toLowerCase().replace(/\.$/, '');
+    const groups = [
+      ['%', 'percent', 'pct'], ['€', 'eur', 'euro', 'euros'], ['$', 'usd'], ['£', 'gbp'], ['¥', 'jpy'],
+      ['kg'], ['g', 'grams'], ['lb', 'lbs'], ['t', 'tons', 'tonnes'],
+      ['h', 'hr', 'hrs', 'hour', 'hours', 'ore'], ['min', 'mins', 'minutes', 'minuti'], ['s', 'sec', 'seconds', 'secondi'], ['ms'],
+      ['days', 'day', 'giorni'], ['years', 'yrs', 'anni'],
+      ['in', 'inch', 'inches', '"', 'pollici'], ['mm'], ['cm'], ['km'], ['km²', 'km2'], ['m²', 'm2'],
+      ['°c'], ['°f'], ['w'], ['kw'], ['kwh'], ['wh'], ['mah'], ['kcal', 'cal'], ['l', 'liters', 'litres', 'litri'], ['ml'],
+      ['kb'], ['mb'], ['gb'], ['tb'], ['hz'], ['mhz'], ['ghz'], ['mbps'], ['nits']
+    ];
+    if (raw === 'm') return 'm';
+    const hit = groups.find(function (g) { return g.indexOf(unit) !== -1; });
+    return hit ? hit[0] : '';
+  }
+
+  // Datasets grouped by unit, or one group with all of them when at most one unit is known.
+  function groupByUnit(datasets, unitOf) {
+    const units = datasets.map(function (d) { return unitOf(d.label); });
+    const known = units.filter(function (u, i) { return u && units.indexOf(u) === i; });
+    if (known.length < 2) return [datasets.map(function (_, i) { return i; })];
+    const order = units.filter(function (u, i) { return units.indexOf(u) === i; });
+    return order.map(function (u) {
+      return units.map(function (x, i) { return x === u ? i : -1; }).filter(function (i) { return i !== -1; });
+    });
+  }
+
+  // Chart.js plugin: on line charts, a vertical line follows the pointer and the tooltip lists
+  // every series there. Embedded in the chart, table and kit widgets as source.
+  function hoverLine() {
+    return {
+      id: 'giuHoverLine',
+      afterDatasetsDraw: function (chart) {
+        const active = chart.config.type === 'line' && chart.getActiveElements ? chart.getActiveElements() : [];
+        if (!active.length) return;
+        const ctx = chart.ctx;
+        const x = active[0].element.x;
+        ctx.save();
+        ctx.strokeStyle = '#9ca3af';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, chart.chartArea.top);
+        ctx.lineTo(x, chart.chartArea.bottom);
+        ctx.stroke();
+        ctx.restore();
+      }
+    };
+  }
+
+  // Hovering anywhere over a bar or line chart picks the nearest label, not just its points.
+  function hoverMode(chartJsType) {
+    return chartJsType === 'line' || chartJsType === 'bar' ? { mode: 'index', intersect: false } : { mode: 'nearest', intersect: true };
+  }
+
   function buildChartHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
     return `<!DOCTYPE html>
@@ -52,6 +111,9 @@
   .oi-footer-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #262338; }
   .oi-fk-val { font-size: 16px; font-weight: 700; color: #34d399; margin-top: 2px; }
   .oi-canvas-wrap { position: relative; width: 100%; min-width: 0; height: 340px; }
+  .oi-canvas-wrap.split { height: auto; display: grid; gap: 14px; }
+  .oi-panel { position: relative; width: 100%; min-width: 0; height: 100%; }
+  .oi-canvas-wrap.split .oi-panel { height: 200px; }
   .oi-tbl-wrap { overflow-x: auto; border: 1px solid #262338; border-radius: 10px; }
   .oi-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   .oi-tbl th { background: #12121c; color: #c4b5fd; text-align: left; padding: 8px 12px; border-bottom: 1px solid #2b2638; }
@@ -60,7 +122,7 @@
 </style>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
 </head>
-<body>
+<body data-giu-fit>
   <div class="oi-card">
     <div class="oi-head">
       <div>
@@ -72,9 +134,7 @@
       </div>
     </div>
     <div class="oi-kpis" id="chart-kpis" style="display:none;"></div>
-    <div class="oi-canvas-wrap" id="chart-canvas-wrap">
-      <canvas id="oi-chart"></canvas>
-    </div>
+    <div class="oi-canvas-wrap" id="chart-canvas-wrap"></div>
     <div class="oi-tbl-wrap" id="chart-table-wrap" style="display:none;">
       <table class="oi-tbl"><thead id="ct-head"></thead><tbody id="ct-body"></tbody></table>
     </div>
@@ -88,8 +148,16 @@
       var spec = ${serialized};
       var PALETTE = ['#8b5cf6', '#22d3ee', '#34d399', '#fbbf24', '#f472b6', '#60a5fa'];
       var currentType = spec.type || 'bar';
-      var radarNormalized = false;
-      var chartInstance = null;
+      var chartInstances = [];
+
+      ${unitOfLabel.toString()}
+      ${groupByUnit.toString()}
+      ${hoverLine.toString()}
+      ${hoverMode.toString()}
+      // Values in different units can't share an axis: each unit gets its own small chart.
+      var unitGroups = spec.type === 'scatter' ? [spec.datasets.map(function (_, i) { return i; })] : groupByUnit(spec.datasets, unitOfLabel);
+      var mixedUnits = unitGroups.length > 1;
+      var radarNormalized = mixedUnits;
 
       var titleEl = document.getElementById('chart-title');
       var subEl = document.getElementById('chart-sub');
@@ -141,6 +209,11 @@
       var switchTypes = currentType === 'scatter'
         ? ['scatter']
         : ['bar', 'line', 'area', 'pie', 'doughnut', 'radar'];
+      // Slices only make sense as parts of one whole.
+      var fitsPie = spec.datasets.length === 1 && spec.datasets[0].data.every(function (v) { return typeof v !== 'number' || v >= 0; });
+      if (!fitsPie) {
+        switchTypes = switchTypes.filter(function (t) { return t === currentType || (t !== 'pie' && t !== 'doughnut'); });
+      }
 
       var tblBtn = document.getElementById('table-toggle-btn');
       var canvasWrap = document.getElementById('chart-canvas-wrap');
@@ -165,7 +238,7 @@
 
       function showChartView() {
         tableWrap.style.display = 'none';
-        canvasWrap.style.display = 'block';
+        canvasWrap.style.display = '';
         tblBtn.classList.remove('active');
       }
 
@@ -175,9 +248,9 @@
         if (normBtn) return;
         normBtn = document.createElement('button');
         normBtn.type = 'button';
-        normBtn.className = 'oi-btn';
+        normBtn.className = 'oi-btn' + (radarNormalized ? ' active' : '');
         normBtn.title = 'Show each dataset scaled to its own max (100%) to compare shape rather than magnitude';
-        normBtn.textContent = 'Normalize';
+        normBtn.textContent = radarNormalized ? 'Actual values' : 'Normalize';
         normBtn.addEventListener('click', function () {
           radarNormalized = !radarNormalized;
           normBtn.classList.toggle('active', radarNormalized);
@@ -189,7 +262,7 @@
       function removeNormBtn() {
         if (normBtn && normBtn.parentNode) { normBtn.parentNode.removeChild(normBtn); }
         normBtn = null;
-        radarNormalized = false;
+        radarNormalized = mixedUnits;
       }
 
       if (switchTypes.length > 1) {
@@ -269,9 +342,23 @@
       }
 
       function renderChart() {
-        if (chartInstance) {
-          chartInstance.destroy();
-        }
+        chartInstances.forEach(function (c) { c.destroy(); });
+        chartInstances = [];
+        canvasWrap.textContent = '';
+        var split = mixedUnits && (currentType === 'bar' || currentType === 'line' || currentType === 'area');
+        canvasWrap.classList.toggle('split', split);
+        var groups = split ? unitGroups : [spec.datasets.map(function (_, i) { return i; })];
+        groups.forEach(function (indexes) {
+          var panel = document.createElement('div');
+          panel.className = 'oi-panel';
+          var canvas = document.createElement('canvas');
+          panel.appendChild(canvas);
+          canvasWrap.appendChild(panel);
+          drawChart(canvas, indexes);
+        });
+      }
+
+      function drawChart(canvas, indexes) {
         var isArea = currentType === 'area';
         var chartJsType = isArea ? 'line' : currentType;
         var isRadial = chartJsType === 'pie' || chartJsType === 'doughnut' || chartJsType === 'radar';
@@ -285,7 +372,8 @@
           isPercent = true; // normalized values are always 0-100
         }
 
-        var datasets = activeDatasets.map(function (ds, idx) {
+        var datasets = indexes.map(function (idx) {
+          var ds = activeDatasets[idx];
           var baseColor = ds.color || PALETTE[idx % PALETTE.length];
           var bg = (chartJsType === 'pie' || chartJsType === 'doughnut')
             ? ds.data.map(function (_, di) { return PALETTE[di % PALETTE.length]; })
@@ -340,7 +428,7 @@
                 }
               };
 
-        chartInstance = new window.Chart(document.getElementById('oi-chart'), {
+        chartInstances.push(new window.Chart(canvas, {
           type: chartJsType,
           data: {
             labels: spec.labels || [],
@@ -349,6 +437,7 @@
           options: {
             responsive: true,
             maintainAspectRatio: false,
+            interaction: hoverMode(chartJsType),
             plugins: {
               legend: {
                 labels: { color: '#e2e2ee', boxWidth: 12, padding: 14, font: { size: 12 } }
@@ -366,8 +455,9 @@
               }
             },
             scales: scales
-          }
-        });
+          },
+          plugins: [hoverLine()]
+        }));
       }
 
       renderChart();
@@ -377,5 +467,9 @@
 </html>`;
   }
 
+  T.unitOfLabel = unitOfLabel;
+  T.groupByUnit = groupByUnit;
+  T.hoverLine = hoverLine;
+  T.hoverMode = hoverMode;
   T.buildChartHtml = buildChartHtml;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

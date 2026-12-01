@@ -498,9 +498,15 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
 
     // Streaming badge lifecycle
     M.setStreamingBadge(blockRoot, true, 'chart');
-    assert.ok(container.querySelector('.giu-loading-card'));
+    const card = container.querySelector('.giu-loading-card');
+    assert.ok(card);
+    assert.equal(card.querySelector('.giu-status-text').textContent, 'Writing\u2026');
+    const initialSkel = card.querySelector('.giu-skeleton');
+    M.setStreamingBadge(blockRoot, true, 'chart');
+    assert.equal(card.querySelector('.giu-skeleton'), initialSkel);
     M.setStreamingBadge(blockRoot, true, 'plot');
     assert.equal(container.querySelector('.giu-loading-card .giu-badge').textContent, 'Math & Bode Plot');
+    assert.notEqual(card.querySelector('.giu-skeleton'), initialSkel);
     M.setStreamingBadge(blockRoot, false, 'plot');
     assert.equal(container.querySelector('.giu-loading-card'), null);
 
@@ -1279,3 +1285,92 @@ test('ui-mount.js: freezes offscreen widgets into static images and reactivates 
     globalThis.IntersectionObserver = prev.IntersectionObserver;
   }
 });
+
+test('setStreamingBadge transitions status phases and slow animation class for long generations', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { doc, win } = createMockDom();
+  const prev = {
+    document: globalThis.document,
+    window: globalThis.window,
+    Node: globalThis.Node
+  };
+  globalThis.document = doc;
+  globalThis.window = win;
+  globalThis.Node = { ELEMENT_NODE: 1 };
+
+  try {
+    delete require.cache[require.resolve('../src/content/ui-mount.js')];
+    require('../src/content/ui-mount.js');
+    const M = globalThis.GeminiInlineUIMount;
+
+    const container = doc.createElement('div');
+    doc.body.appendChild(container);
+    const blockRoot = doc.createElement('code-block');
+    container.appendChild(blockRoot);
+
+    M.setStreamingBadge(blockRoot, true, 'html', 400);
+    const card = container.querySelector('.giu-loading-card');
+    assert.ok(card);
+    assert.equal(card.querySelector('.giu-status-text').textContent, 'Writing\u2026');
+    assert.equal(card.classList.contains('giu-loading-slow'), false);
+
+    t.mock.timers.tick(5000);
+    assert.equal(card.querySelector('.giu-status-text').textContent, 'Taking a moment\u2026 \u00b7 ~100 tokens');
+    assert.equal(card.classList.contains('giu-loading-slow'), true);
+
+    M.setStreamingBadge(blockRoot, true, 'html', 1200);
+    assert.equal(card.querySelector('.giu-status-text').textContent, 'Taking a moment\u2026 \u00b7 ~300 tokens');
+
+    t.mock.timers.tick(10000);
+    assert.equal(card.querySelector('.giu-status-text').textContent, 'Large block \u2014 still writing\u2026 \u00b7 ~300 tokens');
+    assert.equal(card.classList.contains('giu-loading-slow'), true);
+
+    M.setStreamingBadge(blockRoot, false, 'html');
+    assert.equal(container.querySelector('.giu-loading-card'), null);
+  } finally {
+    t.mock.timers.reset();
+    globalThis.document = prev.document;
+    globalThis.window = prev.window;
+    globalThis.Node = prev.Node;
+  }
+});
+
+// Seen on gemini.google.com: after the first widget in a chat, Auto-UI stopped adding its
+// mention because the widget's own editor textarea was taken for Gemini's message box.
+for (const kind of ['contenteditable', 'textarea']) {
+  test(`prompt-chips.js: finds Gemini's ${kind} message box in a chat that already has widgets`, () => {
+    const { doc, win } = createMockDom();
+    const prev = { document: globalThis.document, window: globalThis.window, InputEvent: globalThis.InputEvent };
+    globalThis.document = doc;
+    globalThis.window = win;
+    globalThis.InputEvent = class { constructor(type) { this.type = type; } };
+    try {
+      const widget = doc.createElement('div');
+      widget.className = 'giu-widget';
+      const editor = doc.createElement('textarea');
+      widget.appendChild(editor);
+      doc.body.appendChild(widget);
+
+      const composer = doc.createElement('rich-textarea');
+      const box = doc.createElement(kind === 'textarea' ? 'textarea' : 'div');
+      if (kind === 'contenteditable') box.setAttribute('contenteditable', 'true');
+      box.focus = () => {};
+      editor.focus = () => {};
+      composer.appendChild(box);
+      doc.body.appendChild(composer);
+      const read = () => (kind === 'textarea' ? box.value : box.textContent) || '';
+      if (kind === 'textarea') box.value = 'Compare three laptops for me';
+      else box.textContent = 'Compare three laptops for me';
+
+      delete require.cache[require.resolve('../src/content/prompt-chips.js')];
+      require('../src/content/prompt-chips.js');
+      globalThis.GeminiInlineUIChips.installAutoRouter(() => P.DEFAULT_SETTINGS);
+      (doc.listeners.get('keydown') || []).forEach((fn) => (fn.handler || fn)({ key: 'Enter', target: box }));
+
+      assert.ok(read().includes(P.SKILL_MENTION), 'the mention is added on send');
+      assert.ok(!(editor.value || ''), 'the widget editor is left alone');
+    } finally {
+      Object.assign(globalThis, prev);
+    }
+  });
+}
