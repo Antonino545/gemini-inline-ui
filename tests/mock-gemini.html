@@ -107,8 +107,8 @@
 
         const detector = detectorMod.createDetector({
           getSettings: () => protocol.DEFAULT_SETTINGS,
-          onStreamingState(blockRoot, isStreaming, format) {
-            mountMod.setStreamingBadge(blockRoot, isStreaming, format);
+          onStreamingState(blockRoot, isStreaming, format, charCount) {
+            mountMod.setStreamingBadge(blockRoot, isStreaming, format, charCount);
           },
           onBlockReady(info) {
             if (info.mode === 'auto-render') {

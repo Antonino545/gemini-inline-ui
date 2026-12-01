@@ -20,7 +20,7 @@
 
   // UI left behind by a previous copy of the extension (before a reload/update). Its event
   // handlers are dead, so remove it and clear our flags: this copy mounts everything again.
-  const STALE_UI = '.giu-widget, .giu-streaming-pill, .giu-manual-bar, .giu-manual-render-btn, .giu-modal-overlay, .giu-modal-placeholder, #giu-prompt-chips-bar, .giu-menu';
+  const STALE_UI = '.giu-widget, .giu-loading-card, .giu-streaming-pill, .giu-manual-bar, .giu-manual-render-btn, .giu-modal-overlay, .giu-modal-placeholder, #giu-prompt-chips-bar, .giu-menu';
   const GIU_FLAGS = ['giuDone', 'giuMounted', 'giuManualAttached', 'giuTableAttached', 'giuFlowAttached'];
   function removeStaleUi() {
     document.querySelectorAll(STALE_UI).forEach((el) => el.remove());
@@ -229,8 +229,8 @@
   const detector = detectorMod.createDetector({
     getSettings: () => currentSettings,
     isUiAlive: (blockRoot) => (mountMod.hasLiveUi ? mountMod.hasLiveUi(blockRoot) : true),
-    onStreamingState(blockRoot, isStreaming, format) {
-      mountMod.setStreamingBadge(blockRoot, isStreaming, format);
+    onStreamingState(blockRoot, isStreaming, format, charCount) {
+      mountMod.setStreamingBadge(blockRoot, isStreaming, format, charCount);
     },
     onBlockReady(info) {
       if (info.mode === 'auto-render' || currentSettings.autoConvertAll) {
@@ -288,7 +288,7 @@
   });
 
   const OWN_UI_SELECTOR =
-    '.giu-widget, .giu-streaming-pill, .giu-manual-bar, .giu-modal-overlay, #giu-prompt-chips-bar, .giu-chips-bar, .giu-menu';
+    '.giu-widget, .giu-loading-card, .giu-streaming-pill, .giu-manual-bar, .giu-modal-overlay, #giu-prompt-chips-bar, .giu-chips-bar, .giu-menu';
 
   function isGeminiMutation(record) {
     // Our frames being stripped out of a widget must trigger a scan so they get healed.

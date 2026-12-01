@@ -106,6 +106,15 @@
     if (!builder) {
       // 'html': the LLM wrote the whole page, so it keeps its own colours and policy,
       // while still honouring the user's selected UI font.
+      // With the giu kit it is drawn from our standard elements, so it follows the theme too.
+      if (templates.usesKit(code)) {
+        const kitDoc = theme.applyTheme(templates.addKit(code, runtimeShim.insertIntoFullDocument), {
+          theme: payload.theme,
+          palette: payload.palette,
+          font: payload.font
+        });
+        return { ok: true, html: injectShimIntoHtml(kitDoc, instanceId, payload.savedState), standalone: kitDoc };
+      }
       const withShim = injectShimIntoHtml(code, instanceId, payload.savedState);
       return {
         ok: true,

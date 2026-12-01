@@ -232,11 +232,14 @@
     checkUpdates: true
   });
 
-  const SKILL_MENTION = '@inline-ui Do NOT generate an image or open Canvas.';
-  const SKILL_MENTION_WITH_PHOTO = '@inline-ui Do NOT open Canvas; you may generate 1 photo of the dish or destination alongside the widget.';
+  // A call to the kit that html widgets can use (src/sandbox/templates/kit.js).
+  const KIT_CALL_RE = /\bgiu\.(?:app|chart|kpis|sliders|table)\s*\(/;
+
+  const SKILL_MENTION = '@inline-ui Do NOT generate an image, open Canvas or use a built-in chart or simulator widget.';
+  const SKILL_MENTION_WITH_PHOTO = '@inline-ui Do NOT open Canvas or use a built-in widget; you may generate 1 photo of the dish or destination alongside the widget.';
 
   const SAVED_INFO_PROMPT =
-    'NEVER generate images for charts, diagrams, or visual explanations, and NEVER use Canvas. For any topic (business, finance, planning, travel, cooking, architecture, comparisons, workflows, or technical/study), combine compact specialized code blocks inline inside each section: `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` ({"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `mermaid`, `markmap`, or `html` starting with <!-- gemini-ui --> (dark #0d0d12) for custom interactive calculators or simulators. Never use Mermaid xychart-beta or pie: every bar, line or pie chart is a `chart` block. Leave quizzes/flashcards to Gemini\'s native UI.';
+    'NEVER generate images for charts, diagrams, or visual explanations, and NEVER use Canvas or your built-in chart/simulator widgets. For any topic (business, finance, planning, travel, cooking, architecture, comparisons, workflows, or technical/study), combine compact specialized code blocks inline inside each section: `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` ({"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `mermaid`, `markmap`, or `html` starting with <!-- gemini-ui --> for custom interactive calculators or simulators. In `html`, never hand-write sliders, cards or charts: use `giu.app({title, inputs:[{id,label,min,max,step,value,unit}], compute(v){return {kpis:[{label,value,sub,color}], chart:{type,title,labels,datasets}, table:{columns,rows}, note}}})`. Never use Mermaid xychart-beta or pie: every bar, line or pie chart is a `chart` block. One unit per chart. Tables: one item per row, one value per cell, units in the header. Dated plans: `mermaid` gantt, with one comment line for colours by subject: `%% colors: Maths=blue, Rest=gray` (key = text in task or section names; same colour = same row, gray = rest). Never repeat the same content in two widgets, and add none when only code or a short answer is asked. Text must agree with the widget. Leave quizzes/flashcards to Gemini\'s native UI.';
 
   const VALID_TYPE_SET = new Set(Object.values(MESSAGE_TYPES));
   const VALID_FORMAT_SET = new Set(SUPPORTED_FORMATS);
@@ -405,10 +408,12 @@
 
   function stripMarkdownInline(cell) {
     return cell
+      .replace(/<br\s*\/?>/gi, ' ')
       .replace(/\*\*(.+?)\*\*/g, '$1')
       .replace(/__(.+?)__/g, '$1')
       .replace(/`([^`]+)`/g, '$1')
       .replace(/\*(.+?)\*/g, '$1')
+      .replace(/\s+/g, ' ')
       .trim();
   }
 
@@ -424,22 +429,52 @@
   }
 
   // Parses a GitHub-style pipe table ("| a | b |" header, "|---|---|" separator, rows).
+  // Reconstructs rows split across blank lines (e.g. `<br>\n\n<br>` inside a cell).
   // Returns { columns, rows } or null when the text is not a table.
   function parseMarkdownTable(text) {
     const lines = String(text || '').trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    if (lines.length < 3 || !lines.every((l) => l.startsWith('|'))) {
+    if (lines.length < 3 || !lines[0].startsWith('|') || !TABLE_SEP_RE.test(lines[1])) {
       return null;
     }
     const split = (line) => line.replace(/^\|/, '').replace(/\|$/, '').split('|').map(stripMarkdownInline);
-    if (!TABLE_SEP_RE.test(lines[1])) {
-      return null;
-    }
     const columns = split(lines[0]);
     if (columns.length < 2) {
       return null;
     }
-    const rows = lines.slice(2).map(split);
-    return rows.length > 0 ? { columns, rows } : null;
+    const bodyLines = lines.slice(2);
+    if (bodyLines.every((l) => l.startsWith('|'))) {
+      const rows = bodyLines.map(split);
+      return rows.length > 0 ? { columns, rows } : null;
+    }
+    const joinedRows = [];
+    let current = '';
+    for (let i = 0; i < bodyLines.length; i += 1) {
+      const line = bodyLines[i];
+      if (!current) {
+        if (!line.startsWith('|')) {
+          return null;
+        }
+        current = line;
+      } else if (!line.startsWith('|')) {
+        if (split(current).length >= columns.length && current.endsWith('|')) {
+          return null;
+        }
+        current = `${current} ${line}`;
+      } else if (split(current).length < columns.length && !current.endsWith('|')) {
+        current = `${current} ${line}`;
+      } else {
+        joinedRows.push(current);
+        current = line;
+      }
+    }
+    if (current) {
+      joinedRows.push(current);
+    }
+    const rows = joinedRows.map(split);
+    if (rows.length === 0 || rows.some((r) => r.length < 2)) {
+      return null;
+    }
+    return { columns, rows };
   }
 
   // Generic/untyped labels Gemini emits across UI languages (e.g. "Code snippet", "Snippet di codice", "Plain text").
@@ -477,7 +512,8 @@
     if (lang === 'html') {
       const hasSentinel = /<!--\s*gemini-ui\s*-->/i.test(first5Lines);
       const hasDoctype = /<!doctype\s+html/i.test(first5Lines);
-      if (hasSentinel || hasDoctype) {
+      const callsKit = /<script\b/i.test(code) && KIT_CALL_RE.test(code);
+      if (hasSentinel || hasDoctype || callsKit) {
         return {
           format: 'html',
           mode: cfg.autoRender ? 'auto-render' : 'manual-button'
@@ -1794,6 +1830,7 @@
     DEFAULT_SETTINGS,
     FONT_PRESETS,
     COLOR_PALETTES,
+    KIT_CALL_RE,
     SKILL_MENTION,
     SKILL_MENTION_WITH_PHOTO,
     SAVED_INFO_PROMPT,
@@ -1806,6 +1843,7 @@
     parseChartSpec,
     parseGraphSpec,
     parseTableSpec,
+    parseMarkdownTable,
     parseFlowSpec,
     parseMetricsSpec,
     parseQuizSpec,

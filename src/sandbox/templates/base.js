@@ -58,9 +58,10 @@
 
   // Safe DOM-based $...$ and $$...$$ KaTeX renderer (never uses innerHTML on untrusted text).
   const KATEX_RENDER_JS = `<script>
+    // A closing $ followed by a digit is a price range ("$899-$999"), not math.
     window.giuRenderMath = function (rootEl) {
       if (!rootEl || !window.katex) return;
-      var MATH_RE = /\\$\\$([\\s\\S]+?)\\$\\$|\\$([^\\s$\\n][^$\\n]*?[^\\s$\\n]|[^\\s$\\n])\\$/g;
+      var MATH_RE = /\\$\\$([\\s\\S]+?)\\$\\$|\\$([^\\s$\\n][^$\\n]*?[^\\s$\\n]|[^\\s$\\n])\\$(?!\\d)/g;
       var walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
       var nodes = [];
       var cur;

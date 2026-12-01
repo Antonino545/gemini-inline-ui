@@ -355,39 +355,79 @@
     return el;
   }
 
+  const STREAMING_SLOW_MS = 5000;
+  const STREAMING_LONG_MS = 15000;
   const streamingCards = new WeakMap();
 
-  function setStreamingBadge(blockRoot, isStreaming, format) {
+  function clearStreamingTimers(entry) {
+    if (!entry || !entry.timers) return;
+    entry.timers.forEach((id) => clearTimeout(id));
+    entry.timers.length = 0;
+  }
+
+  function formatStreamingStatus(phase, charCount) {
+    const base =
+      phase >= 2
+        ? 'Large block \u2014 still writing\u2026'
+        : phase === 1
+          ? 'Taking a moment\u2026'
+          : 'Writing\u2026';
+    if (phase === 0 || !charCount || charCount < 4) {
+      return base;
+    }
+    const tokens = Math.round(charCount / 4);
+    return `${base} \u00b7 ~${tokens.toLocaleString()} tokens`;
+  }
+
+  function setStreamingBadge(blockRoot, isStreaming, format, charCount) {
     const existing = streamingCards.get(blockRoot);
 
     if (!isStreaming) {
-      if (existing && existing.parentNode) {
-        existing.parentNode.removeChild(existing);
+      if (existing) {
+        clearStreamingTimers(existing);
+        if (existing.card.parentNode) {
+          existing.card.parentNode.removeChild(existing.card);
+        }
+        streamingCards.delete(blockRoot);
       }
-      streamingCards.delete(blockRoot);
       if (blockRoot.dataset.giuMounted !== '1') {
         blockRoot.classList.remove('giu-hidden-code');
       }
       return;
     }
 
-    if (existing && document.contains(existing)) {
-      const badgeEl = existing.querySelector('.giu-badge');
-      if (badgeEl && format) {
-        badgeEl.textContent = FORMAT_LABELS[format] || 'Interactive UI';
+    if (existing && document.contains(existing.card)) {
+      const nextFormat = format || existing.format;
+      if (nextFormat && existing.format !== nextFormat) {
+        existing.format = nextFormat;
+        existing.badge.textContent = FORMAT_LABELS[nextFormat] || 'Interactive UI';
+        // The format can be refined while streaming; swap the placeholder shape to match.
+        existing.card.setAttribute('data-giu-for', nextFormat);
+        if (existing.skeleton && existing.skeleton.parentNode) {
+          existing.skeleton.parentNode.removeChild(existing.skeleton);
+        }
+        const nextSkeleton = buildSkeleton(nextFormat);
+        existing.skeleton = nextSkeleton;
+        existing.body.appendChild(nextSkeleton);
       }
-      // The format can be refined while streaming; swap the placeholder shape to match.
-      if (format && existing.getAttribute('data-giu-for') !== format) {
-        existing.setAttribute('data-giu-for', format);
-        existing.removeChild(existing.lastChild);
-        existing.appendChild(buildSkeleton(format));
+      if (typeof charCount === 'number' && charCount !== existing.charCount) {
+        existing.charCount = charCount;
+        if (existing.phase > 0) {
+          existing.statusEl.textContent = formatStreamingStatus(existing.phase, existing.charCount);
+        }
       }
       return;
     }
 
+    if (existing) {
+      clearStreamingTimers(existing);
+      streamingCards.delete(blockRoot);
+    }
+
+    const resolvedFormat = format || 'html';
     const card = document.createElement('div');
     card.className = 'giu-loading-card';
-    card.setAttribute('data-giu-for', format || 'html');
+    card.setAttribute('data-giu-for', resolvedFormat);
 
     const bar = document.createElement('div');
     bar.className = 'giu-toolbar';
@@ -400,7 +440,7 @@
 
     const badge = document.createElement('span');
     badge.className = 'giu-badge';
-    badge.textContent = FORMAT_LABELS[format] || 'Interactive UI';
+    badge.textContent = FORMAT_LABELS[resolvedFormat] || 'Interactive UI';
 
     left.appendChild(dot);
     left.appendChild(badge);
@@ -421,13 +461,49 @@
     bar.appendChild(left);
     bar.appendChild(right);
 
+    const body = document.createElement('div');
+    body.className = 'giu-loading-body';
+
+    const statusEl = document.createElement('div');
+    statusEl.className = 'giu-status-text giu-loading-caption';
+    statusEl.textContent = 'Writing\u2026';
+
+    const skeleton = buildSkeleton(resolvedFormat);
+    body.appendChild(skeleton);
+    body.appendChild(statusEl);
+
     card.appendChild(bar);
-    card.appendChild(buildSkeleton(format));
+    card.appendChild(body);
 
     if (blockRoot.parentNode) {
       blockRoot.parentNode.insertBefore(card, blockRoot);
       blockRoot.classList.add('giu-hidden-code');
-      streamingCards.set(blockRoot, card);
+      const entry = {
+        card,
+        badge,
+        body,
+        statusEl,
+        skeleton,
+        format: resolvedFormat,
+        charCount: typeof charCount === 'number' ? charCount : 0,
+        phase: 0,
+        timers: []
+      };
+      entry.timers.push(
+        setTimeout(() => {
+          if (!document.contains(card)) return;
+          entry.phase = 1;
+          statusEl.textContent = formatStreamingStatus(entry.phase, entry.charCount);
+          card.classList.add('giu-loading-slow');
+        }, STREAMING_SLOW_MS),
+        setTimeout(() => {
+          if (!document.contains(card)) return;
+          entry.phase = 2;
+          statusEl.textContent = formatStreamingStatus(entry.phase, entry.charCount);
+          card.classList.add('giu-loading-slow');
+        }, STREAMING_LONG_MS)
+      );
+      streamingCards.set(blockRoot, entry);
     }
   }
 

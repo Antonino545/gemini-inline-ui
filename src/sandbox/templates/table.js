@@ -7,6 +7,100 @@
   }
   const { BASE_DARK_CSS, KATEX_HEAD, KATEX_RENDER_JS } = T;
 
+  // Reads every cell as a number, or null. "1.234" is one thousand or one and a bit depending
+  // on the language, so the decimal separator comes from unambiguous cells: first in the same
+  // column, then in the whole table ("1.270.000" and "3,5" are Italian style).
+  // Runs inside the widget: it is embedded as source, so it must not use anything outside it.
+  function readTableNumbers(rows, columnCount) {
+    const CELL_RE = /^[~≈<>≤≥±+\s]*([€$£¥]?)\s*([-−]?)\s*([€$£¥]?)\s*(\d(?:[\d.,]|['’\s\u00a0\u202f](?=\d{3}(?!\d)))*)(.*)$/;
+    const UNIT_RE = /^\s*(%|°C|°F|kHz|MHz|GHz|Hz|Mbps|Gbps|kbps|bps|ms|us|ns|km|cm|mm|kW|mV|mA|kJ|KB|MB|GB|TB|kg|px|pp|[smgVAWJNBK€$£¥])?\s*$/i;
+    // Dates, times, fractions and version numbers are not quantities.
+    const NOT_A_NUMBER_RE = /^\s*(\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}(?!\d)|\d+:\d|\d+\/\d)/;
+
+    function token(value) {
+      const text = String(value === undefined || value === null ? '' : value);
+      if (NOT_A_NUMBER_RE.test(text)) return null;
+      const m = text.match(CELL_RE);
+      if (!m) return null;
+      const digits = m[4].replace(/['’\s\u00a0\u202f]/g, '').replace(/[.,]+$/, '');
+      const rest = m[5];
+      const seps = digits.replace(/\d/g, '');
+      const thousands = /^\d{1,3}([.,])\d{3}(?:\1\d{3})*$/.test(digits);
+      let decimal = null; // '.', ',' or 'none' (separators only group thousands)
+      let ambiguous = false;
+      if (seps === '') {
+        decimal = 'none';
+      } else if (/[.]/.test(seps) && /,/.test(seps)) {
+        decimal = seps.charAt(seps.length - 1);
+        const group = decimal === '.' ? ',' : '.';
+        const whole = digits.slice(0, digits.lastIndexOf(decimal));
+        if (whole.indexOf(decimal) !== -1) return null;
+        if (!whole.split(group).slice(1).every(function (g) { return g.length === 3; })) return null;
+      } else if (seps.length > 1) {
+        if (!thousands) return null;
+        decimal = 'none';
+      } else if (thousands && digits.charAt(0) !== '0') {
+        ambiguous = true;
+      } else {
+        decimal = seps;
+      }
+      const unit = rest.match(/^\s*(%|°?[a-zµ€$£¥]+)/i);
+      return {
+        digits: digits,
+        negative: m[2] !== '',
+        sep: seps,
+        decimal: decimal,
+        ambiguous: ambiguous,
+        unit: unit ? unit[1].toLowerCase() : '',
+        exact: UNIT_RE.test(rest) && !/^\s*[~≈<>≤≥±]/.test(String(value))
+      };
+    }
+
+    // Which separator the unambiguous cells use for decimals: '.', ',' or '' (can't tell).
+    function styleOf(tokens) {
+      let dot = false;
+      let comma = false;
+      tokens.forEach(function (t) {
+        if (!t || t.ambiguous || t.sep === '') return;
+        if (t.decimal === '.') dot = true;
+        else if (t.decimal === ',') comma = true;
+        else if (t.sep.charAt(0) === ',') dot = true;
+        else comma = true;
+      });
+      return dot === comma ? '' : dot ? '.' : ',';
+    }
+
+    // Plain integers such as "534" next to "1.082": a decimal column would not mix them.
+    function looksGrouped(tokens) {
+      const plain = tokens.filter(function (t) { return t && t.sep === ''; }).map(function (t) { return Number(t.digits); });
+      const dotted = tokens.filter(function (t) { return t && t.sep !== ''; });
+      return dotted.length > 0 &&
+        dotted.every(function (t) { return t.ambiguous && t.sep === '.'; }) &&
+        plain.some(function (n) { return n >= 100; }) &&
+        plain.every(function (n) { return n < 1000; });
+    }
+
+    const columns = [];
+    for (let c = 0; c < columnCount; c += 1) {
+      columns.push(rows.map(function (r) { return token(r[c]); }));
+    }
+    const tableStyle = styleOf([].concat.apply([], columns));
+
+    return columns.map(function (tokens) {
+      const style = styleOf(tokens) || (looksGrouped(tokens) ? ',' : '') || tableStyle || '.';
+      return tokens.map(function (t) {
+        if (!t) return null;
+        const decimal = t.ambiguous ? (t.sep === style ? style : 'none') : t.decimal;
+        const plain = decimal === 'none'
+          ? t.digits.replace(/[.,]/g, '')
+          : t.digits.split(decimal === '.' ? ',' : '.').join('').replace(decimal, '.');
+        const num = Number(plain);
+        if (!Number.isFinite(num)) return null;
+        return { num: t.negative ? -num : num, unit: t.unit, exact: t.exact };
+      });
+    });
+  }
+
   function buildTableHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
     return `<!DOCTYPE html>
@@ -45,21 +139,32 @@
     border-radius: 7px; padding: 4px 8px; font-size: 11px; outline: none;
   }
   .oi-chart-wrap { position: relative; width: 100%; min-width: 0; height: 290px; display: none; }
-  .tbl-wrap { overflow-x: auto; max-width: 100%; border: 1px solid #262338; border-radius: 10px; }
+  .tbl-outer { position: relative; max-width: 100%; border: 1px solid #262338; border-radius: 10px; overflow: hidden; }
+  .tbl-wrap { overflow-x: auto; max-width: 100%; }
+  /* Shown while columns are hidden on the right. */
+  .tbl-fade {
+    position: absolute; top: 0; right: 0; bottom: 0; width: 36px; pointer-events: none; display: none;
+    background: linear-gradient(to right, transparent, #0d0d12);
+  }
+  .tbl-outer.more .tbl-fade { display: block; }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   th {
     background: #12121c; color: #c4b5fd; text-align: left; padding: 9px 12px;
-    border-bottom: 1px solid #2b2638; cursor: pointer; user-select: none; white-space: nowrap;
+    border-bottom: 1px solid #2b2638; cursor: pointer; user-select: none; min-width: 90px;
   }
   th:hover { background: #1b1b2b; }
-  td { padding: 8px 12px; border-bottom: 1px solid #222033; color: #e2e2ee; overflow-wrap: break-word; max-width: 300px; }
+  td { padding: 8px 12px; border-bottom: 1px solid #222033; color: #e2e2ee; overflow-wrap: break-word; min-width: 90px; max-width: 300px; }
+  th:first-child, td:first-child { position: sticky; left: 0; z-index: 1; max-width: min(300px, 40vw); }
+  td:first-child { background: #161622; }
+  td code { background: #1e1e2e; border-radius: 4px; padding: 1px 4px; font: 11.5px ui-monospace, monospace; overflow-wrap: anywhere; }
   tr:last-child td { border-bottom: 0; }
   tr:hover td { background: rgba(139, 92, 246, 0.08); }
+  tr:hover td:first-child { background: #1e1e2e; }
 </style>
 ${KATEX_HEAD}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
 </head>
-<body>
+<body data-giu-fit>
   <div class="oi-card">
     <div class="oi-head">
       <div>
@@ -72,16 +177,20 @@ ${KATEX_HEAD}
         <input id="tbl-search" class="oi-search" type="search" placeholder="Filter rows..." />
       </div>
     </div>
+    <div class="tbl-outer" id="tbl-outer">
     <div class="tbl-wrap" id="tbl-wrap">
       <table>
         <thead id="tbl-head"></thead>
         <tbody id="tbl-body"></tbody>
       </table>
     </div>
+    <div class="tbl-fade"></div>
+    </div>
     <div class="oi-chart-wrap" id="tbl-chart-wrap">
       <canvas id="tbl-chart"></canvas>
     </div>
   </div>
+  ${KATEX_RENDER_JS}
   <script>
     (function () {
       var spec = ${serialized};
@@ -98,28 +207,26 @@ ${KATEX_HEAD}
 
       var headEl = document.getElementById('tbl-head');
       var bodyEl = document.getElementById('tbl-body');
-      var tblWrap = document.getElementById('tbl-wrap');
+      var tblOuter = document.getElementById('tbl-outer');
+      var tblScroll = document.getElementById('tbl-wrap');
       var chartWrap = document.getElementById('tbl-chart-wrap');
       var searchInput = document.getElementById('tbl-search');
       var viewSwitch = document.getElementById('view-switch');
       var pieSelect = document.getElementById('pie-col-select');
 
-      function parseNumWithUnit(val) {
-        if (typeof val === 'number') {
-          return Number.isFinite(val) ? { num: val, unit: '' } : null;
-        }
-        var s = String(val || '').replace(/,/g, '').trim();
-        if (!s) return null;
-        var m = s.match(/^[€$£]?\\s*(-?\\d+(?:\\.\\d+)?)\\s*(%|°C|°F|kHz|MHz|GHz|Hz|Mbps|Gbps|kbps|bps|ms|us|ns|km|cm|mm|kW|mV|mA|kJ|KB|MB|GB|TB|kg|px|pp|[smgVAWJNBK])?$/i);
-        if (!m) return null;
-        var n = Number(m[1]);
-        if (!Number.isFinite(n)) return null;
-        return { num: n, unit: (m[2] || '').toLowerCase() };
+      ${readTableNumbers.toString()}
+      ${T.hoverLine.toString()}
+      ${T.hoverMode.toString()}
+      var numbers = readTableNumbers(spec.rows, spec.columns.length);
+
+      // For charts: only cells that are nothing but a number and a unit.
+      function chartNum(rowIdx, colIdx) {
+        var n = numbers[colIdx][rowIdx];
+        return n && n.exact ? n.num : null;
       }
 
-      function parseNum(val) {
-        var r = parseNumWithUnit(val);
-        return r ? r.num : null;
+      function columnData(colIdx) {
+        return spec.rows.map(function (_, i) { var n = chartNum(i, colIdx); return n === null ? 0 : n; });
       }
 
       var SKIP_HEADER_RE = /^(id|#|no[.]?|num|anno|year|date|data|port|porta|step|passo|version|versione|codice|code)$/i;
@@ -133,8 +240,8 @@ ${KATEX_HEAD}
           var distinct = {};
           var units = {};
           for (var ri = 0; ri < spec.rows.length; ri += 1) {
-            var parsed = parseNumWithUnit(spec.rows[ri][ci]);
-            if (parsed !== null) {
+            var parsed = numbers[ci][ri];
+            if (parsed && parsed.exact) {
               validCount += 1;
               distinct[String(parsed.num)] = true;
               if (parsed.unit) units[parsed.unit] = true;
@@ -149,6 +256,18 @@ ${KATEX_HEAD}
         }
       }
 
+      // Columns of very different size (population and density) can't share one axis.
+      var oneColumnAtATime = (function () {
+        var maxima = numericCols.map(function (c) {
+          return Math.max.apply(null, columnData(c).map(Math.abs));
+        }).filter(function (m) { return m > 0; });
+        return maxima.length > 1 && Math.max.apply(null, maxima) / Math.min.apply(null, maxima) > 20;
+      })();
+
+      function usesColumnSelect(view) {
+        return numericCols.length > 1 && (view === 'pie' || (view !== 'table' && oneColumnAtATime));
+      }
+
       function renderChartView(chartType) {
         if (!window.Chart) return;
         if (chartInstance) chartInstance.destroy();
@@ -160,17 +279,17 @@ ${KATEX_HEAD}
         if (chartType === 'pie' || chartType === 'doughnut') {
           datasets = [{
             label: spec.columns[selectedPieCol] || 'Value',
-            data: spec.rows.map(function (r) { var n = parseNum(r[selectedPieCol]); return n === null ? 0 : n; }),
+            data: columnData(selectedPieCol),
             backgroundColor: spec.rows.map(function (_, i) { return PALETTE[i % PALETTE.length]; }),
             borderColor: '#161622',
             borderWidth: 2
           }];
         } else {
-          datasets = numericCols.map(function (colIdx, di) {
+          datasets = (oneColumnAtATime ? [selectedPieCol] : numericCols).map(function (colIdx, di) {
             var color = PALETTE[di % PALETTE.length];
             return {
               label: spec.columns[colIdx],
-              data: spec.rows.map(function (r) { var n = parseNum(r[colIdx]); return n === null ? 0 : n; }),
+              data: columnData(colIdx),
               backgroundColor: chartType === 'bar' ? color + 'cc' : color + '33',
               borderColor: color,
               borderWidth: 2,
@@ -187,6 +306,7 @@ ${KATEX_HEAD}
           options: {
             responsive: true,
             maintainAspectRatio: false,
+            interaction: hoverMode(chartType),
             plugins: {
               legend: { labels: { color: '#e2e2ee', font: { size: 12 } } }
             },
@@ -206,7 +326,8 @@ ${KATEX_HEAD}
                     x: { grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#9ca3af' } },
                     y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#9ca3af' } }
                   }
-          }
+          },
+          plugins: [hoverLine()]
         });
       }
 
@@ -218,7 +339,7 @@ ${KATEX_HEAD}
           pieSelect.appendChild(opt);
         });
         pieSelect.addEventListener('change', function () {
-          if (currentView === 'pie') renderChartView('pie');
+          if (usesColumnSelect(currentView)) renderChartView(currentView);
         });
 
         ['table', 'bar', 'line', 'radar', 'pie'].forEach(function (v) {
@@ -235,17 +356,55 @@ ${KATEX_HEAD}
             if (v === 'table') {
               chartWrap.style.display = 'none';
               pieSelect.style.display = 'none';
-              tblWrap.style.display = 'block';
+              tblOuter.style.display = 'block';
               searchInput.style.display = 'inline-block';
             } else {
-              tblWrap.style.display = 'none';
+              tblOuter.style.display = 'none';
               searchInput.style.display = 'none';
               chartWrap.style.display = 'block';
-              pieSelect.style.display = (v === 'pie' && numericCols.length > 1) ? 'inline-block' : 'none';
+              pieSelect.style.display = usesColumnSelect(v) ? 'inline-block' : 'none';
               renderChartView(v);
             }
           });
           viewSwitch.appendChild(btn);
+        });
+      }
+
+      // A column sorts by number when nearly all its filled cells start with one and they
+      // don't mix units ("900 g" and "1 kg").
+      function sortsAsNumbers(col) {
+        var filled = 0;
+        var found = 0;
+        var units = {};
+        numbers[col].forEach(function (n, i) {
+          if (String(spec.rows[i][col] === undefined ? '' : spec.rows[i][col]).trim()) filled += 1;
+          if (n) {
+            found += 1;
+            if (n.unit) units[n.unit] = true;
+          }
+        });
+        return found > 0 && found >= Math.ceil(filled * 0.8) && Object.keys(units).length <= 1;
+      }
+
+      // Cells without a number stay at the end in both directions.
+      function compareNumbers(a, b, col) {
+        var na = numbers[col][a], nb = numbers[col][b];
+        if (!na || !nb) return (na ? 0 : 1) - (nb ? 0 : 1);
+        return sortAsc ? na.num - nb.num : nb.num - na.num;
+      }
+
+      function compareText(a, b, col) {
+        var order = String(spec.rows[a][col] || '').localeCompare(String(spec.rows[b][col] || ''), undefined, { numeric: true });
+        return sortAsc ? order : -order;
+      }
+
+      // Plain text, with \x60code\x60 spans shown as code.
+      function fillCell(td, value) {
+        String(value).split(/\x60([^\x60]+)\x60/).forEach(function (part, i) {
+          if (!part) return;
+          var el = i % 2 ? document.createElement('code') : null;
+          if (el) el.textContent = part;
+          td.appendChild(el || document.createTextNode(part));
         });
       }
 
@@ -264,34 +423,29 @@ ${KATEX_HEAD}
         });
         headEl.appendChild(trHead);
 
-        var filtered = spec.rows.filter(function (row) {
+        var filtered = spec.rows.map(function (_, i) { return i; }).filter(function (i) {
           if (!query) return true;
-          return row.some(function (cell) { return String(cell).toLowerCase().indexOf(query) !== -1; });
+          return spec.rows[i].some(function (cell) { return String(cell).toLowerCase().indexOf(query) !== -1; });
         });
 
         if (sortCol >= 0) {
-          filtered = filtered.slice().sort(function (a, b) {
-            var va = a[sortCol] || '';
-            var vb = b[sortCol] || '';
-            var na = Number(va), nb = Number(vb);
-            if (!Number.isNaN(na) && !Number.isNaN(nb) && va !== '' && vb !== '') {
-              return sortAsc ? na - nb : nb - na;
-            }
-            return sortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
-          });
+          var compare = sortsAsNumbers(sortCol) ? compareNumbers : compareText;
+          filtered.sort(function (a, b) { return compare(a, b, sortCol); });
         }
 
         bodyEl.textContent = '';
-        filtered.forEach(function (row) {
+        filtered.forEach(function (rowIdx) {
+          var row = spec.rows[rowIdx];
           var tr = document.createElement('tr');
           spec.columns.forEach(function (_, idx) {
             var td = document.createElement('td');
-            td.textContent = row[idx] !== undefined ? row[idx] : '';
+            fillCell(td, row[idx] !== undefined ? row[idx] : '');
             tr.appendChild(td);
           });
           bodyEl.appendChild(tr);
         });
         if (window.giuRenderMath) window.giuRenderMath(bodyEl);
+        updateFade();
       }
 
       document.getElementById('tbl-search').addEventListener('input', function (e) {
@@ -299,13 +453,21 @@ ${KATEX_HEAD}
         render();
       });
 
+      function updateFade() {
+        var hidden = tblScroll.scrollWidth - tblScroll.clientWidth - tblScroll.scrollLeft;
+        tblOuter.classList.toggle('more', hidden > 4);
+      }
+      tblScroll.addEventListener('scroll', updateFade);
+      window.addEventListener('resize', updateFade);
+      window.addEventListener('load', updateFade);
+
       render();
     })();
   </script>
-  ${KATEX_RENDER_JS}
 </body>
 </html>`;
   }
 
+  T.readTableNumbers = readTableNumbers;
   T.buildTableHtml = buildTableHtml;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

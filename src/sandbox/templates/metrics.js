@@ -34,12 +34,14 @@
   .bar-meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; color: #ececf1; }
   .bar-val { font-family: ui-monospace, monospace; font-weight: 600; }
   .bar-track { height: 7px; border-radius: 999px; background: #262634; overflow: hidden; }
+  .bar-track.over { position: relative; overflow: visible; }
+  .bar-target { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #ececf1; }
   .bar-fill { height: 100%; border-radius: 999px; transition: width 300ms ease; }
   .m-footer { font-size: 11.5px; color: #8b8ca3; padding-top: 2px; }
 </style>
 ${KATEX_HEAD}
 </head>
-<body>
+<body data-giu-fit>
   <div class="m-shell" id="m-root"></div>
   ${KATEX_RENDER_JS}
   <script>
@@ -103,7 +105,12 @@ ${KATEX_HEAD}
           lbl.textContent = b.label;
           var val = document.createElement('span');
           val.className = 'bar-val';
-          val.textContent = b.display;
+          // Over the goal: the bar is the value and a mark shows where the goal was.
+          var over = b.value > b.max;
+          var shown = b.display === String(b.value) ? b.value.toLocaleString() : b.display;
+          val.textContent = over
+            ? shown + ' (' + (Math.round((b.value / b.max) * 1000) / 10).toLocaleString() + '% of ' + b.max.toLocaleString() + ')'
+            : shown;
           meta.appendChild(lbl);
           meta.appendChild(val);
 
@@ -114,6 +121,13 @@ ${KATEX_HEAD}
           fill.style.width = pct + '%';
           fill.style.background = fillCol;
           track.appendChild(fill);
+          if (over) {
+            track.className = 'bar-track over';
+            var target = document.createElement('div');
+            target.className = 'bar-target';
+            target.style.left = (b.max / b.value) * 100 + '%';
+            track.appendChild(target);
+          }
 
           row.appendChild(meta);
           row.appendChild(track);

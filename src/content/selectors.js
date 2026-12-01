@@ -30,7 +30,14 @@
     ]),
     // Where the manual "Render UI" button goes.
     CODE_HEADER: '.code-block-decoration, .header',
-    COMPOSER_INPUT: 'rich-textarea [contenteditable="true"], div[contenteditable="true"][role="textbox"], textarea',
+    // Gemini's message box, most specific first. Skip matches inside COMPOSER_EXCLUDE: our
+    // widgets hold a textarea each, and so does a message being edited.
+    COMPOSER_INPUTS: Object.freeze([
+      'rich-textarea [contenteditable="true"]',
+      'div[contenteditable="true"][role="textbox"]',
+      'textarea'
+    ]),
+    COMPOSER_EXCLUDE: '.giu-widget, .giu-modal-overlay, user-query, model-response',
     COMPOSER_ANCHOR: 'rich-textarea',
     // One per file attached to the message being written.
     ATTACHMENT_CHIP: 'uploader-file-preview'

@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "GIU Test Capture (DEV)",
+  "version": "0.1.0",
+  "description": "Developer tool: saves Gemini test replies as JSON files. Not part of Gemini Inline UI.",
+  "permissions": ["activeTab", "scripting", "downloads"],
+  "host_permissions": ["https://gemini.google.com/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "GIU Test Capture (DEV)"
+  }
+}

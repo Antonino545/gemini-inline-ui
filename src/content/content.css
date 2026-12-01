@@ -57,6 +57,27 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
+}
+
+/* In narrow chats the labels give way to the buttons. */
+.giu-toolbar-left {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.giu-toolbar-right {
+  flex-shrink: 0;
+}
+
+.giu-toolbar-left .giu-badge {
+  flex-shrink: 0;
+}
+
+.giu-toolbar-left .giu-status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .giu-dot {
@@ -183,6 +204,7 @@
   background: #0d0d12;
   overflow: hidden;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  contain: layout style;
 }
 
 /* Zero-height anchor: the placeholder overlaps the viewport without moving the iframe. */
@@ -200,15 +222,59 @@
   gap: 12px;
   overflow: hidden;
   background: #0d0d12;
+  contain: layout style paint;
 }
 
 .giu-skel {
+  position: relative;
+  overflow: hidden;
   flex: none;
   height: 14px;
   border-radius: 6px;
-  background: linear-gradient(90deg, #161622 25%, #232036 50%, #161622 75%);
-  background-size: 200% 100%;
+  background: #161622;
+}
+
+.giu-skel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, #232036 50%, transparent 100%);
+  transform: translateX(-100%);
   animation: giuShimmer 1.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.giu-loading-card.giu-loading-slow .giu-skel::after {
+  animation-duration: 2.4s;
+}
+
+.giu-loading-card.giu-loading-slow .giu-dot-pulse {
+  animation-duration: 1.8s;
+}
+
+.giu-loading-body {
+  position: relative;
+}
+
+.giu-loading-caption {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(13, 13, 18, 0.88);
+  border: 1px solid #352f4b;
+  color: #e9e7f5;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 
 /* Title line plus generic body (html and unknown formats). */
@@ -247,12 +313,13 @@
 .giu-skeleton-card .giu-skel { width: 70%; height: 75%; border-radius: 14px; }
 
 @keyframes giuShimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .giu-skel { animation: none; }
+  .giu-skel::after { animation: none; display: none; }
+  .giu-dot-pulse { animation: none; }
 }
 
 .giu-manual-bar {
@@ -564,7 +631,18 @@ html.giu-theme-light .giu-skeleton {
 }
 
 html.giu-theme-light .giu-skel {
-  background: linear-gradient(90deg, #e9e9f1 25%, #d8d6e7 50%, #e9e9f1 75%);
+  background: #e9e9f1;
+}
+
+html.giu-theme-light .giu-skel::after {
+  background: linear-gradient(90deg, transparent 0%, #d8d6e7 50%, transparent 100%);
+}
+
+html.giu-theme-light .giu-loading-caption {
+  background: rgba(249, 249, 251, 0.88);
+  border: 1px solid #c6c1d8;
+  color: #483c90;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
 }
 
 html.giu-theme-light .giu-manual-render-btn {

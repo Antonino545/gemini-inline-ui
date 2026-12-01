@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>GIU Test Capture</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { width: 340px; margin: 0; padding: 14px; font: 13px/1.45 system-ui, sans-serif; }
+      h1 { font-size: 14px; margin: 0 0 10px; }
+      select, button, input[type='text'] { font: inherit; width: 100%; box-sizing: border-box; padding: 6px 8px; }
+      button { margin-top: 8px; cursor: pointer; }
+      #save { font-weight: 600; }
+      #prompt { max-height: 110px; overflow: auto; white-space: pre-wrap; margin: 8px 0 0; padding: 8px; border: 1px solid GrayText; border-radius: 6px; }
+      label { display: block; margin-top: 8px; }
+      hr { margin: 14px 0; border: 0; border-top: 1px solid GrayText; }
+      #log { margin: 10px 0 0; padding: 0; list-style: none; }
+      #log li { margin-top: 6px; overflow-wrap: anywhere; }
+      .small { font-size: 11px; opacity: 0.75; margin: 10px 0 0; }
+    </style>
+  </head>
+  <body>
+    <h1>GIU Test Capture (DEV)</h1>
+    <select id="pick" aria-label="Test prompt"></select>
+    <div id="prompt"></div>
+    <button id="copy" type="button">Copy prompt</button>
+    <hr />
+    <button id="save" type="button">Save results</button>
+    <label><input id="shot" type="checkbox" /> Screenshot of the latest reply (visible part)</label>
+    <label><input id="again" type="checkbox" /> Save again results already saved</label>
+    <ul id="log" aria-live="polite"></ul>
+    <p class="small" id="built"></p>
+    <script src="lib/lenient-json.js"></script>
+    <script src="lib/protocol.js"></script>
+    <script src="capture.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
