@@ -32,7 +32,7 @@
   .plan-today { position: absolute; top: 0; bottom: 0; width: 2px; background: #f87171; }
   .plan-row { position: relative; display: flex; border-top: 1px solid #26263a; }
   .plan-row.stacked { display: block; }
-  .plan-name { flex: none; padding: 8px 10px 8px 0; font-size: 13px; color: #f4f4f8; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .plan-name { flex: none; padding: 3px 10px 3px 0; font-size: 13px; color: #f4f4f8; display: flex; align-items: center; gap: 8px; min-width: 0; }
   .plan-row.stacked .plan-name { padding: 6px 0 0; }
   .plan-name i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
   .plan-name span { overflow-wrap: anywhere; }
@@ -89,6 +89,31 @@
   .plan-item.checked .plan-task { text-decoration: line-through; color: #8b8ca3; }
   .plan-item small { font-size: 11px; color: #9ca3af; }
   .plan-item.exam { font-weight: 700; cursor: default; }
+  .plan-item ul { margin: 3px 0 0; padding-left: 14px; color: #d4d4e8; font-size: 11.5px; }
+  button.plan-name { background: none; border: 0; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+  button.plan-name:hover span { text-decoration: underline; }
+  button.plan-name b { margin-left: auto; color: #9ca3af; font-weight: 400; }
+  .plan-row.stacked button.plan-name { width: 100%; }
+  .plan-caret { flex: none; width: 24px; align-self: center; background: none; border: 0; color: #c4b5fd; font: inherit; font-size: 20px; line-height: 1; padding: 2px 0; cursor: pointer; text-align: left; }
+  .plan-caret.none { visibility: hidden; }
+  .plan-side { flex: none; display: flex; align-items: center; min-width: 0; }
+  .plan-row.stacked .plan-caret { position: relative; z-index: 1; background: #11111a; width: 22px; margin-right: 2px; } /* over the Today line */
+  .plan-row.part { border-top-color: #1b1b29; background: rgba(139, 92, 246, 0.04); }
+  .plan-row.part .plan-side > span { padding: 3px 8px 3px 32px; font-size: 12px; color: #d4d4e8; align-self: center; overflow-wrap: anywhere; }
+  .plan-row.part.stacked .plan-side > span { padding: 4px 0 0 24px; }
+  .plan-head { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font-size: 13px; color: #f4f4f8; }
+  .plan-head em { font-style: normal; font-size: 12px; color: #9ca3af; }
+  .plan-head button { margin-left: auto; background: none; border: 0; color: #c4b5fd; font: inherit; font-size: 12px; cursor: pointer; padding: 4px; }
+  .plan-expand { display: block; margin: 0 0 8px auto; background: none; border: 0; color: #c4b5fd; font: inherit; font-size: 12px; cursor: pointer; }
+  .plan-bar, .plan-mark { cursor: pointer; }
+  .plan-cards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+  .plan-card { background: #161622; border: 1px solid #26263a; border-left: 3px solid; border-radius: 8px; padding: 9px 11px; font-size: 13px; color: #ececf1; }
+  .plan-card label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; overflow-wrap: anywhere; }
+  .plan-card label.checked { color: #8b8ca3; text-decoration: line-through; }
+  .plan-card input { flex: none; margin: 3px 0 0; accent-color: #8b5cf6; }
+  .plan-card small { display: block; color: #9ca3af; font-size: 11.5px; margin: 3px 0 0 21px; }
+  .plan-card .plan-topics { margin: 8px 0 0 21px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
+  .plan-ask { margin-left: auto; }
   .plan-free { margin: auto 0; text-align: center; font-size: 12px; color: #8b8ca3; padding: 8px 2px; }`;
 
   function planDay(date, plus) {
@@ -122,7 +147,9 @@
         row.items.push(item);
       }
     });
-    if (rows.length < 2) return null;
+    // A plan detailed with topics may be about one subject.
+    const detailed = tasks.some(function (t) { return t.topics && t.topics.length; });
+    if (rows.length < (detailed ? 1 : 2)) return null;
     const deadline = function (row) {
       const marks = row.items.filter(function (x) { return x.task.milestone; });
       return Math.min.apply(null, (marks.length ? marks : row.items).map(function (x) { return x.task.endTime.getTime(); }));
@@ -229,7 +256,7 @@
     const days = {};
     const today = planDay(now);
     row.items.forEach(function (item) {
-      if (item.task.milestone) return;
+      if (item.task.milestone || item.task.done) return;
       const last = planLast(item.task);
       for (let d = planDay(item.task.startTime); d <= last; d = planDay(d, 1)) {
         if (d >= today && !planExcluded(d, excludes)) days[d.getTime()] = true;
@@ -287,6 +314,153 @@
     return days;
   }
 
+  // A plan made of one- or two-day tasks: its bars are too small to read, the week isn't.
+  function planIsFine(model) {
+    const days = [];
+    model.rows.forEach(function (row) {
+      row.items.forEach(function (item) {
+        if (!item.task.milestone) days.push(ganttDays(item.task.startTime, planLast(item.task)) + 1);
+      });
+    });
+    days.sort(function (a, b) { return a - b; });
+    return days.length >= 4 && days[Math.floor(days.length / 2)] <= 2;
+  }
+
+  // The topics of a task shared out over its study days (day counts from 1).
+  function planTopics(topics, day, days) {
+    const n = (topics || []).length;
+    if (!n) return [];
+    const from = Math.floor(((day - 1) * n) / days);
+    return topics.slice(from, Math.max(from + 1, Math.floor((day * n) / days)));
+  }
+
+  // The day numbers (1 = first calendar day) on which a task is studied.
+  function planTaskDays(item, excludes) {
+    const out = [];
+    const days = ganttDays(item.task.startTime, planLast(item.task)) + 1;
+    for (let d = 1; d <= days; d += 1) if (!planExcluded(planDay(item.task.startTime, d - 1), excludes)) out.push(d);
+    return out;
+  }
+
+  // Parts chosen by the author: %% parts: OP = Theory; Applications; Exam
+  function planPartNames(code) {
+    const out = [];
+    (String(code || '').match(/^[ \t]*%%[ \t]*parts?[ \t]*:.*$/gim) || []).forEach(function (line) {
+      const text = line.slice(line.indexOf(':') + 1);
+      const at = text.indexOf('=');
+      if (at === -1) return;
+      const names = text.slice(at + 1).split(';').map(function (x) { return x.trim().slice(0, 40); }).filter(Boolean).slice(0, 8);
+      if (names.length) out.push({ key: text.slice(0, at).trim(), names: names });
+    });
+    return out;
+  }
+
+  // Usual parts of a subject, in the order they are studied. A test is a date, not work.
+  function planKinds() {
+    return [
+      { id: 'theory', re: /\b(?:theory|teoria)\b/ },
+      { id: 'study', re: /\b(?:study|studio|basics?|basi|notes|appunti)\b/ },
+      { id: 'apps', re: /\b(?:apps?|applications?|applicazion[ei]|applied)\b/ },
+      { id: 'exercises', re: /\b(?:exercises?|problems?|esercizi(?:o)?|problemi|practice)\b/ },
+      { id: 'lab', re: /\b(?:labs?|laboratori(?:o)?)\b/ },
+      { id: 'review', re: /\b(?:(?:targeted |final )?review|revision|ripasso|summary|riassunt[oi])\b/ },
+      { id: 'mock', re: /\b(?:past exams?|past papers?|mock(?: exams?)?|simulations?|simulazion[ei]|temi(?: d.?esame| esame)?)\b/ },
+      { id: 'project', re: /\b(?:projects?|progett[oi]|presentations?|presentazion[ei])\b/ },
+      { id: 'oral', re: /\b(?:orals?|oral[ei]|rehearsal)\b/ },
+      { id: 'exam', re: /\b(?:exams?|tests?|esam[ei]|prova|written|scritto)\b/ }
+    ];
+  }
+
+  // "Theory - Simplex" is the theory part; what follows the dash is the detail.
+  function planSplit(item) {
+    const text = planShort(item);
+    const m = /^(.+?)\s+[-\u2013\u2014]\s+(.+)$|^([^:]+):\s+(.+)$/.exec(text);
+    return m ? { head: m[1] || m[3], detail: m[2] || m[4] } : { head: text, detail: '' };
+  }
+
+  // The parts a task belongs to: one, or more when joined ("Theory & App").
+  function planPartsOf(item, names) {
+    const head = planSplit(item).head;
+    const lower = head.toLowerCase();
+    const found = [];
+    (names || []).forEach(function (name) {
+      const at = lower.indexOf(name.toLowerCase());
+      const before = at > 0 ? lower.charAt(at - 1) : '';
+      const after = at === -1 ? '' : lower.charAt(at + name.length);
+      if (at !== -1 && !/[\p{L}\p{N}]/u.test(before + after)) found.push({ id: name, text: name, at: at, to: at + name.length });
+    });
+    planKinds().forEach(function (kind) {
+      const m = kind.re.exec(lower);
+      if (!m) return;
+      // A kind the author named is that part: "App" goes to "Applications".
+      const named = (names || []).find(function (name) { return kind.re.test(name.toLowerCase()); });
+      if (found.some(function (f) { return f.at <= m.index && f.to >= m.index + m[0].length; })) return;
+      found.push({ id: named || kind.id, text: named || head.slice(m.index, m.index + m[0].length), at: m.index, to: m.index + m[0].length });
+    });
+    found.sort(function (a, b) { return a.at - b.at || b.to - a.to; });
+    if (!found.length) {
+      if (!item.task.milestone) return [];
+      const exam = (names || []).find(function (name) { return /\b(?:exam|esame|test)/i.test(name); });
+      return [{ id: exam || 'exam', text: exam || 'Exam' }];
+    }
+    // A date is its last word: "Project oral" is an oral.
+    if (item.task.milestone) return [found[found.length - 1]];
+    const out = [found[0]];
+    for (let i = 1; i < found.length; i += 1) {
+      if (!/^\s*(?:&|\+|,|\/|and|e|y|et|und)\s*$/.test(lower.slice(out[out.length - 1].to, found[i].at))) break;
+      out.push(found[i]);
+    }
+    return out;
+  }
+
+  // A subject split in parts, in study order, or null when there is nothing to split.
+  function planParts(row, partNames) {
+    if (!row.id) return null;
+    const own = (partNames || []).filter(function (p) {
+      const plain = function (x) { return x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''); };
+      return plain(p.key) === plain(row.name) || row.items.some(function (x) { return plain(p.key) === plain(x.key); });
+    });
+    const names = own.reduce(function (all, p) { return all.concat(p.names); }, []);
+    const order = names.concat(planKinds().map(function (k) { return k.id; }));
+    const parts = [];
+    const rest = [];
+    row.items.forEach(function (item) {
+      const of = planPartsOf(item, names);
+      if (!of.length) rest.push(item);
+      of.forEach(function (p) {
+        let part = parts.find(function (x) { return x.id === p.id; });
+        if (!part) {
+          part = { id: p.id, name: p.text.charAt(0).toUpperCase() + p.text.slice(1), items: [], row: row };
+          parts.push(part);
+        }
+        if (part.items.indexOf(item) === -1) part.items.push(item);
+      });
+    });
+    // Two exams are dates of one part, not a subject in parts.
+    if (parts.length + (rest.length ? 1 : 0) < 2 || row.items.length < 3) return null;
+    parts.sort(function (a, b) { return order.indexOf(a.id) - order.indexOf(b.id); });
+    if (rest.length) {
+      const exam = parts.findIndex(function (p) { return p.items.every(function (x) { return x.task.milestone; }); });
+      parts.splice(exam === -1 ? parts.length : exam, 0, { id: '', name: 'Other', items: rest, row: row });
+    }
+    return parts;
+  }
+
+  // The subject with the most parts starts open. Returns whether there is one.
+  function planOpenFirst(state) {
+    const count = function (row) { return (planParts(row, state.parts) || []).length; };
+    const first = state.model.rows.slice().sort(function (a, b) { return count(b) - count(a); })[0];
+    if (!first || count(first) < 3) return false;
+    state.open[first.id] = true;
+    return true;
+  }
+
+  // "OP · Theory": the subject and the part of it that a task is about.
+  function planTag(row, item, partNames) {
+    const of = (planParts(row, partNames) || []).filter(function (p) { return p.id && p.items.indexOf(item) !== -1; });
+    return [row.name].concat(of.length ? [of.map(function (p) { return p.name; }).join(' + ')] : []).join(' \u00b7 ');
+  }
+
   function planMonday(date) {
     return planDay(date, -((date.getDay() + 6) % 7));
   }
@@ -301,7 +475,7 @@
       for (let d = 1; d <= days; d += 1) {
         if (planExcluded(planDay(item.task.startTime, d - 1), excludes)) continue;
         total += 1;
-        if (done[item.index + '.' + d]) ticked += 1;
+        if (item.task.done || done[item.index + '.' + d]) ticked += 1;
       }
     });
     return { total: total, ticked: ticked };
@@ -319,7 +493,7 @@
     };
     add('plan-left', 'Study days left');
     model.rows.forEach(function (row) {
-      if (!row.id) return;
+      if (!row.id || row.items.every(function (x) { return x.task.milestone; })) return;
       const chip = add('gantt-chip', row.name + ' ');
       chip.style.borderLeftColor = row.colour[1];
       const n = document.createElement('b');
@@ -339,11 +513,11 @@
     chips.style.display = 'flex';
   }
 
-  function drawPlanSubjects(view, model, state) {
+  function drawPlanSubjects(view, model, state, onOpen) {
     view.textContent = '';
     const inner = view.clientWidth - 24;
     const stacked = inner < 620;
-    const nameWidth = stacked ? 0 : 150;
+    const nameWidth = stacked ? 0 : 170;
     const width = Math.max(120, inner - nameWidth);
     // Room on the right for the date of an exam on the last day.
     const planDays = Math.max(1, ganttDays(model.start, model.end));
@@ -360,13 +534,35 @@
       return el;
     };
     const textWidth = function (text) { return text.length * 6.7; };
-    const rows = model.rows;
-    const laid = rows.map(function (row) { return planLanes(row.items); });
-    const lanesOf = function (lanes) { return Math.max.apply(null, lanes.map(function (l) { return l.lane + 1; })); };
+    // One entry per drawn row: a subject, or an open subject (summary only) and its parts.
+    const rows = [];
+    let splittable = 0;
+    model.rows.forEach(function (row) {
+      const parts = planParts(row, state.parts);
+      const opened = Boolean(parts && state.open[row.id]);
+      if (parts) splittable += 1;
+      rows.push({ row: row, items: opened ? [] : row.items, parts: parts, opened: opened });
+      if (opened) parts.forEach(function (p) { rows.push({ row: row, items: p.items, part: p }); });
+    });
+    const laid = rows.map(function (entry) { return planLanes(entry.items); });
+    const lanesOf = function (lanes) { return Math.max.apply(null, [1].concat(lanes.map(function (l) { return l.lane + 1; }))); };
+    const redraw = function () { drawPlanSubjects(view, model, state, onOpen); };
+    if (splittable) {
+      const all = model.rows.filter(function (row) { return planParts(row, state.parts); });
+      const closed = all.some(function (row) { return !state.open[row.id]; });
+      const expand = make('button', 'plan-expand', view, closed ? 'Show all parts' : 'Hide parts');
+      expand.type = 'button';
+      expand.addEventListener('click', function () {
+        all.forEach(function (row) { state.open[row.id] = closed; });
+        redraw();
+      });
+    }
     const laneCount = laid.reduce(function (n, lanes) { return n + lanesOf(lanes); }, 0);
     // Fullscreen: rows spread over the height.
-    const laneH = inner >= 960 ? Math.max(34, Math.min(58, Math.floor((window.innerHeight - 260 - rows.length * 18) / laneCount) || 0)) : 30;
-    const barH = Math.min(34, laneH - 6);
+    // With many rows they get lower, so that the plan stays on one screen when it can.
+    const gap = rows.length > 8 ? 4 : 14;
+    const laneH = inner >= 960 ? Math.max(22, Math.min(58, Math.floor((window.innerHeight - 280 - rows.length * (gap + 1)) / laneCount) || 0)) : 30;
+    const barH = Math.min(34, laneH - 4);
 
     const axis = make('div', 'plan-axis', view);
     axis.style.marginLeft = nameWidth + 'px';
@@ -414,25 +610,55 @@
     const now = new Date();
     if (now >= model.start && now < model.end) make('div', 'plan-today', layer).style.left = pct(now) + '%';
 
-    rows.forEach(function (row, r) {
-      const line = make('div', 'plan-row' + (stacked ? ' stacked' : ''), body);
-      const name = make('div', 'plan-name', line);
-      if (!stacked) name.style.width = nameWidth + 'px';
+    const drawName = function (entry, side, open) {
+      const row = entry.row;
+      const caret = make('button', 'plan-caret' + (entry.parts ? '' : ' none'), side, entry.opened ? '\u25be' : '\u25b8');
+      caret.type = 'button';
+      caret.disabled = !entry.parts;
+      caret.title = entry.opened ? 'Hide parts' : 'Show parts';
+      caret.setAttribute('aria-expanded', String(Boolean(entry.opened)));
+      caret.addEventListener('click', function () {
+        state.open[row.id] = !state.open[row.id];
+        redraw();
+      });
+      const name = make('button', 'plan-name', side);
+      name.type = 'button';
+      name.title = 'Open ' + row.name;
+      name.style.flex = '1';
+      name.addEventListener('click', open);
       make('i', '', name).style.background = row.colour[1];
       const label = make('span', '', name, row.name);
       const p = planProgress(row, state.done, state.excludes);
       if (p.ticked) make('em', '', label, ' ' + Math.round((p.ticked / p.total) * 100) + '%');
+      make('b', '', name, '\u203a');
+    };
+
+    rows.forEach(function (entry, r) {
+      const row = entry.row;
+      const line = make('div', 'plan-row' + (stacked ? ' stacked' : '') + (entry.part ? ' part' : ''), body);
+      const side = make('div', 'plan-side', line);
+      if (!stacked) side.style.width = nameWidth + 'px';
+      const open = function () { onOpen(row); };
+      if (entry.part) {
+        const label = make('span', '', side, entry.part.name);
+        const p = planProgress(entry.part, state.done, state.excludes);
+        if (p.ticked) label.textContent += ' ' + Math.round((p.ticked / p.total) * 100) + '%';
+      } else {
+        drawName(entry, side, open);
+      }
       const lanes = make('div', 'plan-lanes', line);
-      lanes.style.height = lanesOf(laid[r]) * laneH + 14 + 'px';
-      const middle = function (lane) { return 7 + lane * laneH + laneH / 2; };
+      lanes.style.height = entry.opened ? Math.min(30, laneH + gap) + 'px' : lanesOf(laid[r]) * laneH + gap + 'px';
+      const middle = function (lane) { return gap / 2 + lane * laneH + laneH / 2; };
 
       // One thin line from the first study day to the last exam ties the row together.
-      const from = Math.min.apply(null, laid[r].map(function (l) { return l.from; }));
-      const to = Math.max.apply(null, laid[r].map(function (l) { return Math.max(l.to, l.item.task.milestone ? l.from + 43200000 : 0); }));
+      const spans = entry.opened ? planLanes(row.items) : laid[r];
+      const from = Math.min.apply(null, spans.map(function (l) { return l.from; }));
+      const to = Math.max.apply(null, spans.map(function (l) { return Math.max(l.to, l.item.task.milestone ? l.from + 43200000 : 0); }));
       const track = make('div', 'plan-track', lanes);
       track.style.left = pct(from) + '%';
       track.style.width = pct(new Date(to)) - pct(from) + '%';
-      track.style.top = middle(0) - 1 + 'px';
+      track.style.top = entry.opened ? '13px' : middle(0) - 1 + 'px';
+      if (entry.opened) track.style.height = '4px';
       track.style.background = row.colour[1];
 
       laid[r].forEach(function (l) {
@@ -466,10 +692,11 @@
           el.style.backgroundImage = 'linear-gradient(' + fill + ', ' + fill + ')';
           el.style.borderColor = row.colour[1];
           // A cut-off word says less than none: the hover box has the name.
-          const text = planShort(l.item);
+          const text = (entry.part && planSplit(l.item).detail) || planShort(l.item);
           if (textWidth(text) * 0.6 + 16 <= size) make('span', '', el, text);
           else el.style.padding = '0';
         }
+        el.addEventListener('click', open);
         hover(el, function () {
           const info = ganttInfo(task, new Date());
           return [task.task, info.when, info.status];
@@ -542,7 +769,7 @@
               exams += 1;
             } else {
               total += 1;
-              if (state.done[x.item.index + '.' + x.day]) ticked += 1;
+              if (x.item.task.done || state.done[x.item.index + '.' + x.day]) ticked += 1;
             }
           });
         });
@@ -576,14 +803,16 @@
           if (task.milestone) {
             make('span', '', el, '◆');
             const body = make('div', 'plan-item-body', el);
-            if (x.row.id) make('span', 'plan-tag', body, x.row.name).style.color = x.row.colour[1];
-            make('span', 'plan-task', body, planShort(x.item));
+            if (x.row.id) make('span', 'plan-tag', body, planTag(x.row, x.item, state.parts)).style.color = x.row.colour[1];
+            make('span', 'plan-task', body, planSplit(x.item).detail || planShort(x.item));
             return;
           }
           const key = x.item.index + '.' + x.day;
           const box = make('input', '', el);
           box.type = 'checkbox';
-          box.checked = Boolean(state.done[key]);
+          // Tagged done by the author: already ticked, for good.
+          box.checked = Boolean(task.done || state.done[key]);
+          box.disabled = Boolean(task.done);
           el.classList.toggle('checked', box.checked);
           box.addEventListener('change', function () {
             if (box.checked) state.done[key] = 1;
@@ -593,8 +822,13 @@
             onChange();
           });
           const body = make('div', 'plan-item-body', el);
-          if (x.row.id) make('span', 'plan-tag', body, x.row.name).style.color = x.row.colour[1];
-          make('span', 'plan-task', body, planShort(x.item));
+          if (x.row.id) make('span', 'plan-tag', body, planTag(x.row, x.item, state.parts)).style.color = x.row.colour[1];
+          make('span', 'plan-task', body, planSplit(x.item).detail || planShort(x.item));
+          const topics = planTopics(task.topics, x.study, x.studyDays);
+          if (topics.length) {
+            const list = make('ul', '', body);
+            topics.forEach(function (t) { make('li', '', list, t); });
+          }
           if (x.studyDays > 1) make('small', '', body, 'Day ' + x.study + ' of ' + x.studyDays);
         });
         day.rest.forEach(function (name) { make('div', 'plan-free', items, '☾ ' + name); });
@@ -605,15 +839,126 @@
     });
   }
 
+  // One subject: every task in date order with its topics, all tickable.
+  function drawPlanRow(view, row, state, onChange, onOpen, title) {
+    view.textContent = '';
+    const make = function (tag, className, parent, text) {
+      const el = document.createElement(tag);
+      if (className) el.className = className;
+      if (text !== undefined) el.textContent = text;
+      if (parent) parent.appendChild(el);
+      return el;
+    };
+    const nav = make('div', 'plan-nav', view);
+    const back = make('button', '', nav, '\u2039 All');
+    back.type = 'button';
+    back.addEventListener('click', function () { onOpen(null); });
+    make('strong', '', nav, row.name).style.color = row.colour[1];
+    const counts = [];
+    const askOnClick = function (button, topic) {
+      button.title = 'Writes a request in the message box; you send it';
+      button.addEventListener('click', function () {
+        window.giuAsk(topic, title);
+        button.disabled = true;
+        button.textContent = 'Check the message box';
+      });
+    };
+    const meta = make('span', 'plan-left', nav);
+    const update = function () {
+      const p = planProgress(row, state.done, state.excludes);
+      meta.textContent = p.total ? p.ticked + '/' + p.total + ' days done' : '';
+      counts.forEach(function (write) { write(); });
+    };
+    update();
+    if (window.giuAsk && row.id) {
+      const ask = make('button', 'plan-ask', nav, 'Go deeper \u2192');
+      ask.type = 'button';
+      askOnClick(ask, row.name);
+    }
+    const tick = function (parent, text, on, change) {
+      const label = make('label', on ? 'checked' : '', parent);
+      const box = make('input', '', label);
+      box.type = 'checkbox';
+      box.checked = on;
+      make('span', '', label, text);
+      box.addEventListener('change', function () {
+        label.className = box.checked ? 'checked' : '';
+        change(box.checked);
+        update();
+        onChange();
+      });
+      return box;
+    };
+    const set = function (key, on) {
+      if (on) state.done[key] = 1;
+      else delete state.done[key];
+    };
+    const drawCard = function (item, cards, part) {
+      const text = (part && planSplit(item).detail) || planShort(item);
+      const card = make('div', 'plan-card', cards);
+      card.style.borderLeftColor = row.colour[1];
+      const days = planTaskDays(item, state.excludes);
+      if (item.task.milestone) {
+        make('strong', '', card, '\u25c6 ' + text);
+      } else {
+        const ticked = days.filter(function (d) { return item.task.done || state.done[item.index + '.' + d]; }).length;
+        const box = tick(card, text, days.length > 0 && ticked === days.length, function (on) {
+          days.forEach(function (d) { set(item.index + '.' + d, on); });
+        });
+        box.disabled = Boolean(item.task.done);
+        box.indeterminate = ticked > 0 && ticked < days.length;
+      }
+      const info = ganttInfo(item.task, new Date());
+      make('small', '', card, info.when + ' \u00b7 ' + info.status);
+      if (item.task.topics && item.task.topics.length) {
+        const list = make('div', 'plan-topics', card);
+        item.task.topics.forEach(function (text, i) {
+          const key = 't' + item.index + '.' + i;
+          tick(list, text, Boolean(state.done[key]), function (on) { set(key, on); });
+        });
+      }
+    };
+    const shown = [];
+    const parts = planParts(row, state.parts);
+    (parts || [{ items: row.items }]).forEach(function (part) {
+      // A task of two parts is listed in the first.
+      const items = part.items.filter(function (x) { return shown.indexOf(x) === -1; });
+      const p = planProgress(part, state.done, state.excludes);
+      if (parts) {
+        const head = make('div', 'plan-head', view);
+        make('strong', '', head, part.name);
+        const count = make('em', '', head);
+        const write = function () {
+          const now = planProgress(part, state.done, state.excludes);
+          count.textContent = now.total ? now.ticked + '/' + now.total + ' days' : '';
+        };
+        counts.push(write);
+        write();
+        if (window.giuAsk && part.id && p.total) {
+          const deeper = make('button', '', head, 'Go deeper \u2192');
+          deeper.type = 'button';
+          askOnClick(deeper, row.name + ' \u2013 ' + part.name);
+        }
+      }
+      const cards = make('div', 'plan-cards', view);
+      items.sort(function (a, b) { return a.task.startTime - b.task.startTime; }).forEach(function (item) {
+        shown.push(item);
+        drawCard(item, cards, parts ? part : null);
+      });
+      if (!items.length) make('div', 'plan-left', cards, 'Studied together with another part above.');
+    });
+  }
+
   const FUNCTIONS = [
     planDay, planLast, planTitle, planModel, planExcluded, planShort, planLanes, planRest, planStudyLeft,
-    planTicks, planWeek, planMonday, planProgress, drawPlanChips, drawPlanSubjects, drawPlanWeek
+    planTicks, planWeek, planMonday, planProgress,
+    planIsFine, planTopics, planTaskDays, planPartNames, planKinds, planSplit, planPartsOf, planParts, planOpenFirst, planTag, drawPlanChips, drawPlanSubjects, drawPlanWeek, drawPlanRow
   ];
 
   T.PLAN_CSS = PLAN_CSS;
   T.planSource = function () {
     return FUNCTIONS.map(function (f) { return f.toString(); }).join('\n');
   };
-  Object.assign(T, { planModel, planExcluded, planShort, planLanes, planRest, planStudyLeft, planWeek, planProgress });
+  Object.assign(T, { planModel, planExcluded, planShort, planLanes, planRest, planStudyLeft, planWeek, planProgress, planIsFine, planTopics, planPartNames, planParts, planSplit });
   T.planTicks = planTicks;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -788,3 +788,67 @@ test('plan: subjects are named the way the plan writes them', () => {
   const m = T.planModel(tasks, T.ganttColourRules('gantt\n%% colors: SmartGrids=blue, OP=green'), T.ganttRuleFor);
   assert.deepEqual(m.rows.map((r) => r.name), ['Smart Grids', 'OP']);
 });
+
+test('mermaid gantt: with several keys in a name the first word decides', () => {
+  const rules = T.ganttColourRules('gantt\n%% colors: Theory=blue, Exercises=purple, Exam=orange');
+  const rule = (task) => (T.ganttRuleFor(rules, { task, section: '' }) || {}).key;
+  assert.equal(rule('Exercises past exam theory'), 'Exercises');
+  assert.equal(rule('Theory exercises'), 'Theory');
+  assert.equal(rule('Exam maths'), 'Exam');
+});
+
+test('plan: topics written in comments go to their task and are shared over its days', () => {
+  const topicsOf = T.ganttTopics('gantt\n%% topics: Maths: limits = Definition; Ratio test;; 5 exercises\n%% Topic: Other = One\n%% topics: no equals');
+  assert.deepEqual(topicsOf('maths limits'), ['Definition', 'Ratio test', '5 exercises']);
+  assert.deepEqual(topicsOf('Other'), ['One']);
+  assert.deepEqual(topicsOf('constructor'), []);
+  const abc = ['a', 'b', 'c'];
+  assert.deepEqual([1, 2].map((d) => T.planTopics(abc, d, 2)), [['a'], ['b', 'c']]);
+  assert.deepEqual([1, 2, 3, 4].map((d) => T.planTopics(['a', 'b'], d, 4).join()), ['a', 'a', 'b', 'b']);
+  assert.deepEqual(T.planTopics([], 1, 1), []);
+  // One subject is a plan when it has topics.
+  const one = [ganttTask('2026-12-02', '2026-12-03', { task: 'Maths limits', topics: ['Definition'] })];
+  const model = T.planModel(one, T.ganttColourRules('gantt\n%% colors: Maths=blue'), T.ganttRuleFor);
+  assert.equal(model.rows.length, 1);
+});
+
+test('plan: short tasks open on the week, and a day off at the end of a task is not a day', () => {
+  const model = (n) => ({ rows: [{ items: [1, 2, 3, 4].map(() => ({ task: ganttTask('2026-12-01', `2026-12-0${1 + n}`) })) }] });
+  assert.equal(T.planIsFine(model(1)), true);
+  assert.equal(T.planIsFine(model(5)), false);
+  assert.match(T.ganttInfo({ ...ganttTask('2026-12-04', '2026-12-08'), off: 1 }, ganttDate('2026-12-01'), 'en-GB').when, /3 days/);
+  assert.equal(T.planIsFine(planOf()), false);
+});
+
+test('plan: a subject is split in parts, in study order', () => {
+  const code = 'gantt\n%% colors: OP=blue, Grids=orange';
+  const tasks = (...names) => names.map((name) => ganttTask('2026-12-02', '2026-12-03', { task: name.replace('!', ''), milestone: name.endsWith('!') }));
+  const parts = (list, extra = '') => {
+    const model = T.planModel(tasks(...list, 'Grids Study'), T.ganttColourRules(code), T.ganttRuleFor);
+    const found = T.planParts(model.rows.find((r) => r.name === 'OP'), T.planPartNames(code + extra));
+    return found && found.map((p) => `${p.name} ${p.items.length}`);
+  };
+  const real = ['OP Past Exams - Theory & Algorithms', 'OP Theory - Simplex', 'OP Theory & App - Fairness', 'OP Exercises - Models', 'OP Review & Summary', 'OP Mock Exam Simulation', 'OP Exam!', 'OP Oral!'];
+  assert.deepEqual(parts(real), ['Theory 2', 'App 1', 'Exercises 1', 'Review 1', 'Past Exams 2', 'Oral 1', 'Exam 1']);
+  // The author's names and order win, and "App" goes to "Applications".
+  assert.deepEqual(parts(real.slice(0, 4).concat('OP Exam!'), '\n%% parts: OP = Applications; Theory; Exercises; Past Exams; Exam'), ['Applications 1', 'Theory 2', 'Exercises 1', 'Past Exams 1', 'Exam 1']);
+  assert.deepEqual(parts(['OP teoria base', 'OP esercizi', 'OP Esame!']), ['Teoria 1', 'Esercizi 1', 'Esame 1']);
+  assert.deepEqual(parts(['OP Simplex', 'OP Theory', 'OP Exam!']), ['Theory 1', 'Other 1', 'Exam 1']);
+  assert.equal(parts(['OP Theory one', 'OP Theory two', 'OP Theory three']), null, 'one part is no split');
+  assert.equal(parts(['OP Theory', 'OP Exam!']), null, 'too little to split');
+});
+
+test('plan: tasks tagged done count as studied', () => {
+  const items = [{ index: 0, task: ganttTask('2026-12-02', '2026-12-05', { done: true }) }, { index: 1, task: ganttTask('2026-12-07', '2026-12-09') }];
+  assert.deepEqual(T.planProgress({ items }, {}, []), { total: 5, ticked: 3 });
+  assert.equal(T.planStudyLeft({ items }, ganttDate('2026-12-01'), []), 2);
+});
+
+test('the Skill\u2019s gantt example is a plan with the parts and topics it names', () => {
+  const skill = readFileSync(new URL('../gemini-skill/SKILL.md', import.meta.url), 'utf8');
+  const code = /```mermaid\n([\s\S]*?)```/.exec(skill)[1];
+  assert.deepEqual(T.ganttTopics(code)('OP Theory - Simplex').length, 3);
+  assert.deepEqual(T.planPartNames(code)[0].names, ['Theory', 'Applications', 'Exercises', 'Review', 'Past exams', 'Exam']);
+  assert.deepEqual(T.ganttColourRules(code).map((r) => r.key), ['OP', 'Physics', 'Rest']);
+  assert.equal(T.fixGanttData(code).groups.includes('Rest'), true);
+});

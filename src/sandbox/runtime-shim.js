@@ -56,6 +56,11 @@
     }
   };
 
+  // Plan widgets: ask the page to write a "go deeper" request in Gemini's message box.
+  window.giuAsk = function (topic, plan) {
+    post({ type: 'INSERT_PROMPT', topic: String(topic || '').slice(0, 120), plan: String(plan || '').slice(0, 120) });
+  };
+
   function measureHeight() {
     var docEl = document.documentElement;
     var body = document.body;

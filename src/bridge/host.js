@@ -96,6 +96,7 @@
         msg.type === MESSAGE_TYPES.RENDER_OK ||
         msg.type === MESSAGE_TYPES.RENDER_ERROR ||
         msg.type === MESSAGE_TYPES.STATE_SAVE ||
+        msg.type === MESSAGE_TYPES.INSERT_PROMPT ||
         msg.type === MESSAGE_TYPES.EXPORT_RESULT ||
         msg.type === MESSAGE_TYPES.EXPORT_HTML_RESULT ||
         msg.type === MESSAGE_TYPES.FREEZE_SNAPSHOT_RESULT

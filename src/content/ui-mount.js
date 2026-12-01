@@ -1229,6 +1229,15 @@
           }
           return;
         }
+        if (msg.type === MESSAGE_TYPES.INSERT_PROMPT) {
+          // Only our plan template asks for this; html widgets are Gemini's own code.
+          const chips = root.GeminiInlineUIChips;
+          if (format === 'mermaid' && chips) {
+            closeFullscreenModal();
+            chips.insertIntoComposer(protocol.planDetailPrompt(msg.topic, msg.plan));
+          }
+          return;
+        }
         if (msg.type === MESSAGE_TYPES.RESIZE) {
           lastHeight = msg.height;
           iframe.style.height = `${msg.height}px`;
