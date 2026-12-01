@@ -399,6 +399,7 @@ function kitDom() {
     const el = {
       tag, children: [], style: {}, listeners: {}, text: '', className: '',
       classList: { add: (c) => { el.className += ` ${c}`; } },
+      attrs: {}, setAttribute(name, value) { el.attrs[name] = value; },
       set textContent(v) { el.text = String(v); el.children = []; },
       get textContent() { return el.text + el.children.map((c) => c.textContent).join(' '); },
       get lastChild() { return el.children.at(-1); },
@@ -416,7 +417,7 @@ function kitDom() {
   const window = {
     Chart: function Chart(_, cfg) { Object.assign(this, cfg, { update: () => updates.push(this), destroy: () => live.delete(this) }); live.add(this); }
   };
-  const document = { body, createElement: make, getElementById: () => null, querySelector: () => null };
+  const document = { body, createElement: make, createElementNS: (_, tag) => make(tag), createTextNode: (t) => { const n = make('#text'); n.textContent = t; return n; }, getElementById: () => null, querySelector: () => null };
   const ctx = vm.createContext({ window, document });
   return { body, live, updates, window, run: (code) => { vm.runInContext(code, ctx); if (window.giu) ctx.giu = window.giu; } };
 }
@@ -908,4 +909,201 @@ test('graph: edges end on the border of their boxes, shifted ones too', () => {
   const box = { x: 100, y: 50, w: 80, h: 40 };
   assert.deepEqual(T.graphEdgePoint(box, { x: 100, y: 50 }, { x: 400, y: 50 }), { x: 140, y: 50 });
   assert.deepEqual(T.graphEdgePoint(box, { x: 109, y: 50 }, { x: 109, y: -200 }), { x: 109, y: 30 });
+});
+
+test('the Skill names every format it should and keeps its few limits', () => {
+  const skill = readFileSync(new URL('../gemini-skill/SKILL.md', import.meta.url), 'utf8');
+  const native = ['quiz', 'flashcards', 'svg'];
+  for (const format of P.SUPPORTED_FORMATS.filter((f) => !native.includes(f))) assert.ok(skill.includes(`**\`${format}\`**`), format);
+  for (const text of [skill, P.SAVED_INFO_PROMPT]) {
+    assert.match(text, /Canvas/);
+    assert.match(text, /built-in chart\/simulator/);
+    assert.match(text, /agree/);
+    assert.match(text, /Never generate AI pictures/);
+  }
+  assert.match(P.SKILL_MENTION, /not generate an image/);
+});
+
+test('html widgets with formulas get KaTeX; prices and template literals do not', () => {
+  const has = T.htmlHasMath;
+  assert.equal(has('<p>($v_0 = 1\\\\text{ m/s}$)</p>'), true);
+  assert.equal(has('<p>$$x^2$$</p>'), true);
+  assert.equal(has('<p>From $899 to $999, about $5_000</p>'), false);
+  // Code may only get the light script, which looks at visible text: never KaTeX.
+  assert.doesNotMatch(T.addHtmlMath('<script>el.textContent = `${a_b} and ${c_d}`;</script>', null), /katex@/);
+  assert.equal(has('<script src="https://x/katex.min.js"></script><p>$x^2$</p>'), false);
+  const insert = (html, head) => html.replace('<head>', () => `<head>${head}`);
+  assert.equal(T.addHtmlMath('<p>hi</p>', insert), '<p>hi</p>');
+  assert.match(T.addHtmlMath('<p>$x^2$</p>', insert), /^<link[\s\S]*katex[\s\S]*<p>\$x\^2\$<\/p>$/);
+  assert.match(T.addHtmlMath('<!doctype html><html><head></head><body>$x^2$</body></html>', insert), /<head><link[\s\S]*<\/head>/);
+});
+
+test('plain-text formulas become sub and superscripts; names do not', () => {
+  const show = (t) => (T.plainMath(t) || [{ kind: '', text: t }]).map((p) => (p.kind ? `<${p.kind}>${p.text}</${p.kind}>` : p.text)).join('');
+  assert.equal(show('+f_d = +μ_d · m · g = +19.62 N'), '+f<sub>d</sub> = +μ<sub>d</sub> · m · g = +19.62 N');
+  assert.equal(show('-f_d (frena il carrello)'), '-f<sub>d</sub> (frena il carrello)');
+  assert.equal(show('v_p(t*) = v_p,0 + a_p·t* = v_f'), 'v<sub>p</sub>(t*) = v<sub>p,0</sub> + a<sub>p</sub>·t* = v<sub>f</sub>');
+  assert.equal(show('P_iniziale = P_finale'), 'P<sub>iniziale</sub> = P<sub>finale</sub>');
+  assert.equal(show('E = m c^2, e^{-kt}'), 'E = m c<sup>2</sup>, e<sup>-kt</sup>');
+  for (const t of ['file_name', 'my_var = 2', 'x_train is a table', '__init__', 'a_b_c', 'https://x.it/a_b', 'me@a_b', 'no formula']) assert.equal(T.plainMath(t), null, t);
+});
+
+// ---------- giu kit: drawings, steps, controls, animation ----------
+const sceneTools = { measure: (t, size) => String(t).length * size * 0.56, color: (c) => c, wrap: T.graphWrap, place: T.graphPlaceLabels };
+const layoutOf = (spec, extra = {}, bounds) => T.sceneLayout(spec, bounds, { ...sceneTools, ...extra });
+
+test('scene: every shape is drawn, wrong ones are named and skipped', () => {
+  const l = layoutOf({ shapes: [
+    { box: [0, 0, 200, 60], label: 'Cart' }, { circle: [50, 90, 12] }, { line: [0, 110, 200, 110], dash: true }, { arrow: [210, 30, 300, 30], label: 'v_0' },
+    { path: [[0, 0], [10, 20], [30, 5]], closed: true }, { text: [100, 130], label: 'note' }, { ground: 140 }, { spring: [0, 150, 120, 150] }, { arc: [0, 0, 40, 0, 45], label: 'θ' },
+    { box: [1, 2] }, { hexagon: [1] }, null, { arrow: [5, 5, 5, 5] }
+  ] });
+  assert.equal(l.items.length, 8);
+  assert.deepEqual(l.problems, ['shape 10 has no valid coordinates', 'shape 11 has no valid coordinates', 'shape 12 has no valid coordinates']);
+  assert.ok(l.items.every((i) => !/NaN|undefined/.test(JSON.stringify(i))));
+  assert.deepEqual(layoutOf({}).items, []);
+});
+
+test('scene: the frame holds every shape and label, in any unit', () => {
+  for (const spec of [
+    { shapes: [{ box: [130, 65, 120, 125], label: 'K' }, { line: [564, 77, 628, 77], label: 'a label well beyond the last shape' }] },
+    { up: true, shapes: [{ ground: 0 }, { circle: [0.4, 1.2, 0.05], label: 'm' }, { arrow: [0.4, 1.2, 0.4, 0.7], label: 'g' }] },
+    { shapes: [{ box: [0, 0, 9000, 2000], label: 'huge' }] }
+  ]) {
+    const { view: [x, y, w, h], labels, items } = layoutOf(spec);
+    assert.ok(w > 60 && w < 1200, w);
+    labels.filter((l) => l.w).forEach((l) => assert.ok(l.x - l.w / 2 >= x && l.x + l.w / 2 <= x + w && l.y - l.h / 2 >= y && l.y + l.h / 2 <= y + h, l.lines[0]));
+    items.filter((i) => i.tag === 'rect').forEach((i) => assert.ok(i.x >= x && i.x + i.w <= x + w));
+  }
+  const upBall = layoutOf({ up: true, shapes: [{ ground: 0 }, { circle: [0, 10, 1] }] }).items;
+  assert.ok(upBall[1].y < Number(/,([\d.]+)H/.exec(upBall[0].d)[1]), 'up means up');
+});
+
+test('scene: arrow labels stay off the boxes, and a narrow frame keeps the text size', () => {
+  const spec = { shapes: [{ box: [0, 0, 80, 55], label: 'm' }, { arrow: [80, 40, 170, 40], label: '+f_d (speeds up)' }, { box: [0, 60, 300, 34], label: 'Cart' }] };
+  const { labels } = layoutOf(spec);
+  const free = labels.find((l) => /speeds/.test(l.lines.join(' ')));
+  assert.ok(free.x - free.w / 2 >= 80 || free.y + free.h / 2 <= 0 || free.y - free.h / 2 >= 55);
+  const wide = { shapes: [{ box: [0, 0, 300, 60], label: 'A' }, { box: [400, 0, 300, 60], label: 'B' }] };
+  const fitted = T.sceneFit(wide, null, sceneTools, 520);
+  assert.ok(fitted.zoom < 1 && fitted.layout.view[2] <= 530);
+  assert.equal(fitted.layout.labels[0].size, 13);
+});
+
+test('scene: label text loses TeX marks, scripts stay', () => {
+  assert.equal(T.sceneText('$v_0 = \\mu g$'), 'v_0 = μ g');
+  assert.equal(T.sceneText('F_{\\text{net}} \\cdot x'), 'F_{net} · x');
+  assert.equal(T.sceneText(undefined), '');
+});
+
+test('giu kit: steps move with Back and Next and remember where you were', () => {
+  let saved = null;
+  const code = '<script>giu.app({title:"x",steps:[{title:"One",text:"a **b**\\n\\n- c\\n- d"},{title:"Two",kpis:[{label:"k",value:2}]},{title:"Three",cards:[{title:"t",text:"u"}]}]})</script>';
+  const dom = runKit(code, (d) => { d.window.giuState = { initial: { mine: 1, giuStep: 1 }, save: (s) => { saved = s; } }; });
+  const on = () => dom.body.all(byClass('on')).map((t) => t.textContent).join();
+  assert.match(on(), /Two/);
+  const buttons = dom.body.all((el) => el.tag === 'button' && byClass('giu-btn')(el));
+  buttons[1].listeners.click();
+  assert.match(on(), /Three/);
+  assert.equal(buttons[1].disabled, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(saved)), { mine: 1, giuStep: 2 });
+  buttons[0].listeners.click();
+  buttons[0].listeners.click();
+  assert.equal(dom.body.all((el) => el.tag === 'li').length, 2);
+  assert.equal(dom.body.all((el) => el.tag === 'strong').length, 1);
+});
+
+test('giu kit: select, toggle and button inputs recompute', () => {
+  const dom = runKit('<script>giu.app({inputs:[{id:"s",type:"select",options:["a",{value:7,label:"b"}],value:7},{id:"t",type:"toggle",value:true},{id:"b",type:"button",label:"Go"}],compute:(v)=>({note:v.s+"|"+v.t+"|"+v.b})})</script>');
+  const note = () => dom.body.all(byClass('giu-note'))[0].textContent;
+  assert.equal(note(), '7|true|0');
+  const select = dom.body.all((el) => el.tag === 'select')[0];
+  select.value = '0';
+  select.listeners.change();
+  const box = dom.body.all((el) => el.type === 'checkbox')[0];
+  box.checked = false;
+  box.listeners.change();
+  dom.body.all(byClass('giu-btn'))[0].listeners.click();
+  assert.equal(note(), 'a|false|1');
+});
+
+test('giu kit: play moves the time, stops at the end and never starts by itself', () => {
+  const frames = [];
+  const dom = runKit('<script>giu.app({play:{id:"t",from:0,to:1,unit:"s"},compute:(v)=>({note:String(v.t)})})</script>',
+    (d) => { d.window.requestAnimationFrame = (f) => frames.push(f); d.window.performance = { now: () => 0 }; });
+  const note = () => Number(dom.body.all(byClass('giu-note'))[0].textContent);
+  assert.equal(note(), 0);
+  assert.equal(frames.length, 0);
+  dom.body.all(byClass('giu-btn'))[0].listeners.click();
+  for (let i = 1; i <= 40 && frames.length; i += 1) frames.shift()(i * 50);
+  assert.equal(note(), 1);
+  assert.equal(frames.length, 0, 'stopped');
+});
+
+test('giu kit: a chart marker may fall between numeric labels', () => {
+  const at = (labels, v) => T.giuKit({}, {}, T.unitOfLabel, T.groupByUnit).markerPixel(labels, v, (i) => i * 100);
+  assert.equal(at([0, 1, 2], 1), 100);
+  assert.equal(at([0, 1, 3], 2), 150);
+  assert.equal(at([0, 1], 5), null);
+  assert.equal(at(['Jan', 'Feb'], 'Feb'), 100);
+  assert.equal(at(['Jan', 'Feb'], 'Mar'), null);
+});
+
+test('giu kit: custom pages get styles, meters, a loop and their own view inside an app', () => {
+  assert.ok(T.usesKit('<svg class="giu-svg"></svg>'));
+  assert.ok(!T.usesKit('<div class="giungla"></div>'));
+  assert.ok(P.KIT_CALL_RE.test('giu.loop(f)') && P.KIT_CALL_RE.test('giu.meters("a",[])'));
+  const dom = runKit('<script>giu.app({inputs:[{id:"a",min:0,max:9,step:1,value:3}],view(el,v){el.textContent="drawn "+v.a}})</script>');
+  assert.ok(dom.body.all((el) => el.text === 'drawn 3').length === 1);
+  const input = dom.body.all((el) => el.tag === 'input')[0];
+  input.value = '5';
+  input.listeners.input();
+  assert.ok(dom.body.all((el) => el.text === 'drawn 5').length === 1);
+  // Meters stay between 0 and 100%.
+  const widths = runKit('<script>var box=document.createElement("div");document.body.appendChild(box);giu.meters(box,[{label:"v",value:5,max:2},{label:"q",value:-1,max:2},{label:"w",value:1,max:2}])</script>')
+    .body.all((el) => el.tag === 'i').map((el) => el.style.width);
+  assert.deepEqual(widths, ['100%', '0%', '50%']);
+});
+
+test('giu kit: the loop gives seconds, and stops when told', () => {
+  const frames = [];
+  const seen = [];
+  const states = [];
+  const kit = T.giuKit({ requestAnimationFrame: (f) => frames.push(f) }, {}, T.unitOfLabel, T.groupByUnit);
+  const run = kit.loop((dt) => { seen.push(dt); return seen.length < 3; }, (on) => states.push(on));
+  run.start();
+  run.start();
+  assert.equal(frames.length, 1, 'started once');
+  [1000, 1016, 5000].forEach((t) => frames.shift()(t));
+  assert.deepEqual(seen.map((x) => Math.round(x * 1000)), [0, 16, 100], 'a long pause does not jump');
+  assert.deepEqual([run.running(), frames.length, states.join()], [false, 0, 'true,false']);
+});
+
+test('giu kit: a running model can move its sliders', () => {
+  let calls = 0;
+  const dom = kitDom();
+  const box = dom.body;
+  const kit = T.giuKit(dom.window, { createElement: () => kitDom().body, body: dom.body }, T.unitOfLabel, T.groupByUnit);
+  const s = kit.sliders(box, [{ id: 'a', min: 0, max: 4, step: 1, value: 1 }], () => { calls += 1; });
+  s.set('a', 99);
+  s.set('missing', 1);
+  assert.equal(s.a, 4);
+  assert.equal(calls, 1);
+  assert.deepEqual(Object.keys(s), ['a']);
+});
+
+test('every format example in the Skill is accepted by its parser', () => {
+  const skill = readFileSync(new URL('../gemini-skill/SKILL.md', import.meta.url), 'utf8');
+  const parsers = { metrics: P.parseMetricsSpec, chart: P.parseChartSpec, table: P.parseTableSpec, plot: P.parsePlotSpec, trace: P.parseTraceSpec, flow: P.parseFlowSpec, schema: P.parseSchemaSpec, graph: P.parseGraphSpec, travel: P.parseTravelSpec, recipe: P.parseRecipeSpec };
+  for (const [format, parse] of Object.entries(parsers)) {
+    const line = skill.split('\n').find((l) => l.startsWith(`- **\`${format}\`**`));
+    const examples = line.match(/`\{.+?\}`(?=$| or |\.)/g);
+    assert.ok(examples && examples.length, format);
+    examples.forEach((e) => {
+      const code = e.slice(1, -1);
+      assert.ok(JSON.parse(code), format);
+      const res = parse(code);
+      assert.equal(res.ok, true, `${format}: ${res.error}`);
+    });
+  }
 });

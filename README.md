@@ -44,7 +44,7 @@ A Chrome extension that turns parts of Gemini's answers into **interactive widge
 - **KaTeX Math Rendering**: Inline `$...$` and display `$$...$$` LaTeX formulas render cleanly inside `flashcards`, `flow`, `table`, `metrics`, and `quiz`.
 - **Same toolbar on every widget**: `Collapse (▾/▸)`, `Fullscreen` (`Esc` to close), `Export ▾` (`Save as PNG`, `Download .html`, plus `Download .csv` for tables, charts and flashcards), and a `⋯` menu (`Code / UI`, `Edit → Apply & Re-render`, `Copy`, `Reload`).
 - **Zoom only when you mean it**: diagrams, graphs and mind maps zoom with **Ctrl/⌘ + scroll** or a trackpad pinch. A plain scroll keeps scrolling the chat.
-- **Compact Prompt Bar**: 3 clean pills above Gemini's composer: `Auto-UI: ON/OFF` (auto-inserts `@inline-ui`), `+ Insert UI ▾` menu (*Visual / Interactive App*, *Chart*, *Dashboard / KPIs*, *Diagram / Roadmap*, *Workflow / Steps*, *Comparison Table*, *Network Graph*, *Travel Itinerary*, *Recipe Card*, *Math / Bode Plot*, *Algorithm Trace*, *Flashcards*, *Formula Sheet*), and `Notebook ▾` (`.ipynb` converter with *Explain*, *Audit*, and *Quiz* modes).
+- **Compact Prompt Bar**: 3 clean pills above Gemini's composer: `Auto-UI: ON/OFF` (auto-inserts `@inline-ui`), `+ Insert UI ▾` menu (*Visual / Interactive App*, *Chart*, *Dashboard / KPIs*, *Diagram / Roadmap*, *Workflow / Steps*, *Comparison Table*, *Network Graph*, *Travel Itinerary*, *Recipe Card*, *Math / Bode Plot*, *Algorithm Trace*, *Flashcards*, *Formula Sheet*; each is a full request, for example *Visual / Interactive App* asks for a drawing you can control), and `Notebook ▾` (`.ipynb` converter with *Explain*, *Audit*, and *Quiz* modes).
 
 ## Security Architecture
 

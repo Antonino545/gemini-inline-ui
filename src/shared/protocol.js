@@ -235,13 +235,12 @@
   });
 
   // A call to the kit that html widgets can use (src/sandbox/templates/kit.js).
-  const KIT_CALL_RE = /\bgiu\.(?:app|chart|kpis|sliders|table)\s*\(/;
+  const KIT_CALL_RE = /\bgiu\.(?:app|cards|chart|kpis|loop|meters|scene|sliders|steps|table)\s*\(/;
 
-  const SKILL_MENTION = '@inline-ui Do NOT generate an image, open Canvas or use a built-in chart or simulator widget.';
-  const SKILL_MENTION_WITH_PHOTO = '@inline-ui Do NOT open Canvas or use a built-in widget; you may generate 1 photo of the dish or destination alongside the widget.';
+  const SKILL_MENTION = '@inline-ui Use whatever form explains this best. Do not generate an image, open Canvas or use a built-in chart or simulator widget.';
 
   const SAVED_INFO_PROMPT =
-    'NEVER generate images for charts, diagrams, or visual explanations, and NEVER use Canvas or your built-in chart/simulator widgets. For any topic (business, finance, planning, travel, cooking, architecture, comparisons, workflows, or technical/study), combine compact specialized code blocks inline inside each section: `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` ({"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `mermaid`, `markmap`, or `html` starting with <!-- gemini-ui --> for custom interactive calculators or simulators. In `html`, never hand-write sliders, cards or charts: use `giu.app({title, inputs:[{id,label,min,max,step,value,unit}], compute(v){return {kpis:[{label,value,sub,color}], chart:{type,title,labels,datasets}, table:{columns,rows}, note}}})`. Never use Mermaid xychart-beta or pie: every bar, line or pie chart is a `chart` block. One unit per chart. Tables: one item per row, one value per cell, units in the header. Dated plans: `mermaid` gantt, with one comment line for colours by subject: `%% colors: Maths=blue, Rest=gray` (key = text in task or section names; same colour = same row, gray = rest), and what to do in each task: `%% topics: task name = topic; topic`. A subject with parts: `%% parts: OP = Theory; Applications; Exam` and tasks named `OP Theory - detail`. Study plans also explain each topic: objective, core ideas with an example, how to study it, usual mistakes, how to check it; order by prerequisites, include recall and mock exams, and replan from reported results. Never repeat the same content in two widgets, and add none when only code or a short answer is asked. Text must agree with the widget. Leave quizzes/flashcards to Gemini\'s native UI.';
+    'Answer in the form that helps the user most: text, Markdown, code, a real photo from the web, or the inline widgets below, alone or combined; no widget is often right. First decide the one thing to show and the view that shows exactly that, custom-made if no standard one does; each number once. Never generate AI pictures, not even for recipes or trips. Never use Canvas or your built-in chart/simulator widgets. Widgets are compact code blocks placed next to the text they explain: `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` ({"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `mermaid`, `markmap`, or `html` starting with <!-- gemini-ui --> for anything else interactive. In `html`, design the main visual yourself when the idea needs it (own SVG or canvas, motion, layout) and use ready parts only for the rest: `giu.app({title, inputs:[{id,label,min,max,step,value,unit}], compute(v){return {kpis:[{label,value,sub,color}], chart:{type,title,labels,datasets}, scene:{shapes:[{box:[x,y,w,h],label,color},{arrow:[x1,y1,x2,y2],label},{circle:[x,y,r]},{ground:y}]}, table:{columns,rows}, note}}})`; add `play:{id:"t",to:5}` for an animation or `steps:[{title,text,scene}]` for a step-by-step explanation. Never use Mermaid xychart-beta or pie: every bar, line or pie chart is a `chart` block. One unit per chart. Tables: one item per row, one value per cell, units in the header. Dated plans: `mermaid` gantt, with one comment line for colours by subject: `%% colors: Maths=blue, Rest=gray` (key = text in task or section names; same colour = same row, gray = rest), and what to do in each task: `%% topics: task name = topic; topic`. A subject with parts: `%% parts: OP = Theory; Applications; Exam` and tasks named `OP Theory - detail`. Study plans also explain each topic: objective, core ideas with an example, how to study it, usual mistakes, how to check it; order by prerequisites, include recall and mock exams, and replan from reported results. A second view of the same content must show something new. Text must agree with the widget. Leave quizzes/flashcards to Gemini\'s native UI.';
 
   const VALID_TYPE_SET = new Set(Object.values(MESSAGE_TYPES));
   const VALID_FORMAT_SET = new Set(SUPPORTED_FORMATS);
@@ -1764,10 +1763,7 @@
     return null;
   }
 
-  const TRAVEL_RE = /\b(travel|trip|itinerary|itinerario|viaggio|vacanza|vacation|day-by-day|giorno per giorno)\b/i;
-  const RECIPE_RE = /\b(recipe|ricetta|ricette|ingredients|ingredienti|cook|cooking|cucina|cucinare|piatto)\b/i;
-
-  // "Plan my exam" is a study plan, not a request for a quiz; and it may mention a trip.
+  // "Plan my exam" is a study plan, not a request for a quiz.
   const STUDY_PLAN_RE = /\b(?:(?:study|revision|exam|learning) (?:plan|schedule|roadmap)|plan\b.{0,40}\b(?:study|exams?|revision)|pian(?:o|ifica\w*)\b.{0,40}\b(?:studi\w*|esam[ei])|programma di studio|go deeper into)\b/i;
 
   function resolveAutoPromptDirective(userText, settings) {
@@ -1781,14 +1777,11 @@
       trimmed.split(/\s+/).length < 3 ||
       /@inline-ui\b/i.test(trimmed) ||
       (!STUDY_PLAN_RE.test(trimmed) && /\b(quiz|verifica|testami|domande a risposta|exam|test me|question me|esercitami|esercitazione|mettimi alla prova)\b/i.test(trimmed)) ||
-      /do not generate an image/i.test(trimmed) ||
+      /do not (?:generate an image|open canvas)/i.test(trimmed) ||
       /<!--\s*gemini-ui\s*-->/i.test(trimmed) ||
       trimmed.includes('```')
     ) {
       return null;
-    }
-    if (!STUDY_PLAN_RE.test(trimmed) && (RECIPE_RE.test(trimmed) || TRAVEL_RE.test(trimmed))) {
-      return SKILL_MENTION_WITH_PHOTO;
     }
     return SKILL_MENTION;
   }
@@ -1856,7 +1849,6 @@
     COLOR_PALETTES,
     KIT_CALL_RE,
     SKILL_MENTION,
-    SKILL_MENTION_WITH_PHOTO,
     SAVED_INFO_PROMPT,
     isAllowedHostOrigin,
     clampHeight,

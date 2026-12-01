@@ -223,6 +223,19 @@
       code: `{"title":"Clinic Booking Model","focus":"appointments","tables":[{"id":"patients","name":"patients","tag":"REQ","fields":[{"name":"id","key":"PK"},{"name":"full_name"}]},{"id":"doctors","name":"doctors","tag":"REQ","fields":[{"name":"id","key":"PK"},{"name":"specialty"}]},{"id":"appointments","name":"appointments","tag":"REQ","fields":[{"name":"id","key":"PK"},{"name":"patient_id","key":"FK"},{"name":"doctor_id","key":"FK"},{"name":"scheduled_at"}]}],"links":[{"from":"patients.id","to":"appointments.patient_id","label":"1:N"},{"from":"doctors.id","to":"appointments.doctor_id","label":"1:N"}]}`
     },
     {
+      name: '20. Visual app from ready-made parts (giu scene, play)',
+      lang: 'html',
+      code: `<!-- gemini-ui -->
+<script>
+giu.app({title:"Free fall", inputs:[{id:"h",label:"Height",min:1,max:50,step:1,value:20,unit:"m"},{id:"g",label:"Planet",type:"select",options:[{value:9.81,label:"Earth"},{value:1.62,label:"Moon"}]}],
+  play:{id:"t",from:0,to:5,unit:"s"},
+  compute(v){ const y=Math.max(0, v.h-v.g*v.t**2/2);
+    return {kpis:[{label:"Height",value:y,sub:"m",color:"green"}],
+            scene:{up:true, shapes:[{ground:0},{circle:[0,y,1],color:"amber",label:"m"},{arrow:[0,y,0,y-v.g/2],label:"g",color:"red"}]},
+            note:"No air drag."}; }});
+</script>`
+    },
+    {
       name: '19. HTML combined with standard elements (giu kit)',
       lang: 'html',
       code: `<!-- gemini-ui -->

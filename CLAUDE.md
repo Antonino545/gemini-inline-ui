@@ -51,7 +51,8 @@ For built-in formats the order is: parse → `build<Format>Html` → `theme.appl
   - Therefore templates must not use inline event-handler attributes, `eval` or `new Function`; attach listeners in script instead.
   - Raw SVG input has its `<script>` tags tagged `data-giu-untrusted` so they never receive the nonce.
 - The `html` format is LLM-authored end to end. It skips the theme and strict CSP and keeps only the shim, so only the sandbox CSP in `manifest.json` limits it (that policy sets `connect-src data: blob:`).
-- **giu kit** (`templates/kit.js`): `html` code that calls `giu.app/chart/kpis/sliders/table` (`KIT_CALL_RE` in `protocol.js`) gets our standard elements, so Gemini doesn't rewrite sliders, cards and charts. It is added by `sandbox.js` before the LLM's scripts, reuses `unitOfLabel`/`groupByUnit` from `chart.js`, and those pages do follow the theme. `giuKit` is embedded as source, so it may use only its arguments and globals. Its API is documented in `SKILL.md` and `SAVED_INFO_PROMPT`; a test checks they match. It carries one more copy of the chart.js tag.
+- **Formulas in html** (`base.js` `addHtmlMath`): pages with TeX between dollars (`htmlHasMath`) and no KaTeX/MathJax of their own get KaTeX, plus an observer for text their scripts draw later. Formulas written as plain text (`f_d`, `x^2`; `plainMath`) become sub/superscripts, in SVG text too.
+- **giu kit** (`templates/kit.js`, drawings in `kit-scene.js`): `html` code that calls `giu.app/cards/chart/kpis/loop/meters/scene/sliders/steps/table`, or uses a `giu-` class, (`KIT_CALL_RE` in `protocol.js`) gets our standard elements, so Gemini doesn't rewrite sliders, cards and charts. It is added by `sandbox.js` before the LLM's scripts, reuses `unitOfLabel`/`groupByUnit` from `chart.js`, and those pages do follow the theme. `giuKit` is embedded as source, so it may use only its arguments and globals. Its API is documented in `SKILL.md` and `SAVED_INFO_PROMPT`; a test checks they match. It carries one more copy of the chart.js tag. `sceneLayout` is pure (pixels, labels placed with `graphPlaceLabels`); `sceneFit` moves things closer so text keeps its size; an animation passes `bounds` so the frame doesn't shake. The Skill asks for a custom main visual where the idea needs it; the kit covers the rest (plain elements styled with `:where()`, so the page's own CSS wins; `view` in `giu.app`).
 - `base.js` holds what templates share: base CSS, `escapeHtml`, KaTeX (`KATEX_HEAD`, `KATEX_RENDER_JS`) and the banner photo helper (`PHOTO_BANNER_*`). Image URLs from payloads go through `sanitizeImageUrl` in `protocol.js`.
 
 ### Message protocol (`src/shared/protocol.js`)
@@ -72,9 +73,11 @@ Gemini also falls back to plain text, which is parsed too:
 - string flow steps like `"1. Title: description"` are split into title and description.
 
 ### Prompting Gemini (Auto-UI and the Skill)
-- On send, `installAutoRouter` (`prompt-chips.js`) appends what `resolveAutoPromptDirective` returns: only a short `@inline-ui` mention (`SKILL_MENTION`, or `SKILL_MENTION_WITH_PHOTO` for recipe and travel requests). Short messages, quiz requests and messages containing code fences are left alone. The format instructions live in `gemini-skill/SKILL.md`, which the user imports into Gemini as a Skill.
+- On send, `installAutoRouter` (`prompt-chips.js`) appends what `resolveAutoPromptDirective` returns: only a short `@inline-ui` mention (`SKILL_MENTION`). Short messages, quiz requests and messages containing code fences are left alone. The format instructions live in `gemini-skill/SKILL.md`, which the user imports into Gemini as a Skill.
 - Users install the **shared Gemini Skill** linked in the README (`gemini.google.com/customize/skills/d/1s130QtTTFS6ZdAi5-YqvFYDlCYE1_l3v`), not the repo file. After changing `gemini-skill/SKILL.md`, the shared Skill in Gemini must be updated by hand too, or users keep the old instructions.
 - `SAVED_INFO_PROMPT` (copied from the popup) is the alternative for users without the Skill.
+- The Skill lets Gemini choose the form (text, code, real photos, widgets; never AI-generated pictures); keep its formats as suggestions and its limits few. After changing a suffix, add the old one to `OLD_SUFFIXES` in `dev-extension/capture.js`.
+- "+ Insert UI" (`CHIPS` in `prompt-chips.js`) is an explicit request: each choice says how to answer and which block to use, and mentions `@inline-ui` itself so Auto-UI adds nothing.
 - Directives forbid Canvas because the extension can't render anything in Gemini's Canvas side panel.
 
 When Gemini produces a new variant, add the alias in `lenient-json.js` and a case to `tests/gemini-shapes.test.mjs`, which holds real Gemini output. Don't loosen the validation in the parsers instead.
@@ -105,6 +108,7 @@ Both are attached by dispatching a synthetic `paste` with a `DataTransfer` on th
 `dev-extension/` is a separate extension that saves real Gemini replies. It never ships: `npm run zip` packs only `manifest.json` and `src/`.
 - `npm run dev-ext` builds `dist/dev-extension` (load it unpacked next to the main extension). Rebuild and reload it after changing `tests/live/prompts.json`, `selectors.js`, `detector.js` or `protocol.js`.
 - Its popup copies a test prompt and saves each recognised turn to `~/Downloads/giu-tests/<ID>_<time>.json`. Turns are matched by prompt text; the ID is never sent to Gemini. Gemini's user-message selectors are in `capture.js`.
+- Captures also record what Gemini showed itself (`native`: images, frames, custom element names), so a Canvas or built-in simulator can be spotted.
 - `npm run replay [folder]` runs the captures through the current classifier, parsers and templates, and writes `dist/replay/report.md`. Serve the repo root and open `/tests/replay.html` to look at the widgets.
 - Where to fix: Gemini chose the wrong format → `SKILL.md`; wrong detection → `classifyCodeBlock`; data lost or rejected → `lenient-json.js`; bad look or behaviour → the template; wrong facts → Gemini, just note it.
 - Turn real failures into anonymised cases in `tests/gemini-shapes.test.mjs`. Never commit captures. Prompt IDs are never reused: a changed prompt gets a new ID.

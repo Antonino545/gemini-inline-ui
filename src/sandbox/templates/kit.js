@@ -1,7 +1,8 @@
 // The `giu` kit: standard elements for LLM-written `html` widgets, so they only have to write
 // what is unique to them. Injected only when the code calls it (see usesKit).
-//   giu.app({title, inputs, compute})  sliders + KPI cards + charts + table, recomputed on input
-//   giu.sliders / giu.kpis / giu.chart / giu.table (el, spec)  single elements; call again to update
+//   giu.app({title, inputs, play, steps, compute})  everything below in one call, recomputed on input
+//   giu.sliders / giu.kpis / giu.chart / giu.table / giu.cards / giu.scene / giu.steps (el, spec)
+//   single elements; call again to update. Drawings (giu.scene) are in kit-scene.js.
 (function (root) {
   'use strict';
 
@@ -14,6 +15,34 @@
     '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>';
 
   const KIT_CSS = `
+  /* Plain elements look right without CSS; :where() lets any rule of the page win. */
+  :where(button) { background: #1e1e2e; color: #ececf1; border: 1px solid #3a3552; border-radius: 8px; padding: 7px 12px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  :where(button:hover:not(:disabled)) { border-color: #8b5cf6; }
+  :where(button:disabled) { opacity: 0.4; cursor: default; }
+  :where(button.main) { background: #8b5cf6; border-color: #8b5cf6; color: #ffffff; }
+  :where(input[type='range']) { width: 100%; accent-color: #8b5cf6; }
+  :where(input[type='number'], input[type='text'], select, textarea) { background: #161622; color: #ececf1; border: 1px solid #2f2f45; border-radius: 8px; padding: 6px 8px; font: inherit; }
+  :where(h1, h2, h3) { font-size: 16px; font-weight: 600; color: #f4f4f8; margin: 0 0 8px; }
+  :where(p) { margin: 0 0 8px; font-size: 13.5px; line-height: 1.5; color: #d4d4e8; }
+  .giu-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .giu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+  .giu-stack { display: flex; flex-direction: column; gap: 12px; }
+  .giu-muted { font-size: 12px; color: #8b8ca3; }
+  .giu-pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #251e3e; color: #c4b5fd; }
+  .giu-pill.good { background: #143d30; color: #34d399; }
+  .giu-pill.bad { background: #4a1f28; color: #f87171; }
+  .giu-pill.warn { background: #4a3812; color: #fbbf24; }
+  .giu-pill.info { background: #1f3350; color: #60a5fa; }
+  .giu-meter { margin-bottom: 8px; font-size: 12px; color: #9ca3af; }
+  .giu-meter > div { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+  .giu-meter > div b { color: #f4f4f8; font-variant-numeric: tabular-nums; }
+  .giu-meter > span { display: block; height: 8px; border-radius: 99px; background: #262338; overflow: hidden; }
+  .giu-meter i { display: block; height: 100%; border-radius: 99px; background: #8b5cf6; }
+  .giu-svg { display: block; width: 100%; height: auto; background: #11111a; border: 1px solid #262338; border-radius: 12px; }
+  .giu-svg text { fill: #ececf1; font-size: 12px; font-family: inherit; }
+  .giu-flow { fill: none; stroke-dasharray: 8 8; animation: giu-flow var(--speed, 0.8s) linear infinite; }
+  @keyframes giu-flow { to { stroke-dashoffset: -16; } }
+  @media (prefers-reduced-motion: reduce) { .giu-flow { animation: none; } }
   .giu-app { display: flex; flex-direction: column; gap: 18px; }
   .giu-title { font-size: 16px; font-weight: 600; color: #f4f4f8; margin: 0; }
   .giu-sub, .giu-note { font-size: 12px; color: #8b8ca3; margin: 3px 0 0; }
@@ -29,6 +58,30 @@
   .giu-slider-top { display: flex; justify-content: space-between; gap: 8px; }
   .giu-slider-value { font-weight: 600; color: #ddd6fe; font-variant-numeric: tabular-nums; }
   .giu-slider input { width: 100%; margin: 6px 0 0; accent-color: #8b5cf6; }
+  .giu-slider select { width: 100%; margin-top: 6px; background: #161622; color: #ececf1; border: 1px solid #2f2f45; border-radius: 8px; padding: 6px 8px; font: inherit; }
+  .giu-toggle { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #d4d4e8; cursor: pointer; }
+  .giu-toggle input { accent-color: #8b5cf6; margin: 0; }
+  .giu-btn { background: #1e1e2e; color: #ececf1; border: 1px solid #3a3552; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .giu-btn:hover:not(:disabled) { border-color: #8b5cf6; }
+  .giu-btn:disabled { opacity: 0.4; cursor: default; }
+  .giu-btn.main { background: #8b5cf6; border-color: #8b5cf6; color: #ffffff; }
+  .giu-play { display: flex; align-items: center; gap: 8px; }
+  .giu-play input { flex: 1; min-width: 60px; accent-color: #8b5cf6; }
+  .giu-play span { font-size: 12.5px; color: #ddd6fe; font-variant-numeric: tabular-nums; min-width: 60px; text-align: right; }
+  .giu-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+  .giu-cards .giu-card { border-left: 3px solid #8b5cf6; border-radius: 8px; }
+  .giu-card-title { font-size: 11.5px; color: #8b8ca3; margin-bottom: 3px; }
+  .giu-text { font-size: 13.5px; line-height: 1.5; color: #d4d4e8; overflow-wrap: anywhere; }
+  .giu-text p { margin: 0 0 8px; }
+  .giu-text p:last-child { margin-bottom: 0; }
+  .giu-text ul { margin: 0 0 8px; padding-left: 18px; }
+  .giu-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+  .giu-tab { display: flex; flex-direction: column; justify-content: flex-start; background: #11111a; border: 1px solid #262338; border-radius: 8px; padding: 7px 9px; text-align: left; cursor: pointer; font: inherit; min-width: 0; color: #9ca3af; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+  .giu-tab b { display: block; font-size: 11px; color: #c4b5fd; }
+  .giu-tab.on { background: #251e3e; border-color: #8b5cf6; color: #f4f4f8; }
+  .giu-steps { display: flex; flex-direction: column; gap: 12px; }
+  .giu-steps-nav { display: flex; justify-content: space-between; gap: 8px; }
+  @media (max-width: 520px) { .giu-tab span { display: none; } .giu-tab { text-align: center; } }
   .giu-charts { display: flex; flex-direction: column; gap: 14px; }
   .giu-chart-title { font-size: 13px; font-weight: 600; color: #f4f4f8; margin: 0 0 8px; }
   .giu-chart-box { position: relative; width: 100%; min-width: 0; height: 280px; }
@@ -40,9 +93,9 @@
   .giu-table tr:last-child td { border-bottom: 0; }`;
 
   // Runs inside the widget: embedded as source, so it uses only its arguments and globals.
-  function giuKit(window, document, unitOfLabel, groupByUnit, hoverLine, hoverMode) {
+  function giuKit(window, document, unitOfLabel, groupByUnit, hoverLine, hoverMode, draw) {
     const PALETTE = ['#8b5cf6', '#22d3ee', '#34d399', '#fbbf24', '#f472b6', '#60a5fa'];
-    const COLORS = { green: '#34d399', red: '#f87171', amber: '#fbbf24', yellow: '#fbbf24', blue: '#60a5fa', purple: '#8b5cf6', violet: '#8b5cf6', cyan: '#22d3ee', pink: '#f472b6' };
+    const COLORS = { green: '#34d399', red: '#f87171', amber: '#fbbf24', yellow: '#fbbf24', blue: '#60a5fa', purple: '#8b5cf6', violet: '#8b5cf6', cyan: '#22d3ee', pink: '#f472b6', orange: '#fb923c', teal: '#2dd4bf', gray: '#9ca3af', grey: '#9ca3af', white: '#f4f4f8' };
     const charts = new WeakMap();
 
     function node(tag, className, text) {
@@ -69,6 +122,189 @@
       return typeof value === 'number' && Number.isFinite(value)
         ? value.toLocaleString(undefined, { maximumFractionDigits: 2 })
         : value === undefined || value === null ? '' : String(value);
+    }
+
+    // One store for what the widget remembers: a part never overwrites another's.
+    let stored = null;
+    function remember(patch) {
+      const state = window.giuState;
+      if (!state || !state.save) return;
+      stored = Object.assign({}, stored || state.initial, patch);
+      state.save(stored);
+    }
+    function remembered(name) {
+      const state = window.giuState;
+      return state && state.initial ? state.initial[name] : undefined;
+    }
+
+    // Paragraphs, "- " lists and **bold**, as text: never markup.
+    function text(box, value) {
+      box.textContent = '';
+      box.classList.add('giu-text');
+      const inline = function (el, line) {
+        String(line).split(/\*\*(.+?)\*\*/).forEach(function (part, i) {
+          if (part) el.appendChild(i % 2 ? node('strong', '', part) : document.createTextNode(part));
+        });
+        return el;
+      };
+      String(value || '').split(/\n\s*\n/).forEach(function (block) {
+        const lines = block.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+        if (!lines.length) return;
+        if (lines.every(function (l) { return /^[-•]\s/.test(l); })) {
+          const list = node('ul');
+          lines.forEach(function (l) { list.appendChild(inline(node('li'), l.replace(/^[-•]\s+/, ''))); });
+          box.appendChild(list);
+        } else {
+          const p = node('p');
+          lines.forEach(function (l, i) {
+            if (i) p.appendChild(node('br'));
+            inline(p, l);
+          });
+          box.appendChild(p);
+        }
+      });
+    }
+
+    // [{title, text, color}]
+    function cards(el, list) {
+      const box = target(el);
+      box.textContent = '';
+      box.classList.add('giu-cards');
+      (list || []).forEach(function (c) {
+        const card = node('div', 'giu-card');
+        if (c.color) card.style.borderLeftColor = color(c.color);
+        if (c.title) card.appendChild(node('div', 'giu-card-title', c.title));
+        const body = node('div');
+        text(body, c.text);
+        card.appendChild(body);
+        box.appendChild(card);
+      });
+    }
+
+    const scenes = [];
+    if (window.addEventListener) {
+      let timer = null;
+      window.addEventListener('resize', function () {
+        clearTimeout(timer);
+        timer = setTimeout(function () { scenes.forEach(function (box) { if (box.clientWidth) box.giuAgain(); }); }, 120);
+      });
+    }
+
+    // [{label, value, max, color, show}]: thin bars to compare quantities.
+    function meters(el, list) {
+      const box = target(el);
+      box.textContent = '';
+      (list || []).forEach(function (m) {
+        const row = node('div', 'giu-meter');
+        const top = node('div');
+        top.appendChild(node('span', '', m.label));
+        top.appendChild(node('b', '', m.show === undefined ? show(m.value) : m.show));
+        const track = node('span');
+        const bar = node('i');
+        bar.style.width = Math.max(0, Math.min(100, (Number(m.value) / (Number(m.max) || 1)) * 100)) + '%';
+        if (m.color) bar.style.background = color(m.color);
+        track.appendChild(bar);
+        row.appendChild(top);
+        row.appendChild(track);
+        box.appendChild(row);
+      });
+    }
+
+    // Runs step(dt in seconds) on every frame; stops by itself in a hidden tab, or when step
+    // returns false.
+    function loop(step, onChange) {
+      let on = false;
+      let before = 0;
+      const set = function (next) {
+        if (next === on) return;
+        on = next;
+        if (on) {
+          before = 0;
+          window.requestAnimationFrame(frame);
+        }
+        if (onChange) onChange(on);
+      };
+      const frame = function (now) {
+        if (!on) return;
+        const dt = before ? Math.min(0.1, (now - before) / 1000) : 0;
+        before = now;
+        if (step(dt) === false) {
+          set(false);
+          return;
+        }
+        window.requestAnimationFrame(frame);
+      };
+      if (document.addEventListener) {
+        document.addEventListener('visibilitychange', function () { if (document.hidden) set(false); });
+      }
+      return {
+        start: function () { set(true); },
+        stop: function () { set(false); },
+        toggle: function () { set(!on); },
+        running: function () { return on; }
+      };
+    }
+
+    // marker-end="url(#giu-arrow)" in the page's own SVG: an arrowhead in the line's colour.
+    function arrowhead() {
+      if (!document.createElementNS || !document.body || !document.body.insertBefore) return;
+      const NS = 'http://www.w3.org/2000/svg';
+      const make = function (tag, attrs, parent) {
+        const el = document.createElementNS(NS, tag);
+        Object.keys(attrs).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+        parent.appendChild(el);
+        return el;
+      };
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('width', '0');
+      svg.setAttribute('height', '0');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.style.position = 'absolute';
+      const marker = make('marker', { id: 'giu-arrow', viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 12, markerHeight: 12, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' }, svg);
+      make('path', { d: 'M0,0L10,5L0,10z', fill: 'context-stroke' }, marker);
+      document.body.insertBefore(svg, document.body.firstChild);
+    }
+    if (document.body) arrowhead();
+    else if (document.addEventListener && document.createElementNS) document.addEventListener('DOMContentLoaded', arrowhead);
+
+    let pen = null;
+    function measure(value, size) {
+      if (!pen) {
+        const canvas = document.createElement('canvas');
+        pen = canvas.getContext ? canvas.getContext('2d') : {};
+      }
+      if (!pen.measureText) return String(value).length * size * 0.56;
+      pen.font = '600 ' + size + 'px Inter, -apple-system, "Segoe UI", Roboto, sans-serif';
+      return pen.measureText(value).width;
+    }
+
+    // A drawing: {shapes: [...], up}. `options` is for animations: still (no gliding) and bounds.
+    function scene(el, spec, options) {
+      const box = target(el);
+      const full = Array.isArray(spec) ? { shapes: spec } : spec || {};
+      const bounds = options && options.bounds;
+      const tools = { measure: measure, color: color, wrap: draw.wrap, place: draw.place };
+      const room = (box.clientWidth || 0) - 22;
+      const last = box.giuFrame;
+      let layout;
+      if (bounds && last && last.bounds === bounds && Math.abs(last.room - room) < 24) {
+        // Same animation: same scale, and a frame that only grows, or everything would shake.
+        layout = draw.layout(full, bounds, Object.assign({ zoom: last.zoom }, tools));
+        const v = layout.view;
+        const x0 = Math.min(v[0], last.view[0]);
+        const y0 = Math.min(v[1], last.view[1]);
+        layout.view = [x0, y0, Math.max(v[0] + v[2], last.view[0] + last.view[2]) - x0, Math.max(v[1] + v[3], last.view[1] + last.view[3]) - y0];
+        last.view = layout.view;
+      } else {
+        const fitted = draw.fit(full, bounds, tools, room);
+        layout = fitted.layout;
+        box.giuFrame = { bounds: bounds, room: room, zoom: fitted.zoom, view: layout.view };
+      }
+      draw.draw(document, box, layout, draw.plainMath, options);
+      box.giuAgain = function () {
+        if (Math.abs((box.clientWidth || 0) - 22 - box.giuFrame.room) >= 24) scene(box, full, options);
+      };
+      if (scenes.indexOf(box) === -1) scenes.push(box);
     }
 
     function kpis(el, list) {
@@ -112,10 +348,64 @@
       const box = target(el);
       box.textContent = '';
       box.classList.add('giu-sliders');
-      const state = window.giuState;
-      const saved = (state && state.initial && state.initial.giuInputs) || {};
+      const saved = remembered('giuInputs') || {};
       const values = {};
+      // sliders(...).set(id, value) moves a slider without calling onChange: for a running model.
+      const setters = {};
+      Object.defineProperty(values, 'set', { value: function (id, value) { if (setters[id]) setters[id](value); } });
+      const changed = function () {
+        remember({ giuInputs: Object.assign({}, values) });
+        if (onChange) onChange(Object.assign({}, values));
+      };
       (inputs || []).forEach(function (i) {
+        if (i.type === 'toggle' || i.type === 'checkbox') {
+          values[i.id] = Boolean(saved[i.id] === undefined ? i.value : saved[i.id]);
+          const label = node('label', 'giu-toggle');
+          const input = node('input');
+          input.type = 'checkbox';
+          input.checked = values[i.id];
+          input.addEventListener('change', function () {
+            values[i.id] = Boolean(input.checked);
+            changed();
+          });
+          label.appendChild(input);
+          label.appendChild(node('span', '', i.label || i.id));
+          box.appendChild(label);
+          return;
+        }
+        if (i.type === 'button') {
+          values[i.id] = 0; // how many times it was pressed
+          const button = node('button', 'giu-btn', i.label || i.id);
+          button.type = 'button';
+          button.addEventListener('click', function () {
+            values[i.id] += 1;
+            changed();
+          });
+          box.appendChild(button);
+          return;
+        }
+        if (i.type === 'select' && Array.isArray(i.options) && i.options.length) {
+          const options = i.options.map(function (o) { return o && typeof o === 'object' ? o : { value: o, label: o }; });
+          const at = function (value) { return options.findIndex(function (o) { return o.value === value; }); };
+          const picked = [saved[i.id], i.value].map(at).find(function (n) { return n !== -1; }) || 0;
+          values[i.id] = options[picked].value;
+          const label = node('label', 'giu-slider');
+          label.appendChild(node('span', '', i.label || i.id));
+          const select = node('select');
+          options.forEach(function (o, n) {
+            const option = node('option', '', o.label === undefined ? o.value : o.label);
+            option.value = String(n);
+            option.selected = n === picked;
+            select.appendChild(option);
+          });
+          select.addEventListener('change', function () {
+            values[i.id] = options[Number(select.value)].value;
+            changed();
+          });
+          label.appendChild(select);
+          box.appendChild(label);
+          return;
+        }
         const min = Number(i.min === undefined ? 0 : i.min);
         const max = Number(i.max === undefined ? 100 : i.max);
         const step = Number(i.step) > 0 ? Number(i.step) : (max - min) / 100 || 1;
@@ -138,11 +428,15 @@
           const before = /^[€$£¥]$/.test(unit);
           out.textContent = (before ? unit : '') + show(values[i.id]) + (before || !unit ? '' : (unit === '%' ? '' : ' ') + unit);
         };
+        setters[i.id] = function (value) {
+          values[i.id] = Math.min(max, Math.max(min, Number(value)));
+          input.value = values[i.id];
+          print();
+        };
         input.addEventListener('input', function () {
           values[i.id] = Number(input.value);
           print();
-          if (state && state.save) state.save(Object.assign({}, state.initial, { giuInputs: values }));
-          if (onChange) onChange(Object.assign({}, values));
+          changed();
         });
         print();
         label.appendChild(top);
@@ -158,6 +452,20 @@
       return m ? 'rgba(' + parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16) + ',' + a + ')' : hex;
     }
 
+    // Between two numeric labels a marker falls in proportion: a moving time needs no exact label.
+    function markerPixel(labels, at, pixel) {
+      const index = labels.map(String).indexOf(String(at));
+      if (index !== -1) return pixel(index);
+      const value = Number(at);
+      const numbers = labels.map(Number);
+      for (let i = 1; i < numbers.length; i += 1) {
+        const a = numbers[i - 1];
+        const b = numbers[i];
+        if (a < b && value >= a && value <= b) return pixel(i - 1) + ((value - a) / (b - a)) * (pixel(i) - pixel(i - 1));
+      }
+      return null;
+    }
+
     // A dashed vertical line at one of the labels (spec.marker).
     const markerPlugin = {
       id: 'giuMarker',
@@ -165,10 +473,9 @@
         const at = chart.giuMarker;
         const x = chart.scales && chart.scales.x;
         if (at === undefined || at === null || !x) return;
-        const index = chart.data.labels.map(String).indexOf(String(at));
-        if (index === -1) return;
+        const px = markerPixel(chart.data.labels, at, function (i) { return x.getPixelForValue(i); });
+        if (px === null) return;
         const ctx = chart.ctx;
-        const px = x.getPixelForValue(index);
         ctx.save();
         ctx.strokeStyle = '#fbbf24';
         ctx.setLineDash([5, 4]);
@@ -258,7 +565,177 @@
       if (spec.marker !== undefined) list.forEach(function (c) { c.update('none'); });
     }
 
-    // compute(values) returns any of { kpis, chart, charts, table, note }.
+    const PARTS = ['kpis', 'view', 'scene', 'play', 'steps', 'cards', 'charts', 'inputs', 'table', 'note'];
+    // The place of each part is fixed; it is shown only while there is something for it.
+    function partsIn(wrap, names) {
+      const parts = {};
+      names.forEach(function (name) {
+        const outer = node('div', { charts: 'giu-charts', inputs: 'giu-inputs', note: 'giu-note' }[name] || '');
+        wrap.appendChild(outer);
+        parts[name] = outer;
+      });
+      return parts;
+    }
+    function fill(parts, out, sceneOptions) {
+      const list = out.charts || (out.chart ? [out.chart] : []);
+      const showIf = function (name, on) { if (parts[name]) parts[name].style.display = on ? '' : 'none'; };
+      showIf('kpis', out.kpis && out.kpis.length);
+      if (out.kpis) kpis(parts.kpis, out.kpis);
+      showIf('scene', out.scene);
+      if (out.scene) scene(parts.scene, out.scene, sceneOptions);
+      showIf('cards', out.cards && out.cards.length);
+      if (out.cards) cards(parts.cards, out.cards);
+      while (parts.charts.children.length > list.length) parts.charts.removeChild(parts.charts.lastChild);
+      list.forEach(function (spec, i) {
+        if (!parts.charts.children[i]) parts.charts.appendChild(node('div'));
+        chart(parts.charts.children[i], spec);
+      });
+      showIf('charts', list.length);
+      showIf('table', out.table);
+      if (out.table) table(parts.table, out.table);
+      if (parts.note) parts.note.textContent = out.note || '';
+      if (parts.text) {
+        showIf('text', out.text);
+        text(parts.text, out.text);
+      }
+    }
+
+    // A step bar with Back and Next. Each step: {title, text, scene, kpis, cards, chart, table}.
+    function steps(el, list) {
+      const box = target(el);
+      let state = box.giuSteps;
+      if (!state) {
+        box.textContent = '';
+        box.classList.add('giu-steps');
+        state = { at: Number(remembered('giuStep')) || 0, bar: node('div', 'giu-tabs'), body: node('div', 'giu-steps'), nav: node('div', 'giu-steps-nav') };
+        state.back = node('button', 'giu-btn', '←');
+        state.next = node('button', 'giu-btn main', '→');
+        state.back.title = 'Back';
+        state.next.title = 'Next';
+        const go = function (by) {
+          state.at += by;
+          remember({ giuStep: state.at });
+          state.show();
+        };
+        [state.back, state.next].forEach(function (b, i) {
+          b.type = 'button';
+          b.addEventListener('click', function () { go(i ? 1 : -1); });
+          state.nav.appendChild(b);
+        });
+        [state.bar, state.body, state.nav].forEach(function (part) { box.appendChild(part); });
+        // Each step keeps its own place, so a chart or a drawing is never reused for another.
+        state.panels = [];
+        box.giuSteps = state;
+      }
+      state.list = list || [];
+      state.show = function () {
+        const last = state.list.length - 1;
+        state.at = Math.max(0, Math.min(last, state.at));
+        state.bar.textContent = '';
+        state.list.forEach(function (s, i) {
+          const tab = node('button', 'giu-tab' + (i === state.at ? ' on' : ''));
+          tab.type = 'button';
+          tab.title = s.title || '';
+          tab.appendChild(node('b', '', i + 1));
+          tab.appendChild(node('span', '', s.short || s.title));
+          tab.addEventListener('click', function () {
+            state.at = i;
+            remember({ giuStep: i });
+            state.show();
+          });
+          state.bar.appendChild(tab);
+        });
+        state.list.forEach(function (s, i) {
+          if (!state.panels[i]) {
+            const panel = node('div', 'giu-steps');
+            state.body.appendChild(panel);
+            const head = node('h3', 'giu-title');
+            panel.appendChild(head);
+            state.panels[i] = { panel: panel, head: head, parts: partsIn(panel, ['scene', 'kpis', 'cards', 'charts', 'table', 'text']) };
+          }
+        });
+        state.panels.forEach(function (p, i) { p.panel.style.display = i === state.at ? '' : 'none'; });
+        const step = state.list[state.at];
+        if (step) {
+          state.panels[state.at].head.textContent = step.title || '';
+          fill(state.panels[state.at].parts, step);
+        }
+        state.back.disabled = state.at <= 0;
+        state.next.disabled = state.at >= last;
+      };
+      state.show();
+    }
+
+    // Play, pause, restart and a time slider; onTime(t, running) on every change.
+    function player(box, spec, onTime) {
+      const from = Number(spec.from) || 0;
+      const to = Number(spec.to) > from ? Number(spec.to) : from + 5;
+      const speed = Number(spec.speed) > 0 ? Number(spec.speed) : 1;
+      let t = from;
+      let running = false;
+      let before = 0;
+      box.classList.add('giu-play');
+      const toggle = node('button', 'giu-btn main', '▶');
+      const again = node('button', 'giu-btn', '↺');
+      const range = node('input');
+      const out = node('span');
+      toggle.type = again.type = 'button';
+      toggle.title = 'Play / pause';
+      again.title = 'Restart';
+      range.type = 'range';
+      range.min = from;
+      range.max = to;
+      range.step = (to - from) / 400;
+      const tell = function () {
+        range.value = t;
+        toggle.textContent = running ? '❚❚' : '▶';
+        out.textContent = (Math.round(t * 100) / 100).toFixed(2) + (spec.unit ? ' ' + spec.unit : '');
+        onTime(t, running);
+      };
+      const frame = function (now) {
+        if (!running) return;
+        // A long pause between frames (a hidden tab) doesn't jump ahead.
+        t += Math.min(0.1, (now - before) / 1000) * speed;
+        before = now;
+        if (t >= to) {
+          t = spec.loop ? from + ((t - from) % (to - from)) : to;
+          running = Boolean(spec.loop);
+        }
+        tell();
+        window.requestAnimationFrame(frame);
+      };
+      const run = function (on) {
+        if (on && t >= to) t = from;
+        if (on === running) return;
+        running = on;
+        if (on) {
+          before = window.performance ? window.performance.now() : 0;
+          window.requestAnimationFrame(frame);
+        }
+        tell();
+      };
+      toggle.addEventListener('click', function () { run(!running); });
+      again.addEventListener('click', function () {
+        run(false);
+        t = from;
+        tell();
+      });
+      range.addEventListener('input', function () {
+        running = false;
+        t = Number(range.value);
+        tell();
+      });
+      if (document.addEventListener) {
+        document.addEventListener('visibilitychange', function () { if (document.hidden) run(false); });
+      }
+      [toggle, again, range, out].forEach(function (el) { box.appendChild(el); });
+      tell();
+      const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (spec.auto && !calm) run(true);
+      return { from: from, to: to };
+    }
+
+    // compute(values) returns any of { kpis, scene, steps, cards, chart, charts, table, note }.
     function app(options) {
       // Called from <head>: the body isn't there yet.
       if (!document.body) {
@@ -273,56 +750,88 @@
         if (options.subtitle) head.appendChild(node('p', 'giu-sub', options.subtitle));
         wrap.appendChild(head);
       }
-      const parts = {};
-      // The place of each part is fixed; it is shown only while compute returns it.
-      ['kpis', 'charts', 'inputs', 'table', 'note'].forEach(function (name) {
-        const outer = node('div', name === 'charts' ? 'giu-charts' : name === 'inputs' ? 'giu-inputs' : name === 'note' ? 'giu-note' : '');
-        wrap.appendChild(outer);
-        parts[name] = outer;
-      });
+      const parts = partsIn(wrap, PARTS);
       host.appendChild(wrap);
       // The page's own CSS may reset the body padding: never touch the widget's edge.
       if (wrap.getBoundingClientRect().left < 10) wrap.style.padding = '14px';
 
-      function draw(values) {
-        const out = options.compute ? options.compute(values) || {} : options;
-        const list = out.charts || (out.chart ? [out.chart] : []);
-        parts.kpis.style.display = out.kpis && out.kpis.length ? '' : 'none';
-        if (out.kpis) kpis(parts.kpis, out.kpis);
-        while (parts.charts.children.length > list.length) parts.charts.removeChild(parts.charts.lastChild);
-        list.forEach(function (spec, i) {
-          if (!parts.charts.children[i]) parts.charts.appendChild(node('div'));
-          chart(parts.charts.children[i], spec);
-        });
-        parts.charts.style.display = list.length ? '' : 'none';
-        parts.table.style.display = out.table ? '' : 'none';
-        if (out.table) table(parts.table, out.table);
-        parts.note.textContent = out.note || '';
+      const play = options.play && typeof options.play === 'object' ? options.play : null;
+      const time = play ? play.id || 't' : '';
+      let values = {};
+      let running = false;
+      let frame = null; // what the drawing covers over the whole animation
+      const result = function (v) { return options.compute ? options.compute(v) || {} : options; };
+
+      function cover() {
+        frame = null;
+        if (!play || !draw) return;
+        const from = Number(play.from) || 0;
+        const to = Number(play.to) > from ? Number(play.to) : from + 5;
+        for (let i = 0; i <= 24; i += 1) {
+          const moment = {};
+          moment[time] = from + ((to - from) * i) / 24;
+          const out = result(Object.assign({}, values, moment)).scene;
+          if (out) frame = draw.bounds(Array.isArray(out) ? { shapes: out } : out, frame);
+        }
+      }
+      function redraw() {
+        const out = result(Object.assign({}, values));
+        // The page's own drawing, with the kit's controls around it.
+        parts.view.style.display = options.view ? '' : 'none';
+        if (options.view) options.view(parts.view, Object.assign({}, values));
+        fill(parts, out, { still: running, bounds: frame });
+        const list = out.steps || options.steps;
+        parts.steps.style.display = list ? '' : 'none';
+        if (list) steps(parts.steps, typeof list === 'function' ? list(values) : list);
       }
 
       if (options.inputs && options.inputs.length) {
         const grid = node('div');
         parts.inputs.appendChild(grid);
-        sliders(grid, options.inputs, draw);
+        let ready = !play;
+        sliders(grid, options.inputs, function (v) {
+          values = Object.assign({}, values, v);
+          if (!ready) return; // the player draws first
+          cover();
+          redraw();
+        });
+        ready = true;
       } else {
         parts.inputs.style.display = 'none';
-        draw({});
+      }
+      if (play) {
+        values[time] = Number(play.from) || 0;
+        cover();
+        player(parts.play, play, function (t, on) {
+          values[time] = t;
+          running = on;
+          redraw();
+        });
+      } else {
+        parts.play.style.display = 'none';
+        if (!(options.inputs && options.inputs.length)) redraw();
       }
     }
 
-    return { app: app, chart: chart, kpis: kpis, sliders: sliders, table: table };
+    return { markerPixel: markerPixel, app: app, cards: cards, chart: chart, kpis: kpis, loop: loop, meters: meters, scene: scene, sliders: sliders, steps: steps, table: table };
   }
 
   function usesKit(code) {
     const P = root.GeminiInlineUIProtocol;
-    return Boolean(P && P.KIT_CALL_RE.test(String(code || '')));
+    // A page of its own that only borrows the classes gets them too.
+    return Boolean(P && P.KIT_CALL_RE.test(String(code || ''))) || /class=["'][^"']*\bgiu-[a-z]/.test(String(code || ''));
   }
 
   function kitHead() {
-    return `<style>${T.BASE_DARK_CSS} body { padding: 14px; } ${KIT_CSS}</style>
+    return `<style>${T.BASE_DARK_CSS} body { padding: 14px; } ${KIT_CSS} ${T.SCENE_CSS}</style>
 ${CHART_JS}
 <script>
-window.giu = (${giuKit.toString()})(window, document, ${T.unitOfLabel.toString()}, ${T.groupByUnit.toString()}, ${T.hoverLine.toString()}, ${T.hoverMode.toString()});
+(function () {
+${T.sceneSource()}
+window.giu = (${giuKit.toString()})(window, document, ${T.unitOfLabel.toString()}, ${T.groupByUnit.toString()}, ${T.hoverLine.toString()}, ${T.hoverMode.toString()}, {
+  layout: sceneLayout, fit: sceneFit, draw: sceneDraw, bounds: sceneBounds, wrap: graphWrap, place: graphPlaceLabels, plainMath: plainMath
+});
+})();
 </script>`;
   }
 
@@ -341,7 +850,7 @@ window.giu = (${giuKit.toString()})(window, document, ${T.unitOfLabel.toString()
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 ${kitHead()}
 </head>
-<body>
+<body${/position:\s*(?:absolute|fixed)|\d(?:vh|dvh)\b/i.test(html) ? '' : ' data-giu-fit'}>
 ${html}
 </body>
 </html>`;

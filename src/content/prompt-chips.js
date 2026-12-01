@@ -6,73 +6,118 @@
     return;
   }
 
+  // What the user picks in "+ Insert UI": `ask` is the request, `format` the block to use.
   const CHIPS = [
     {
       label: 'Visual / Interactive App',
-      directive:
-        'Do NOT generate an image. Output a self-contained html code block starting with <!-- gemini-ui --> (dark #0d0d12, interactive Canvas/SVG, calculator, planner, or simulator, no alert/localStorage).'
+      ask:
+        'Build a visual interactive app that shows this and lets me play with it. Design the view that makes the key idea clearest, custom-made if that is better.',
+      format:
+        '`html` block starting with <!-- gemini-ui -->, dark #0d0d12, no alert or localStorage; the giu parts of the Skill for controls and styling'
     },
     {
       label: 'Chart',
-      directive:
-        'Do NOT generate an image. Output a compact `chart` JSON block inline: {"type":"line|bar|pie|area|radar","title":"...","labels":[...],"datasets":[{"label":"...","data":[...]}]}.'
+      ask:
+        'Answer with a chart: choose the type that shows the main point of my question best, and say in one sentence what to notice.',
+      format:
+        '`chart` block {"type":"line|bar|pie|area|radar","title":"...","labels":[...],"datasets":[{"label":"...","data":[...]}]}; one unit per chart'
     },
     {
       label: 'Dashboard / KPIs',
-      directive:
-        'Do NOT generate an image. Output a compact `metrics` JSON block inline: {"title":"...","kpis":[{"label":"...","value":"...","sub":"..."}],"bars":[{"label":"...","value":80,"max":100}]}.'
+      ask:
+        'Answer with a dashboard: the few numbers that matter for my question and how far each is from its goal.',
+      format:
+        '`metrics` block {"title":"...","kpis":[{"label":"...","value":"...","sub":"..."}],"bars":[{"label":"...","value":80,"max":100}]}'
     },
     {
       label: 'Diagram / Roadmap',
-      directive:
-        'Do NOT generate an image. Output a `mermaid` code block (flowchart TD/LR, sequenceDiagram, or gantt) inline in this chat (NOT in Canvas).'
+      ask:
+        'Answer with a diagram: a flowchart or sequence for how something works, a gantt for anything with dates.',
+      format:
+        '`mermaid` code block (flowchart, sequenceDiagram or gantt)'
     },
     {
       label: 'Workflow / Steps',
-      directive:
-        'Do NOT generate an image. Output a compact `flow` JSON block inline: {"title":"...","steps":[{"title":"...","desc":"..."}]}.'
+      ask:
+        'Answer as a workflow: the steps in order, what each one needs and gives, and where it repeats or branches.',
+      format:
+        '`flow` block {"title":"...","steps":[{"title":"...","desc":"..."}]}'
     },
     {
       label: 'Comparison Table',
-      directive:
-        'Do NOT generate an image. Output a compact `table` JSON block inline: {"title":"...","columns":[...],"rows":[[...]]}.'
+      ask:
+        'Answer with a comparison: pick the criteria that decide, one value per cell, then say which option suits whom.',
+      format:
+        '`table` block {"title":"...","columns":[...],"rows":[[...]]}'
     },
     {
       label: 'Travel Itinerary',
-      directive:
-        'Do NOT open Canvas. Output a compact `travel` JSON block inline (you may also generate 1 destination photo alongside it): {"title":"...","destination":"...","duration":"5 days","budget":"...","days":[{"day":1,"title":"...","items":[{"time":"09:00","title":"...","type":"transport|stay|food|sight|activity","location":"...","cost":"...","note":"..."}]}],"checklist":["..."]}.'
+      ask:
+        'Plan this trip day by day, with realistic times, places, costs and travel between them.',
+      format:
+        '`travel` block {"title":"...","destination":"...","duration":"5 days","budget":"...","days":[{"day":1,"title":"...","items":[{"time":"09:00","title":"...","type":"transport|stay|food|sight|activity","location":"...","cost":"...","note":"..."}]}],"checklist":["..."]}'
     },
     {
       label: 'Recipe Card',
-      directive:
-        'Do NOT open Canvas. Output a compact `recipe` JSON block inline (you may also generate 1 photo of the dish alongside it): {"title":"...","servings":4,"prepTime":"10 min","cookTime":"15 min","difficulty":"Medium","ingredients":[{"name":"...","amount":200,"unit":"g"}],"steps":[{"text":"...","timerSec":480}],"tips":["..."]}.'
+      ask:
+        'Answer with a recipe: exact amounts, clear steps, timers where they help.',
+      format:
+        '`recipe` block {"title":"...","servings":4,"prepTime":"10 min","cookTime":"15 min","difficulty":"Medium","ingredients":[{"name":"...","amount":200,"unit":"g"}],"steps":[{"text":"...","timerSec":480}],"tips":["..."]}'
     },
     {
       label: 'Network Graph',
-      directive:
-        'Do NOT generate an image. Output a compact `graph` JSON block inline: {"title":"...","layout":"dag","nodes":[{"id":"...","label":"..."}],"edges":[{"from":"...","to":"...","label":"..."}]}.'
+      ask:
+        'Answer with a graph of how the parts are connected, with a short label on each link saying why.',
+      format:
+        '`graph` block {"title":"...","layout":"dag","nodes":[{"id":"...","label":"..."}],"edges":[{"from":"...","to":"...","label":"..."}]}'
     },
     {
       label: 'Math / Bode Plot',
-      directive:
-        'Do NOT generate an image. Output a compact `plot` JSON block inline: {"title":"...","functions":[{"expr":"sin(a*x)*exp(-0.2*x)","label":"f(x)"}],"params":[{"name":"a","min":0.5,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} (or {"title":"Bode Plot","bode":{"zeros":[],"poles":[-1,-10],"gain":10}}).'
+      ask:
+        'Answer with a plot I can change: the parameters that matter as sliders, and one sentence on what each does to the curve.',
+      format:
+        '`plot` block {"title":"...","functions":[{"expr":"sin(a*x)*exp(-0.2*x)","label":"f(x)"}],"params":[{"name":"a","min":0.5,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} (or {"title":"Bode Plot","bode":{"zeros":[],"poles":[-1,-10],"gain":10}})'
     },
     {
       label: 'Algorithm Trace',
-      directive:
-        'Do NOT generate an image. Output a compact `trace` JSON block inline: {"title":"...","complexity":"O(n log n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}.'
+      ask:
+        'Show the algorithm running step by step on a small example, with a note saying why each step happens.',
+      format:
+        '`trace` block {"title":"...","complexity":"O(n log n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}'
     },
     {
       label: 'Flashcards',
-      directive:
-        'Do NOT generate an image. Output a flashcards code block containing a JSON array of [{ "front": "...", "back": "...", "tag": "..." }].'
+      ask:
+        'Make flashcards on this: one idea per card, the question on the front.',
+      format:
+        '`flashcards` code block with a JSON array of [{ "front": "...", "back": "...", "tag": "..." }]'
     },
     {
       label: 'Formula Sheet',
-      directive:
-        'Do NOT generate an image. Output a compact `table` JSON block ({"title":"Formula Sheet","columns":["Name","Formula (LaTeX $...$)","Variables / Units","Notes"],"rows":[[...]]}) summarizing the key formulas and edge cases.'
+      ask:
+        'Make a formula sheet: the key formulas, what each symbol means with its unit, and when the formula does not hold.',
+      format:
+        '`table` block {"title":"Formula Sheet","columns":["Name","Formula (LaTeX $...$)","Variables / Units","Notes"],"rows":[[...]]}'
     }
   ];
+
+  // An explicit choice, so it names the Skill itself: Auto-UI then adds nothing, and its "use
+  // whatever form" can't undo the choice. The format is for users without the Skill.
+  function chipDirective(chip) {
+    return `@inline-ui ${chip.ask} If I wrote no question, use the topic of this chat. ` +
+      `Use this form: ${chip.format}. Do not generate an image, open Canvas or use a built-in widget.`;
+  }
+
+  // Picking the same choice twice adds it once.
+  function insertChip(chip) {
+    const directive = chipDirective(chip);
+    const input = findComposerInput();
+    if (input && getComposerText(input).includes(directive)) {
+      input.focus();
+      return true;
+    }
+    return insertDirective(directive);
+  }
 
   const BAR_ID = 'giu-prompt-chips-bar';
 
@@ -377,10 +422,10 @@
 
     const { wrap: insertMenu } = createPillMenu(
       '+ Insert UI',
-      'Insert a UI format directive into your prompt',
+      'Choose how Gemini should answer this message',
       CHIPS.map((chip) => ({
         label: chip.label,
-        onSelect: () => insertDirective(chip.directive)
+        onSelect: () => insertChip(chip)
       }))
     );
     bar.appendChild(insertMenu);
@@ -448,6 +493,8 @@
   }
 
   root.GeminiInlineUIChips = {
+    CHIPS,
+    chipDirective,
     insertIntoComposer: insertDirective,
     syncPromptChips,
     installAutoRouter

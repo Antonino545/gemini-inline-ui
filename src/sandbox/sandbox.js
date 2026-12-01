@@ -108,18 +108,20 @@
       // while still honouring the user's selected UI font.
       // With the giu kit it is drawn from our standard elements, so it follows the theme too.
       if (templates.usesKit(code)) {
-        const kitDoc = theme.applyTheme(templates.addKit(code, runtimeShim.insertIntoFullDocument), {
+        const kitPage = templates.addKit(code, runtimeShim.insertIntoFullDocument);
+        const kitDoc = theme.applyTheme(templates.htmlHasMath(code) ? templates.addHtmlMath(kitPage, runtimeShim.insertIntoFullDocument) : kitPage, {
           theme: payload.theme,
           palette: payload.palette,
           font: payload.font
         });
         return { ok: true, html: injectShimIntoHtml(kitDoc, instanceId, payload.savedState), standalone: kitDoc };
       }
-      const withShim = injectShimIntoHtml(code, instanceId, payload.savedState);
+      const page = templates.addHtmlMath(code, runtimeShim.insertIntoFullDocument);
+      const withShim = injectShimIntoHtml(page, instanceId, payload.savedState);
       return {
         ok: true,
         html: theme.applyFont(withShim, payload.font),
-        standalone: theme.applyFont(code, payload.font)
+        standalone: theme.applyFont(page, payload.font)
       };
     }
 
