@@ -609,3 +609,23 @@ test('validateMessage: FREEZE_SNAPSHOT and FREEZE_SNAPSHOT_RESULT', () => {
     false
   );
 });
+
+test('INSERT_PROMPT carries short texts only, and the request is one line', () => {
+  const msg = (extra) => P.validateMessage({ channel: P.CHANNEL, type: 'INSERT_PROMPT', instanceId: 'w1', ...extra }, 'w1').ok;
+  assert.equal(msg({ topic: 'Maths', plan: '' }), true);
+  assert.equal(msg({ topic: ' ', plan: '' }), false);
+  assert.equal(msg({ topic: 'x'.repeat(121), plan: '' }), false);
+  assert.equal(msg({ topic: 'Maths' }), false);
+  const text = P.planDetailPrompt('Maths\n"1"', 'My plan');
+  assert.ok(!/\n/.test(text));
+  assert.match(text, /^Go deeper into "Maths 1" of the plan "My plan"/);
+});
+
+test('study-plan requests reach the Skill even when they mention exams or trips', () => {
+  const ask = (text) => P.resolveAutoPromptDirective(text, { ...P.DEFAULT_SETTINGS, autoUiPrompt: true });
+  for (const text of ['Make a study plan for my exam in January', 'Plan my days before the exam', 'Fammi un piano di studio per 3 esami, ho un viaggio a gennaio', P.planDetailPrompt('OP \u2013 Exam', 'My plan')]) {
+    assert.equal(ask(text), P.SKILL_MENTION, text);
+  }
+  assert.equal(ask('Please exam me on the French Revolution'), null);
+  assert.equal(ask('Fammi una verifica sul piano cartesiano'), null);
+});

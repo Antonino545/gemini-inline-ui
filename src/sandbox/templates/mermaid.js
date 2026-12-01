@@ -237,7 +237,7 @@
       };
     }
     const timed = hours < 24 && !(atMidnight && !(start.getHours() || start.getMinutes()));
-    const days = ganttDays(start, last) + 1;
+    const days = ganttDays(start, last) + 1 - (task.off || 0); // days off inside it don't count
     const when = timed
       ? date(start) + ', ' + time(start) + ' – ' + time(end)
       : (days > 1 ? date(start) + ' – ' + date(last) : date(start)) + ' · ' + plural(days, 'day');
@@ -306,25 +306,59 @@
   // is in "Smart Grids oral", but "OP" is not in "optional". Keys of 4+ letters may be the start
   // of a word ("Math" in "Maths").
   function ganttKeyIn(text, key) {
+    return ganttKeyAt(text, key) !== -1;
+  }
+
+  // Which word of the text the key starts at, or -1.
+  function ganttKeyAt(text, key) {
     const split = function (x) {
       return String(x || '').toLowerCase().normalize('NFKC').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
     };
     const words = split(text);
     const wanted = split(key).join('');
-    if (!wanted) return false;
-    return words.some(function (_, start) {
+    if (!wanted) return -1;
+    return words.findIndex(function (_, start) {
       let joined = '';
       for (let i = start; i < words.length && joined.length < wanted.length; i += 1) joined += words[i];
       return joined === wanted || (wanted.length >= 4 && joined.indexOf(wanted) === 0);
     });
   }
 
-  // The key written as the task's id wins, then its name, then its section.
+  // The key written as the task's id wins, then its name, then its section. When a name holds
+  // several keys the first word decides: "Exercises on theory" is about exercises.
   function ganttRuleFor(rules, task) {
+    const earliest = function (text) {
+      let best = null;
+      let bestAt = -1;
+      rules.forEach(function (r) {
+        const at = ganttKeyAt(text, r.key);
+        if (at !== -1 && (!best || at < bestAt)) {
+          best = r;
+          bestAt = at;
+        }
+      });
+      return best;
+    };
     const same = function (key) { return task.group && key.toLowerCase() === task.group.toLowerCase(); };
     return rules.find(function (r) { return same(r.key); }) ||
-      rules.find(function (r) { return ganttKeyIn(task.task, r.key); }) ||
-      rules.find(function (r) { return ganttKeyIn(task.section, r.key); }) || null;
+      earliest(task.task) || earliest(task.section);
+  }
+
+  // What to study in a task, written by the author in comments:
+  //   %% topics: Maths theory = Limits; Derivatives; Integrals
+  // Returns the topics of a task by its name (case, spaces and punctuation ignored).
+  function ganttTopics(code) {
+    const plain = function (x) { return String(x || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ''); };
+    const topics = Object.create(null);
+    (String(code || '').match(/^[ \t]*%%[ \t]*topics?[ \t]*:.*$/gim) || []).forEach(function (line) {
+      const text = line.slice(line.indexOf(':') + 1);
+      const at = text.indexOf('=');
+      const name = at === -1 ? '' : plain(text.slice(0, at));
+      if (!name) return;
+      const list = text.slice(at + 1).split(';').map(function (x) { return x.trim(); }).filter(Boolean);
+      topics[name] = (topics[name] || []).concat(list).slice(0, 20);
+    });
+    return function (name) { return topics[plain(name)] || []; };
   }
 
   // Adds section colours, the Today label, the countdown and the hover box to a drawn gantt.
@@ -558,6 +592,8 @@
       ${ganttColours.toString()}
       ${ganttColourRules.toString()}
       ${ganttKeyIn.toString()}
+      ${ganttKeyAt.toString()}
+      ${ganttTopics.toString()}
       ${ganttRuleFor.toString()}
       ${decorateGantt.toString()}
       ${T.planSource()}
@@ -635,17 +671,25 @@
         var model = planModel(tasks, ganttColourRules(code), ganttRuleFor);
         if (!model) return;
         var saved = window.giuState && window.giuState.initial;
-        plan = { model: model, tab: 'subjects', width: 0, done: Object.assign({}, saved && saved.planDone), excludes: excludes, week: null };
+        plan = { model: model, tab: 'subjects', width: 0, done: Object.assign({}, saved && saved.planDone), excludes: excludes, week: null, row: null, parts: planPartNames(code), open: {} };
+        var hasParts = planOpenFirst(plan);
         [['subjects', 'Subjects'], ['week', 'Week'], ['detail', 'Detail']].forEach(function (t) {
           var b = document.createElement('button');
           b.type = 'button';
           b.textContent = t[1];
           b.dataset.tab = t[0];
-          b.addEventListener('click', function () { showPlanTab(t[0]); });
+          b.addEventListener('click', function () { plan.row = null; showPlanTab(t[0]); });
           planTabs.appendChild(b);
         });
         planTabs.style.display = 'flex';
         drawPlanChips(document.getElementById('gantt-chips'), model, plan);
+        showPlanTab(planIsFine(model) && !hasParts ? 'week' : 'subjects');
+      }
+      function savePlan() {
+        if (window.giuState) window.giuState.save(Object.assign({}, window.giuState.initial, { planDone: plan.done }));
+      }
+      function openPlanRow(row) {
+        plan.row = row;
         showPlanTab('subjects');
       }
       function showPlanTab(tab) {
@@ -665,11 +709,12 @@
         }
         plan.width = planView.clientWidth;
         if (tab === 'week') {
-          drawPlanWeek(planView, plan.model, plan, function () {
-            if (window.giuState) window.giuState.save(Object.assign({}, window.giuState.initial, { planDone: plan.done }));
-          });
+          drawPlanWeek(planView, plan.model, plan, savePlan);
+        } else if (plan.row) {
+          var titleEl = document.querySelector('.gantt-title');
+          drawPlanRow(planView, plan.row, plan, savePlan, openPlanRow, titleEl ? titleEl.textContent : '');
         } else {
-          drawPlanSubjects(planView, plan.model, plan);
+          drawPlanSubjects(planView, plan.model, plan, openPlanRow);
         }
       }
       var boxTarget = 0; // the box height we asked for; it animates towards it
@@ -753,12 +798,22 @@
           svg.setAttribute('viewBox', [box.x, box.y + GANTT_TOP, svgW, svgH].join(' '));
           try {
             var diagram = await window.mermaid.mermaidAPI.getDiagramFromText(source);
+            var excludes = diagram.db.getExcludes ? diagram.db.getExcludes() : [];
+            var topicsOf = ganttTopics(code);
             var tasks = diagram.db.getTasks().map(function (t, i) {
-              return Object.assign({}, t, { task: showColons(t.task), section: showColons(t.section), group: fixed.groups[i] || '' });
+              // Mermaid moves the end past days off that follow; it draws up to renderEndTime.
+              var task = Object.assign({}, t, {
+                task: showColons(t.task), section: showColons(t.section), group: fixed.groups[i] || '',
+                endTime: t.renderEndTime || t.endTime, topics: topicsOf(showColons(t.task)), off: 0
+              });
+              if (!task.milestone) {
+                for (var d = planDay(task.startTime); d <= planLast(task); d = planDay(d, 1)) if (planExcluded(d, excludes)) task.off += 1;
+              }
+              return task;
             });
             decorateGantt(svg, tasks, viewport, document.getElementById('gantt-chips'),
               document.getElementById('gantt-head'), layout.leftPadding <= 20, ganttColourRules(code));
-            setupPlan(tasks, diagram.db.getExcludes ? diagram.db.getExcludes() : []);
+            setupPlan(tasks, excludes);
           } catch (_) {
             // Only extras: the plain diagram stays.
           }
@@ -878,5 +933,6 @@
   T.ganttColours = ganttColours;
   T.ganttColourRules = ganttColourRules;
   T.ganttRuleFor = ganttRuleFor;
+  T.ganttTopics = ganttTopics;
   T.buildMermaidHtml = buildMermaidHtml;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
