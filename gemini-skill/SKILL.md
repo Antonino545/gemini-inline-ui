@@ -48,7 +48,7 @@ giu.app({title:"Shared pipe", inputs:[{id:"a",label:"Alice",min:0,max:5,step:0.1
 ```
 - `inputs`: slider, or `type` `select` (`options`), `toggle`, `button`. `play:{id:"t",to:5,unit:"s"}` adds time. `view` draws your part; `compute` may return `kpis`, `cards` (`[{title,text,color}]`), `chart` (`marker` = line at a label), `table`, `scene`, `note`.
 - `steps:[{short,title,text,scene,kpis,cards,chart}]` instead: an explanation with Back/Next.
-- `scene:{up:true,shapes:[...]}`, a quick drawing placed automatically: `box:[x,y,w,h]`, `circle:[x,y,r]`, `line`/`arrow`/`spring:[x1,y1,x2,y2]`, `arc:[x,y,r,from,to]`, `path:[[x,y]]`, `text:[x,y]`, `ground:y`, with `label`, `color`, `dash`. Few shapes, no charts made of boxes.
+- `scene:{up:true,shapes:[...]}`, a quick drawing placed automatically: `box:[x,y,w,h]`, `circle:[x,y,r]`, `line`/`arrow`/`spring:[x1,y1,x2,y2]`, `arc:[x,y,r,from,to]`, `path:[[x,y]]`, `text:[x,y]`, `ground:y`, with `label`, `color`, `dash`. Few shapes, no charts made of boxes. In any drawing, work out positions from sizes and leave 20px between things, at every slider value.
 - Without `giu.app`: `giu.sliders("id",inputs,v=>{})` (returns `.set(id,value)`), `giu.meters("id",[{label,value,max,color}])`, `giu.chart`, `giu.kpis`, `giu.table`, `giu.cards`, `giu.scene`, `giu.steps`; call again to update. `giu.loop(dt=>{})` gives `start/stop/toggle`.
 - Plain `button` (`class="main"`), inputs and headings are styled. Classes: `giu-card`, `giu-grid`, `giu-row`, `giu-pill` (`good|bad|warn|info`); in SVG `giu-svg`, `giu-flow` (moving dashes), `marker-end="url(#giu-arrow)"`.
 

@@ -108,15 +108,18 @@
       // while still honouring the user's selected UI font.
       // With the giu kit it is drawn from our standard elements, so it follows the theme too.
       if (templates.usesKit(code)) {
-        const kitPage = templates.addKit(code, runtimeShim.insertIntoFullDocument);
-        const kitDoc = theme.applyTheme(templates.htmlHasMath(code) ? templates.addHtmlMath(kitPage, runtimeShim.insertIntoFullDocument) : kitPage, {
+        const insert = runtimeShim.insertIntoFullDocument;
+        const kitPage = templates.addKit(code, insert);
+        // Formulas first: what the other parts add must not look like the page's own.
+        const mathPage = templates.htmlHasMath(code) ? templates.addHtmlMath(kitPage, insert) : kitPage;
+        const kitDoc = theme.applyTheme(templates.addTidy(mathPage, insert), {
           theme: payload.theme,
           palette: payload.palette,
           font: payload.font
         });
         return { ok: true, html: injectShimIntoHtml(kitDoc, instanceId, payload.savedState), standalone: kitDoc };
       }
-      const page = templates.addHtmlMath(code, runtimeShim.insertIntoFullDocument);
+      const page = templates.addTidy(templates.addHtmlMath(code, runtimeShim.insertIntoFullDocument), runtimeShim.insertIntoFullDocument);
       const withShim = injectShimIntoHtml(page, instanceId, payload.savedState);
       return {
         ok: true,

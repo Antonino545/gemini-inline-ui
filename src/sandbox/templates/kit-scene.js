@@ -105,6 +105,7 @@
     const obstacles = [];
     let floor = 0;
     const free = []; // labels that look for a place
+    const held = []; // labels inside their own shape
     const round = function (v) { return Math.round(v * 100) / 100; };
     const colorOf = function (shape, fallback) { return tools.color(shape.color) || fallback; };
 
@@ -122,10 +123,11 @@
       const list = lines(shape.label, Math.max(30, w - 12), 13);
       const size = sizeOf(list, 13);
       if (size.w <= w - 6 && size.h <= h) {
-        labels.push({ x: x, y: y, lines: list, size: 13, color: '#f4f4f8', bold: true });
+        // Kept aside: another shape drawn over it later would hide it.
+        held.push({ shape: shape, x: x, y: y, w: w, h: h, tw: size.w, th: size.h, label: { x: x, y: y, lines: list, size: 13, color: '#f4f4f8', bold: true } });
         return;
       }
-      outside(shape, [[x, y - h / 2 - 11], [x, y + h / 2 + 11], [x + w / 2 + 40, y], [x - w / 2 - 40, y]], 240);
+      outside(shape, [[x, y - h / 2, 0, -1], [x, y + h / 2, 0, 1], [x + w / 2, y, 1, 0], [x - w / 2, y, -1, 0]], 240);
     };
     const outside = function (shape, spots, max) {
       if (shape.label === undefined || shape.label === '') return;
@@ -254,6 +256,20 @@
         items.push(Object.assign(item, { tag: 'path', d: d, arrow: s.kind === 'arrow' }));
         outside(shape, along(x1, y1, x2, y2));
       }
+    });
+
+    held.forEach(function (one) {
+      const hidden = obstacles.some(function (o) {
+        const own = Math.abs(o.x - one.x) < 1 && Math.abs(o.y - one.y) < 1;
+        const around = o.w >= one.w && o.h >= one.h; // a bigger shape behind it
+        return !own && !around && o.w > 8 && o.h > 8 &&
+          Math.abs(o.x - one.x) < (o.w + one.tw) / 2 && Math.abs(o.y - one.y) < (o.h + one.th) / 2;
+      });
+      if (!hidden) {
+        labels.push(one.label);
+        return;
+      }
+      outside(one.shape, [[one.x, one.y - one.h / 2, 0, -1], [one.x - one.w / 2, one.y, -1, 0], [one.x + one.w / 2, one.y, 1, 0], [one.x, one.y + one.h / 2, 0, 1]], 240);
     });
 
     tools.place(free, obstacles).forEach(function (p, i) {
