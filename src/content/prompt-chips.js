@@ -95,7 +95,7 @@
     {
       label: 'Formula Sheet',
       ask:
-        'Make a formula sheet: the key formulas, what each symbol means with its unit, and when the formula does not hold.',
+        'Make a formula sheet: the key formulas, what each symbol means with its unit, and when the formula does not hold. Keep each note short.',
       format:
         '`table` block {"title":"Formula Sheet","columns":["Name","Formula (LaTeX $...$)","Variables / Units","Notes"],"rows":[[...]]}'
     }

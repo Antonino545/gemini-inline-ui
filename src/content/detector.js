@@ -372,7 +372,8 @@
 
   function itemTextOf(item) {
     if (typeof item === 'string') return item;
-    return item && typeof item.text === 'string' ? item.text : '';
+    if (!item) return '';
+    return [item.lead, item.text].concat(item.sub || []).filter(Boolean).join(' ');
   }
 
   function normalizeFlowBlockItem(it) {
@@ -383,9 +384,16 @@
       const text = String(it.text || '').replace(/\s+/g, ' ').trim();
       const image = typeof it.image === 'string' ? it.image.trim() : '';
       const caption = typeof it.caption === 'string' ? it.caption.replace(/\s+/g, ' ').trim() : '';
-      if (!text && !image) return null;
-      if (!image) return text;
-      return caption ? { text, image, caption } : { text, image };
+      const lead = typeof it.lead === 'string' ? it.lead.replace(/\s+/g, ' ').trim() : '';
+      const sub = Array.isArray(it.sub) ? it.sub.map((x) => String(x).replace(/\s+/g, ' ').trim()).filter(Boolean) : [];
+      if (!text && !image && !lead) return null;
+      if (!image && !lead && !sub.length) return text;
+      const out = { text };
+      if (image) out.image = image;
+      if (caption) out.caption = caption;
+      if (lead) out.lead = lead;
+      if (sub.length) out.sub = sub;
+      return out;
     }
     return '';
   }
@@ -397,7 +405,7 @@
       return caption ? { text: item, image: img.url, caption } : { text: item, image: img.url };
     }
     if (item && typeof item === 'object' && !item.image) {
-      const out = { text: item.text || '', image: img.url };
+      const out = Object.assign({}, item, { text: item.text || '', image: img.url });
       const finalCap = item.caption || caption;
       if (finalCap) out.caption = finalCap;
       return out;
@@ -453,7 +461,7 @@
           current.items.push(...attachPendingImagesToItems(cleanItems, current.pendingImages));
         } else {
           const attached = attachPendingImagesToItems(cleanItems, preHeadingImages);
-          sections.push({ title: '', desc: '', items: attached, standaloneList: true });
+          sections.push({ title: '', desc: '', items: attached, standaloneList: true, ordered: Boolean(b.ordered) });
         }
       }
     });
@@ -483,6 +491,13 @@
         spec.image = preHeadingImages[0].url;
         if (preHeadingImages[0].caption) spec.imageCaption = preHeadingImages[0].caption;
       }
+      // Only numbered steps are a process worth a button; any other answer stays as written.
+      const STEP_RE = /^\s*(?:(?:step|fase|passo|phase|stage|tappa|punto|schritt|étape|paso)\b|\d+\s*[.):\-–]|[①-⑳])/i;
+      spec.process = headed.filter((sec) => STEP_RE.test(sec.title)).length >= headed.length * 0.6;
+      // Long explanations read better as Gemini wrote them.
+      const texts = headed.flatMap((sec) => [sec.desc].concat(sec.items.map(itemTextOf))).filter(Boolean);
+      const words = texts.reduce((n, t) => n + t.length, 0) / Math.max(1, texts.length);
+      if (words > 110 || headed.some((sec) => sec.items.some((it) => it && it.sub && it.sub.length))) spec.prose = true;
       return spec;
     }
 
@@ -507,6 +522,8 @@
             spec.image = preHeadingImages[0].url;
             if (preHeadingImages[0].caption) spec.imageCaption = preHeadingImages[0].caption;
           }
+          // A numbered list is a sequence; bullets are just points.
+          spec.process = sections.filter((s) => s.standaloneList).every((s) => s.ordered);
           return spec;
         }
       }
@@ -606,15 +623,38 @@
         const items = Array.from(el.children)
           .filter((li) => li.tagName === 'LI')
           .map((li) => {
-            const text = extractTextWithMath(li).replace(/\s+/g, ' ').trim();
-            const imgs = extractImagesFromElement(li);
-            if (!text && imgs.length === 0) return null;
-            if (imgs.length > 0) {
-              const out = { text, image: imgs[0].url };
-              if (imgs[0].caption) out.caption = imgs[0].caption;
-              return out;
+            // Its own words; a list inside it stays a list of its own.
+            const isList = (c) => c.tagName === 'UL' || c.tagName === 'OL';
+            const lists = Array.from(li.children || []).filter(isList);
+            let text = (lists.length
+              ? Array.from(li.childNodes || []).filter((n) => !(n.nodeType === 1 && isList(n)))
+                .map((n) => (n.nodeType === 1 ? extractTextWithMath(n) : n.nodeValue || '')).join('')
+              : extractTextWithMath(li)).replace(/\s+/g, ' ').trim();
+            const sub = lists
+              .flatMap((list) => Array.from(list.querySelectorAll('li')))
+              .map((x) => extractTextWithMath(x).replace(/\s+/g, ' ').trim())
+              .filter(Boolean);
+            // "**Start:** both send..." keeps its bold label.
+            const first = li.firstElementChild;
+            let lead = '';
+            if (first && (first.tagName === 'STRONG' || first.tagName === 'B')) {
+              const label = extractTextWithMath(first).replace(/\s+/g, ' ').trim();
+              if (label && label.length <= 80 && text.indexOf(label) === 0) {
+                lead = label;
+                text = text.slice(label.length).trim();
+              }
             }
-            return text;
+            const imgs = extractImagesFromElement(li);
+            if (!text && !lead && imgs.length === 0) return null;
+            if (imgs.length === 0 && !lead && !sub.length) return text;
+            const out = { text };
+            if (lead) out.lead = lead;
+            if (sub.length) out.sub = sub;
+            if (imgs.length > 0) {
+              out.image = imgs[0].url;
+              if (imgs[0].caption) out.caption = imgs[0].caption;
+            }
+            return out;
           })
           .filter(Boolean);
         blocks.push({ kind: 'list', ordered: tag === 'OL', items });

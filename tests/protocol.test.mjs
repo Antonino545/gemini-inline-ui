@@ -630,3 +630,9 @@ test('study-plan requests reach the Skill even when they mention exams or trips'
   assert.equal(ask('Please exam me on the French Revolution'), null);
   assert.equal(ask('Fammi una verifica sul piano cartesiano'), null);
 });
+
+test('parseFlowSpec keeps bold labels and sub-points of items', () => {
+  const res = parseFlowSpec(JSON.stringify({ steps: [{ title: 'A', items: [{ text: 'rest', lead: 'Start:', sub: ['one', ' ', 'two'] }, 'plain'] }] }));
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.spec.steps[0].items, [{ text: 'rest', lead: 'Start:', sub: ['one', 'two'] }, 'plain']);
+});

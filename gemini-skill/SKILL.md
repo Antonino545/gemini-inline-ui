@@ -19,11 +19,11 @@ Decide first: what must the user understand or decide, which view shows exactly 
 
 ## Formats
 Each is a fenced block whose language is the format name (```chart).
-Formulas are `$...$` in `flow`, `table`, `metrics` and `html` (in JS strings `\\text`; in SVG text symbols: v₀, μ).
+Formulas are `$...$` in every format (in JS strings `\\text`; in SVG text symbols: v₀, μ).
 
 - **`metrics`**: `{"title":"","kpis":[{"label":"Score","value":"94%","sub":"+2%","color":"#34d399"}],"bars":[{"label":"Goal","value":82,"max":100}]}`
 - **`chart`** (`bar|line|area|pie|doughnut|radar|scatter`; one unit per chart): `{"type":"bar","title":"","labels":["A"],"datasets":[{"label":"S1","data":[12]}]}`
-- **`table`** (one item per row, one value per cell, unit in the header): `{"title":"","columns":["Name","Price (€)"],"rows":[["A",12]]}`
+- **`table`** (items compared by short values: one item per row, one value per cell, unit in the header; formulas or derivations go in the text as `$$...$$`, one per line): `{"title":"","columns":["Name","Price (€)"],"rows":[["A",12]]}`
 - **`plot`**: `{"title":"","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":6,"step":0.2,"value":2}],"xRange":[0,10],"derivative":true,"integral":[0,3.14]}` or `{"title":"","bode":{"zeros":[],"poles":[-1,-10],"gain":10,"wRange":[0.01,1000]}}`
 - **`trace`** (algorithm steps): `{"title":"","complexity":"O(log n)","code":["while l <= r:"],"steps":[{"line":0,"array":[2,5,8],"highlights":[2],"pointers":{"l":0,"r":2},"vars":{"target":8},"note":"why"}]}`
 - **`flow`**: `{"title":"","steps":[{"title":"Step 1","desc":""},{"loop":"Until done","items":["A","B"]}]}`

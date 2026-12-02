@@ -59,8 +59,8 @@
     padding: 11px 14px;
     text-align: center;
   }
-  .flow-step-title { font-size: 13.5px; font-weight: 600; color: #f4f4f8; overflow-wrap: anywhere; }
-  .flow-step-desc { font-size: 12px; color: #9ca3af; margin-top: 4px; overflow-wrap: anywhere; }
+  .flow-step-title { font-size: 14.5px; font-weight: 600; color: #f4f4f8; overflow-wrap: anywhere; }
+  .flow-step-desc { font-size: 13.5px; line-height: 1.55; color: #b4b4c8; margin-top: 4px; overflow-wrap: anywhere; }
   .flow-step-photo { margin-top: 8px; text-align: left; }
   .flow-arrow { text-align: center; color: #8b8ca3; font-size: 13px; line-height: 1; user-select: none; }
   .flow-loop, .flow-group {
@@ -93,7 +93,10 @@
     margin-left: 8px;
     padding-left: 14px;
   }
-  .loop-item { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: #e5e7eb; position: relative; }
+  .loop-item { display: flex; align-items: flex-start; gap: 10px; font-size: 14.5px; line-height: 1.55; color: #e5e7eb; position: relative; }
+  .loop-item b { color: #f4f4f8; }
+  .loop-sub { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: #d4d4e8; }
+  .loop-sub li::marker { color: #8b8ca3; }
   .loop-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
   .loop-item-caption { font-size: 11.5px; font-weight: 600; color: #c4b5fd; overflow-wrap: anywhere; }
   .flow-item-photo .giu-photo-img { max-height: 170px; }
@@ -195,10 +198,25 @@ ${KATEX_HEAD}
               cap.textContent = item.caption;
               body.appendChild(cap);
             }
-            if (item.text) {
+            if (item.text || item.lead) {
               var txt = document.createElement('span');
-              txt.textContent = item.text;
+              if (item.lead) {
+                var lead = document.createElement('b');
+                lead.textContent = item.lead + ' ';
+                txt.appendChild(lead);
+              }
+              txt.appendChild(document.createTextNode(item.text || ''));
               body.appendChild(txt);
+            }
+            if (item.sub && item.sub.length) {
+              var subList = document.createElement('ul');
+              subList.className = 'loop-sub';
+              item.sub.forEach(function (text) {
+                var li = document.createElement('li');
+                li.textContent = text;
+                subList.appendChild(li);
+              });
+              body.appendChild(subList);
             }
             if (item.image) {
               renderPhoto(body, item.image, item.caption || item.text, 'flow-item-photo');

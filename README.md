@@ -27,7 +27,7 @@ A Chrome extension that turns parts of Gemini's answers into **interactive widge
 ## Features
 
 - **Token-Saving Compact Formats** (auto-detected even when Gemini labels blocks as `Code snippet` or `JSON`):
-  - **`flow`**: Vertical step-by-step pipelines with `↓` connectors, grouped bullet cards, and nested loop timelines (e.g. `"Repeated 8x"`), plus a `"Visualize as Flow"` button on structured Markdown responses.
+  - **`flow`**: Vertical step-by-step pipelines with `↓` connectors, grouped bullet cards, and nested loop timelines (e.g. `"Repeated 8x"`), plus a `"Visualize as Flow"` button on replies written as numbered steps (never converted by itself).
   - **`travel`**: Day-by-day trip itinerary planner with summary KPIs, day filter tabs, categorized timeline cards (`transport`, `stay`, `food`, `sight`, `activity`), and a persistent packing checklist.
   - **`recipe`**: Interactive recipe card with live servings scaler (`−`/`+`), checkable ingredients, step completion, and inline step countdown timers with optional audio chime.
   - **`metrics`**: Side-by-side KPI stat cards + color-coded horizontal progress/score bars.

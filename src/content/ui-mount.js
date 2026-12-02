@@ -1402,6 +1402,7 @@
     btn.type = 'button';
     btn.className = 'giu-manual-render-btn';
     btn.textContent = label;
+    if (flagName === 'giuFlowAttached') btn.dataset.giuFlow = '1';
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       bar.remove();
