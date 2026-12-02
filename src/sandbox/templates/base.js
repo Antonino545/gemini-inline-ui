@@ -104,12 +104,80 @@
     };
   </script>`;
 
+  // TeX as plain text, for places that can't hold KaTeX (canvas, SVG, outlines):
+  // "\frac{1}{x_s} \le \sqrt{2}" -> "1/x_s ≤ √2". Scripts stay for plainMath / unicodeScripts.
+  function texToPlain(tex) {
+    const SYMBOLS = {
+      alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ',
+      vartheta: 'ϑ', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ',
+      phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω', Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ',
+      Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
+      sum: 'Σ', prod: 'Π', int: '∫', oint: '∮', partial: '∂', nabla: '∇', infty: '∞', cdot: '·', times: '×',
+      div: '÷', pm: '±', mp: '∓', le: '≤', leq: '≤', ge: '≥', geq: '≥', neq: '≠', ne: '≠', approx: '≈', sim: '∼',
+      equiv: '≡', propto: '∝', in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆', cup: '∪', cap: '∩', forall: '∀',
+      exists: '∃', to: '→', rightarrow: '→', leftarrow: '←', Rightarrow: '⇒', implies: '⇒', iff: '⇔',
+      Leftrightarrow: '⇔', mapsto: '↦', ldots: '…', cdots: '⋯', dots: '…', circ: '∘', deg: '°', star: '⋆'
+    };
+    let s = String(tex === undefined || tex === null ? '' : tex);
+    const simple = function (x) { return /^[\w.]+$/.test(x) ? x : '(' + x + ')'; };
+    for (let i = 0; i < 4; i += 1) {
+      s = s.replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, function (_, a, b) { return simple(a) + '/' + simple(b); })
+        .replace(/\\sqrt\{([^{}]*)\}/g, function (_, a) { return '√' + simple(a); })
+        .replace(/\\(?:text|mathrm|mathbf|mathit|operatorname|textbf|boldsymbol|vec|hat|bar|tilde)\{([^{}]*)\}/g, '$1')
+        .replace(/\\dot\{?([A-Za-z])\}?/g, '$1̇');
+    }
+    return s
+      .replace(/\\left|\\right|\\big|\\Big|\\bigg/g, '')
+      .replace(/\\[,;:! ]|\\quad|\\qquad|~/g, ' ')
+      .replace(/\\([A-Za-z]+)/g, function (all, name) { return SYMBOLS[name] || name; })
+      .replace(/\\([{}%$&#_])/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // x_1 -> x₁, x^2 -> x² where Unicode has the characters; otherwise the text stays.
+  function unicodeScripts(text) {
+    const SUB = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎',
+      a: 'ₐ', e: 'ₑ', h: 'ₕ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', l: 'ₗ', m: 'ₘ', n: 'ₙ', o: 'ₒ', p: 'ₚ', r: 'ᵣ', s: 'ₛ', t: 'ₜ', u: 'ᵤ', v: 'ᵥ', x: 'ₓ', ',': ',' };
+    const SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾',
+      n: 'ⁿ', i: 'ⁱ', T: 'ᵀ', '*': '*', "'": '′' };
+    const swap = function (script, table) {
+      const chars = Array.from(script);
+      return chars.every(function (c) { return table[c] !== undefined; }) ? chars.map(function (c) { return table[c]; }).join('') : null;
+    };
+    const pieces = plainMath(text);
+    if (!pieces) return text;
+    return pieces.map(function (p) {
+      if (!p.kind) return p.text;
+      const done = swap(p.text, p.kind === 'sub' ? SUB : SUP);
+      return done !== null ? done : (p.kind === 'sub' ? '_' : '^') + (p.text.length > 1 ? '{' + p.text + '}' : p.text);
+    }).join('')
+      // A power right after a subscript (x_2^2): its symbol was taken by the subscript.
+      .replace(/([₀-₉ₐ-ₜᵢ-ᵥⱼ])\^(\{([^{}]+)\}|[-+]?\d{1,3})/g, function (all, before, _, inner) {
+        const done = swap(inner || all.slice(2), SUP);
+        return done !== null ? before + done : all;
+      });
+  }
+
+  // Text with formulas for canvas and outlines: "$\frac{1}{x_1}$ (Mbps)" -> "1/x₁ (Mbps)".
+  function mathToText(value) {
+    if (typeof value !== 'string') return value;
+    const plain = /\$|\\[A-Za-z]/.test(value)
+      ? value.replace(/\$\$([^$]+)\$\$|\$([^$\n]+)\$/g, function (_, a, b) { return texToPlain(a || b); })
+      : value;
+    return unicodeScripts(plain);
+  }
+
   // Formulas written as plain text: "f_d = μ_d·m·g" in pieces of text, subscript ("sub") and
   // superscript ("sup"). One-letter symbols only, so file_name or snake_case stay as they are;
   // a long subscript counts only in an equation. Null when there is nothing to change.
   // Embedded in html widgets as source.
   function plainMath(text) {
-    const RE = /(^|[^\p{L}\p{N}_.$\\/@-]|[-+−ΔΣ])([A-Za-zΑ-Ωα-ω])_(?:\{([^{}]{1,16})\}|([A-Za-z0-9Α-Ωα-ω]{1,12}(?:,[A-Za-z0-9]{1,3})?))(?![\p{L}\p{N}_])|([A-Za-zΑ-Ωα-ω)\]])\^(?:\{([^{}]{1,16})\}|([-−+]?\d{1,3}|[A-Za-z*])(?![\p{L}\p{N}]))/gu;
+    // Before the symbol: a gap, a sign, or the d of "dx_s/dt"; "1/x_s" but not a path like a/b_c.
+    const RE = /(^d?|[^\p{L}\p{N}_.$\\/@-]d?|[-+−ΔΣ∂]d?|[\d)]\/)([A-Za-zΑ-Ωα-ω][′']?)_(?:\{([^{}]{1,24})\}|([A-Za-z0-9Α-Ωα-ω]{1,12}(?:,[A-Za-z0-9]{1,3})?))(?![\p{L}\p{N}_])|([A-Za-zΑ-Ωα-ω0-9)\]])\^(?:\{([^{}]{1,16})\}|([-−+]?\d{1,3}|[A-Za-z*])(?![\p{L}\p{N}]))/gu;
+    // Spelled-out signs, only where a formula follows.
+    text = String(text).replace(/\bsum(?=_[{A-Za-z]|\s+[A-Za-zΑ-Ωα-ω]_)/g, 'Σ').replace(/\bprod(?=_[{A-Za-z])/g, 'Π')
+      .replace(/(_\{[^{}]*?) in (?=[A-Z])/g, '$1 ∈ ');
     const equation = /[=≈≤≥<>]/.test(text);
     const out = [];
     let last = 0;
@@ -145,7 +213,12 @@
         if (!f.svg) {
           const el = piece.kind ? document.createElement(piece.kind) : null;
           if (el) {
-            el.textContent = piece.text;
+            // A script may have a script of its own: l ∈ R_k under a sum.
+            (plainMath(piece.text) || [{ kind: '', text: piece.text }]).forEach(function (inner) {
+              const part = inner.kind ? document.createElement(inner.kind) : null;
+              if (part) part.textContent = inner.text;
+              el.appendChild(part || document.createTextNode(inner.text));
+            });
             el.style.cssText = 'font-size:0.72em;line-height:0';
           }
           frag.appendChild(el || document.createTextNode(piece.text));
@@ -191,6 +264,28 @@
       else start();
     })();
   </script>`;
+
+  // KaTeX for pages drawn by our templates from data (schema, trace, travel, recipe): text with
+  // $...$ is rendered, also when it is drawn later.
+  const KATEX_WATCH_JS = `<script>
+    (function () {
+      function start() {
+        var watcher = new MutationObserver(function () {
+          if (window.giuRenderMath) window.giuRenderMath(document.body);
+          watcher.takeRecords();
+        });
+        if (window.giuRenderMath) window.giuRenderMath(document.body);
+        watcher.observe(document.body, { childList: true, subtree: true, characterData: true });
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+      else start();
+    })();
+  </script>`;
+
+  function addTemplateMath(html, insert) {
+    if (/giuRenderMath\(/.test(html)) return html;
+    return insert(html, [KATEX_HEAD, KATEX_RENDER_JS, KATEX_WATCH_JS].join('\n'));
+  }
 
   // TeX between dollars, not prices and not the \${...} of a template literal.
   function htmlHasTex(code) {
@@ -342,7 +437,13 @@
     BASE_DARK_CSS,
     KATEX_HEAD,
     plainMath,
+    renderPlainMath,
+    texToPlain,
+    unicodeScripts,
+    mathToText,
     htmlHasMath,
+    htmlHasTex,
+    addTemplateMath,
     addHtmlMath,
     KATEX_RENDER_JS,
     PHOTO_BANNER_CSS,

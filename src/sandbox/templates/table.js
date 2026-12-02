@@ -101,7 +101,33 @@
     });
   }
 
+  // A table of formulas and explanations, not of values: narrow columns break long formulas, and
+  // sorting or charting it means nothing. Such tables open as one card per row.
+  function tableIsSheet(spec) {
+    const rows = spec.rows || [];
+    if (!rows.length || rows.length > 40 || (spec.columns || []).length < 2) return false;
+    const cells = [].concat.apply([], rows.map(function (r) { return r.slice(1); })).map(function (c) { return String(c === undefined ? '' : c); });
+    const numbers = readTableNumbers(rows, spec.columns.length).slice(1).filter(function (col) {
+      return col.filter(function (n) { return n !== null; }).length >= rows.length * 0.7;
+    });
+    if (numbers.length) return false;
+    const longMath = cells.filter(function (c) { return /\$[^$]{30,}\$/.test(c); }).length;
+    const average = cells.reduce(function (n, c) { return n + c.length; }, 0) / Math.max(1, cells.length);
+    return longMath >= Math.max(1, rows.length * 0.3) || average > 90;
+  }
+
+  // Variables as headers or rows ($x_1$, a simplex tableau, a matrix): its numbers are
+  // coefficients, and a bar or pie chart of them means nothing.
+  function tableIsMath(spec) {
+    const MATH = /\$[^$]+\$|\\[a-z]+/i;
+    const heads = (spec.columns || []).slice(1);
+    const firsts = (spec.rows || []).map(function (r) { return String(r[0] === undefined ? '' : r[0]); });
+    const mathHeads = heads.filter(function (h) { return MATH.test(h); }).length;
+    return mathHeads >= Math.max(1, heads.length / 2) || firsts.filter(function (c) { return MATH.test(c); }).length > firsts.length / 2;
+  }
+
   function buildTableHtml(spec) {
+    const sheet = tableIsSheet(spec);
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
     return `<!DOCTYPE html>
 <html lang="en">
@@ -160,6 +186,13 @@
   tr:last-child td { border-bottom: 0; }
   tr:hover td { background: rgba(139, 92, 246, 0.08); }
   tr:hover td:first-child { background: #1e1e2e; }
+  .sheet { display: none; flex-direction: column; gap: 10px; }
+  .sheet-card { background: #11111a; border: 1px solid #262338; border-radius: 10px; padding: 12px 14px; }
+  .sheet-title { font-size: 14px; font-weight: 600; color: #f4f4f8; margin-bottom: 8px; }
+  .sheet-field + .sheet-field { margin-top: 8px; }
+  .sheet-label { font-size: 11px; color: #8b8ca3; text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 2px; }
+  .sheet-value { font-size: 14px; line-height: 1.55; color: #e2e2ee; overflow-wrap: anywhere; }
+  .sheet-value .katex-display { margin: 4px 0; overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
 </style>
 ${KATEX_HEAD}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
@@ -186,6 +219,7 @@ ${KATEX_HEAD}
     </div>
     <div class="tbl-fade"></div>
     </div>
+    <div class="sheet" id="tbl-sheet"></div>
     <div class="oi-chart-wrap" id="tbl-chart-wrap">
       <canvas id="tbl-chart"></canvas>
     </div>
@@ -198,7 +232,9 @@ ${KATEX_HEAD}
       var sortCol = -1;
       var sortAsc = true;
       var query = '';
-      var currentView = 'table';
+      var sheet = ${sheet ? 'true' : 'false'};
+      var currentView = sheet ? 'cards' : 'table';
+      var sheetEl = document.getElementById('tbl-sheet');
       var chartInstance = null;
 
       document.getElementById('tbl-title').textContent = spec.title || 'Data Table';
@@ -215,6 +251,7 @@ ${KATEX_HEAD}
       var pieSelect = document.getElementById('pie-col-select');
 
       ${readTableNumbers.toString()}
+      ${tableIsMath.toString()}
       ${T.hoverLine.toString()}
       ${T.hoverMode.toString()}
       var numbers = readTableNumbers(spec.rows, spec.columns.length);
@@ -331,7 +368,30 @@ ${KATEX_HEAD}
         });
       }
 
-      if (numericCols.length > 0 && window.Chart) {
+      // Cards or the plain table: one button each.
+      function showSheet(on) {
+        currentView = on ? 'cards' : 'table';
+        sheetEl.style.display = on ? 'flex' : 'none';
+        tblOuter.style.display = on ? 'none' : 'block';
+        Array.prototype.forEach.call(viewSwitch.querySelectorAll('button'), function (b) {
+          b.classList.toggle('active', b.dataset.view === currentView);
+        });
+        render();
+      }
+      if (sheet) {
+        [['cards', 'Cards'], ['table', 'Table']].forEach(function (v) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'oi-btn';
+          btn.textContent = v[1];
+          btn.dataset.view = v[0];
+          btn.addEventListener('click', function () { showSheet(v[0] === 'cards'); });
+          viewSwitch.appendChild(btn);
+        });
+        if (spec.rows.length <= 8) searchInput.style.display = 'none';
+      }
+
+      if (!sheet && numericCols.length > 0 && !tableIsMath(spec) && window.Chart) {
         numericCols.forEach(function (colIdx) {
           var opt = document.createElement('option');
           opt.value = String(colIdx);
@@ -414,7 +474,7 @@ ${KATEX_HEAD}
         spec.columns.forEach(function (col, idx) {
           var th = document.createElement('th');
           var arrow = sortCol === idx ? (sortAsc ? ' ▲' : ' ▼') : '';
-          th.textContent = col + arrow;
+          fillCell(th, col + arrow);
           th.addEventListener('click', function () {
             if (sortCol === idx) { sortAsc = !sortAsc; } else { sortCol = idx; sortAsc = true; }
             render();
@@ -422,6 +482,7 @@ ${KATEX_HEAD}
           trHead.appendChild(th);
         });
         headEl.appendChild(trHead);
+        if (window.giuRenderMath) window.giuRenderMath(headEl);
 
         var filtered = spec.rows.map(function (_, i) { return i; }).filter(function (i) {
           if (!query) return true;
@@ -433,6 +494,39 @@ ${KATEX_HEAD}
           filtered.sort(function (a, b) { return compare(a, b, sortCol); });
         }
 
+        if (currentView === 'cards') {
+          sheetEl.textContent = '';
+          filtered.forEach(function (rowIdx) {
+            var row = spec.rows[rowIdx];
+            var card = document.createElement('div');
+            card.className = 'sheet-card';
+            var title = document.createElement('div');
+            title.className = 'sheet-title';
+            fillCell(title, row[0] !== undefined ? row[0] : '');
+            card.appendChild(title);
+            spec.columns.slice(1).forEach(function (col, k) {
+              var value = row[k + 1];
+              if (value === undefined || value === null || String(value).trim() === '') return;
+              var field = document.createElement('div');
+              field.className = 'sheet-field';
+              var label = document.createElement('div');
+              label.className = 'sheet-label';
+              label.textContent = col;
+              var body = document.createElement('div');
+              body.className = 'sheet-value';
+              // A cell that is one formula gets the whole width, as display maths.
+              var text = String(value).trim();
+              var only = /^\\$([^$]+)\\$$/.exec(text);
+              fillCell(body, only ? '$$' + only[1] + '$$' : text);
+              field.appendChild(label);
+              field.appendChild(body);
+              card.appendChild(field);
+            });
+            sheetEl.appendChild(card);
+          });
+          if (window.giuRenderMath) window.giuRenderMath(sheetEl);
+          return;
+        }
         bodyEl.textContent = '';
         filtered.forEach(function (rowIdx) {
           var row = spec.rows[rowIdx];
@@ -461,7 +555,8 @@ ${KATEX_HEAD}
       window.addEventListener('resize', updateFade);
       window.addEventListener('load', updateFade);
 
-      render();
+      if (sheet) showSheet(true);
+      else render();
     })();
   </script>
 </body>
@@ -469,5 +564,7 @@ ${KATEX_HEAD}
   }
 
   T.readTableNumbers = readTableNumbers;
+  T.tableIsSheet = tableIsSheet;
+  T.tableIsMath = tableIsMath;
   T.buildTableHtml = buildTableHtml;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1172,3 +1172,43 @@ test('html pages: formulas still work on a kit page with a drawing', () => {
   assert.match(page, /renderPlainMath/);
   assert.match(page, /labelMoves/);
 });
+
+test('plain-text formulas as Gemini writes them in diagrams', () => {
+  const show = (t) => (T.plainMath(t) || [{ kind: '', text: t }]).map((p) => (p.kind ? `<${p.kind}>${p.text}</${p.kind}>` : p.text)).join('');
+  assert.equal(show("v_s(x_s) = U'_s(x_s)"), "v<sub>s</sub>(x<sub>s</sub>) = U'<sub>s</sub>(x<sub>s</sub>)");
+  assert.equal(show('dx_s/dt = k_s (v_s(x_s) - q_s)'), 'dx<sub>s</sub>/dt = k<sub>s</sub> (v<sub>s</sub>(x<sub>s</sub>) - q<sub>s</sub>)');
+  assert.equal(show('1 - exp(-q_s)'), '1 - exp(-q<sub>s</sub>)');
+  assert.equal(show('y_l = sum_{k: l in R_k} x_k'), 'y<sub>l</sub> = Σ<sub>k: l ∈ R_k</sub> x<sub>k</sub>');
+  assert.equal(show('Total path toll q_s = sum p_l'), 'Total path toll q<sub>s</sub> = Σ p<sub>l</sub>');
+  assert.equal(show('v = 1/x_s'), 'v = 1/x<sub>s</sub>');
+  for (const t of ['src/a_b', 'the sum in_total', 'id_x', 'add_x = 1']) assert.equal(T.plainMath(t), null, t);
+});
+
+test('table: formula sheets open as cards, data tables stay tables', () => {
+  const f = (n) => `$W(x) = \\sum_{s\\in S} U_s(x_s) - \\sum_{l} B_l(y_l) + ${n}$`;
+  const sheet = { columns: ['Step', 'Formula', 'Notes'], rows: [1, 2, 3].map((n) => [`Step ${n}`, f(n), 'short note']) };
+  assert.equal(T.tableIsSheet(sheet), true);
+  assert.equal(T.tableIsSheet({ columns: ['Laptop', 'Price (€)', 'Weight (kg)'], rows: [['A', '899', '1.2'], ['B', '1099', '1.4']] }), false);
+  assert.equal(T.tableIsSheet({ columns: ['Algorithm', 'Time', 'Notes'], rows: [['Merge sort', '$O(n \\log n)$', 'Stable'], ['Quick sort', '$O(n^2)$', 'In place']] }), false);
+  assert.equal(T.tableIsSheet({ columns: ['Topic', 'Explanation'], rows: [['A', 'x'.repeat(120)], ['B', 'y'.repeat(100)]] }), true);
+  assert.match(T.buildTableHtml(sheet), /var sheet = true;/);
+});
+
+test('table: a simplex tableau gets formulas in its headers and no charts', () => {
+  const tableau = { columns: ['Basic Var', '$x_1$', '$x_2$', '$s_1$', '$s_2$', 'RHS'], rows: [['$s_1$', 4, 1, 1, 0, 6], ['$s_2$', 3, 2, 0, 1, 4], ['$z$', -5, -1, 0, 0, 0]] };
+  assert.equal(T.tableIsMath(tableau), true);
+  assert.equal(T.tableIsMath({ columns: ['Laptop', 'Price (€)', 'Weight (kg)'], rows: [['A', 899, 1.2]] }), false);
+  assert.equal(T.tableIsSheet(tableau), false, 'still a table');
+  const html = T.buildTableHtml(tableau);
+  assert.match(html, /giuRenderMath\(headEl\)/);
+});
+
+test('formulas as text for canvas and outlines', () => {
+  assert.equal(T.texToPlain('\\frac{1}{x_s} \\le \\sqrt{2}'), '1/x_s ≤ √2');
+  assert.equal(T.texToPlain('\\sum_{l \\in R_s} f_l\\left(y\\right)'), 'Σ_{l ∈ R_s} f_l(y)');
+  assert.equal(T.mathToText('$x_1$ vs $x_2^2$ (Mbps)'), 'x₁ vs x₂² (Mbps)');
+  assert.equal(T.mathToText('Price (€)'), 'Price (€)');
+  assert.equal(T.mathToText('file_name'), 'file_name');
+  assert.equal(T.mathToText('$q_{total}$'), 'q_{total}', 'no Unicode for every letter: kept readable');
+  assert.equal(T.mathToText(12), 12);
+});

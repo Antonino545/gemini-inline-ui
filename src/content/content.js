@@ -267,16 +267,10 @@
         });
       });
     },
+    // Gemini writes a `flow` block when a flow is the right form. A reply in text is only offered
+    // as one (a button, never by itself) when it is numbered steps, not prose or bullets.
     onFlowReady(info) {
-      if (currentSettings.autoConvertAll) {
-        mountMod.mountWidget({
-          blockRoot: info.targetEl,
-          format: 'flow',
-          code: JSON.stringify(info.spec)
-        });
-        return;
-      }
-      if (!mountMod.attachFlowEnhancer) return;
+      if (!info.spec.process || info.spec.prose || !mountMod.attachFlowEnhancer) return;
       mountMod.attachFlowEnhancer(info.targetEl, () => {
         mountMod.mountWidget({
           blockRoot: info.targetEl,
@@ -376,7 +370,8 @@
       applySettingsToDom();
       detector.scan();
       if (changes.autoConvertAll && changes.autoConvertAll.newValue) {
-        document.querySelectorAll('.giu-manual-render-btn').forEach((btn) => btn.click());
+        // Flows made from text stay a choice.
+        document.querySelectorAll('.giu-manual-render-btn:not([data-giu-flow])').forEach((btn) => btn.click());
       }
     });
   }

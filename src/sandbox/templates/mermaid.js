@@ -596,6 +596,8 @@
       ${ganttTopics.toString()}
       ${ganttRuleFor.toString()}
       ${decorateGantt.toString()}
+      ${T.plainMath.toString()}
+      ${T.renderPlainMath.toString()}
       ${T.planSource()}
 
       // A label without room on either side is shortened; the hover box has the full name.
@@ -772,7 +774,7 @@
           theme: 'base',
           look: sketch ? 'handDrawn' : 'classic',
           themeVariables: themeVariables,
-          flowchart: { curve: 'basis', padding: 14, nodeSpacing: 44, rankSpacing: 52, htmlLabels: true, useMaxWidth: false },
+          flowchart: { curve: 'basis', padding: 14, nodeSpacing: 44, rankSpacing: 52, htmlLabels: true, useMaxWidth: false, wrappingWidth: 260 },
           sequence: { useMaxWidth: false },
           class: { useMaxWidth: false },
           state: { useMaxWidth: false },
@@ -817,6 +819,17 @@
           } catch (_) {
             // Only extras: the plain diagram stays.
           }
+        }
+        // Labels are laid out by now: scripts only make them a little narrower.
+        if (!isGantt) {
+          renderPlainMath(svg);
+          // Narrower text stays in the middle of the place Mermaid measured for it.
+          Array.prototype.forEach.call(svg.querySelectorAll('foreignObject'), function (box) {
+            if (box.firstElementChild && box.querySelector('sub, sup')) {
+              box.firstElementChild.style.display = 'block';
+              box.firstElementChild.style.width = '100%';
+            }
+          });
         }
         svg.setAttribute('width', svgW);
         svg.setAttribute('height', svgH);

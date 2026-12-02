@@ -1,3 +1,4 @@
+/* global texToPlain */
 // Drawings for the `giu` kit: giu.scene(el, {shapes: [...]}) turns a short list of shapes into
 // an SVG that is styled, sized to its content and labelled without overlaps. See kit.js.
 // The functions here are embedded in html widgets as source: they use only their arguments,
@@ -20,6 +21,9 @@
   // "$v_0$", "\mu", "\cdot" as people write them in labels: plain symbols. Scripts (v_0) stay for
   // plainMath.
   function sceneText(value) {
+    // texToPlain is a global inside the widget, and on the templates in Node.
+    const toPlain = typeof texToPlain === 'function' ? texToPlain : root.GeminiInlineTemplates.texToPlain;
+    if (/\\[A-Za-z]/.test(String(value))) return toPlain(String(value).replace(/\$([^$\n]+)\$/g, '$1'));
     const GREEK = {
       alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', theta: 'θ', lambda: 'λ', mu: 'μ', pi: 'π', rho: 'ρ',
       sigma: 'σ', tau: 'τ', phi: 'φ', omega: 'ω', Delta: 'Δ', Sigma: 'Σ', Omega: 'Ω', Phi: 'Φ', cdot: '·', times: '×', approx: '≈', le: '≤', ge: '≥'
@@ -397,7 +401,7 @@
 
   T.SCENE_CSS = SCENE_CSS;
   T.sceneSource = function () {
-    return [T.graphWrap, T.graphPlaceLabels, T.plainMath].concat(FUNCTIONS).map(function (f) { return f.toString(); }).join('\n');
+    return [T.graphWrap, T.graphPlaceLabels, T.plainMath, T.texToPlain].concat(FUNCTIONS).map(function (f) { return f.toString(); }).join('\n');
   };
   Object.assign(T, { sceneText, sceneBounds, sceneLayout, sceneFit, sceneDraw });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -79,18 +79,41 @@
   }
 
   // Built-in formats: LLM output is data (JSON/markdown/diagram text) rendered by our own template.
+  // Canvas and SVG can't hold KaTeX: their texts get formulas as plain symbols (x₁, Σ, √).
+  const text = (v) => templates.mathToText(v);
+  const each = (list, fn) => (Array.isArray(list) ? list.map(fn) : list);
+  const mathChart = (spec) => Object.assign({}, spec, {
+    title: text(spec.title), subtitle: text(spec.subtitle),
+    labels: each(spec.labels, text),
+    datasets: each(spec.datasets, (d) => Object.assign({}, d, { label: text(d.label) }))
+  });
+  const mathPlot = (spec) => Object.assign({}, spec, {
+    title: text(spec.title),
+    functions: each(spec.functions, (f) => Object.assign({}, f, { label: text(f.label) })),
+    params: each(spec.params, (p) => Object.assign({}, p, { label: text(p.label) }))
+  });
+  // SVG labels: plain TeX, and the template turns x_1 into a real subscript.
+  const plain = (v) => (typeof v === 'string' ? v.replace(/\$\$([^$]+)\$\$|\$([^$\n]+)\$/g, (_, a, b) => templates.texToPlain(a || b)) : v);
+  const mathGraph = (spec) => Object.assign({}, spec, {
+    title: plain(spec.title),
+    nodes: each(spec.nodes, (n) => Object.assign({}, n, { label: plain(n.label), info: plain(n.info) })),
+    edges: each(spec.edges, (e) => Object.assign({}, e, { label: plain(e.label) }))
+  });
+  const mathDiagram = (code) => (/^\s*gantt\b/m.test(code) ? code : plain(code));
+  const mathOutline = (code) => code.split('\n').map(text).join('\n');
+
   const BUILDERS = {
     flashcards: (code) => fromParsed(parseFlashcards(code), 'cards', templates.buildFlashcardsHtml),
-    markmap: (code) => ({ ok: true, html: templates.buildMarkmapHtml(code) }),
-    mermaid: (code) => ({ ok: true, html: templates.buildMermaidHtml(code) }),
-    chart: (code) => fromParsed(parseChartSpec(code), 'spec', templates.buildChartHtml),
-    graph: (code) => fromParsed(parseGraphSpec(code), 'spec', templates.buildGraphHtml),
+    markmap: (code) => ({ ok: true, html: templates.buildMarkmapHtml(mathOutline(code)) }),
+    mermaid: (code) => ({ ok: true, html: templates.buildMermaidHtml(mathDiagram(code)) }),
+    chart: (code) => fromParsed(parseChartSpec(code), 'spec', (spec) => templates.buildChartHtml(mathChart(spec))),
+    graph: (code) => fromParsed(parseGraphSpec(code), 'spec', (spec) => templates.buildGraphHtml(mathGraph(spec))),
     table: (code) => fromParsed(parseTableSpec(code), 'spec', templates.buildTableHtml),
     flow: (code) => fromParsed(parseFlowSpec(code), 'spec', templates.buildFlowHtml),
     metrics: (code) => fromParsed(parseMetricsSpec(code), 'spec', templates.buildMetricsHtml),
     quiz: (code) => fromParsed(parseQuizSpec(code), 'spec', templates.buildQuizHtml),
     schema: (code) => fromParsed(parseSchemaSpec(code), 'spec', templates.buildSchemaHtml),
-    plot: (code) => fromParsed(parsePlotSpec(code), 'spec', templates.buildPlotHtml),
+    plot: (code) => fromParsed(parsePlotSpec(code), 'spec', (spec) => templates.buildPlotHtml(mathPlot(spec))),
     trace: (code) => fromParsed(parseTraceSpec(code), 'spec', templates.buildTraceHtml),
     travel: (code) => fromParsed(parseTravelSpec(code), 'spec', templates.buildTravelHtml),
     recipe: (code) => fromParsed(parseRecipeSpec(code), 'spec', templates.buildRecipeHtml),
@@ -131,6 +154,10 @@
     const built = builder(code);
     if (!built.ok) {
       return built;
+    }
+    // Templates drawn from data as HTML get KaTeX when their data has formulas.
+    if (['schema', 'trace', 'travel', 'recipe'].indexOf(payload.format) !== -1 && templates.htmlHasTex(code)) {
+      built.html = templates.addTemplateMath(built.html, runtimeShim.insertIntoFullDocument);
     }
     const themed = theme.applyTheme(built.html, {
       theme: payload.theme,

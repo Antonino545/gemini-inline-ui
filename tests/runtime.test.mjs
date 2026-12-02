@@ -275,3 +275,28 @@ test('progress store: an orphaned script (extension reloaded) neither throws nor
   }
   assert.equal(extensionState(), 'none');
 });
+
+test('buildFlowSpecFromBlocks: bold labels and sub-points survive, and long explanations are only offered', () => {
+  const long = 'x'.repeat(130);
+  const spec = buildFlowSpecFromBlocks([
+    { kind: 'heading', text: 'Setup' }, { kind: 'list', items: [{ text: 'both send at 1 Mbps.', lead: 'Start:', sub: ['Total = 2 Mbps.', 'Toll = 0.125.'] }] },
+    { kind: 'heading', text: 'Balance' }, { kind: 'list', items: ['Step one', 'Step two'] },
+    { kind: 'heading', text: 'Why' }, { kind: 'text', text: 'Because.' }
+  ]);
+  assert.deepEqual(spec.steps[0].items[0], { text: 'both send at 1 Mbps.', lead: 'Start:', sub: ['Total = 2 Mbps.', 'Toll = 0.125.'] });
+  assert.equal(spec.prose, true);
+  const short = buildFlowSpecFromBlocks([1, 2, 3].flatMap((i) => [{ kind: 'heading', text: `Step ${i}` }, { kind: 'text', text: 'Do it.' }]));
+  assert.equal(short.prose, undefined, 'a real process may still be converted');
+  const wordy = buildFlowSpecFromBlocks([1, 2, 3].flatMap((i) => [{ kind: 'heading', text: `Part ${i}` }, { kind: 'text', text: long }]));
+  assert.equal(wordy.prose, true);
+});
+
+test('buildFlowSpecFromBlocks: only numbered steps count as a process', () => {
+  const sections = (titles) => buildFlowSpecFromBlocks(titles.flatMap((t) => [{ kind: 'heading', text: t }, { kind: 'text', text: 'Short body.' }]));
+  assert.equal(sections(['1. Plan', '2. Build', '3. Ship']).process, true);
+  assert.equal(sections(['Fase 1', 'Fase 2', 'Fase 3']).process, true);
+  assert.equal(sections(['The Setup', 'How they balance', 'Why it matters']).process, false);
+  const list = (ordered) => buildFlowSpecFromBlocks([{ kind: 'list', ordered, items: ['Confront the technology first', 'Check the activation costs', 'Send the request online', 'Return the old modem'] }]);
+  assert.equal(list(true).process, true);
+  assert.equal(list(false).process, false, 'bullets are points, not steps');
+});

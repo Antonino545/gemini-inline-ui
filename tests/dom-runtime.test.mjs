@@ -1045,7 +1045,7 @@ test('detector.js: structured flow extracts rich-list-card & figure images while
   }
 });
 
-test('content.js: autoConvertAll mounts tables, flows, and manual blocks without clicking buttons, and upgrades existing buttons when toggled on', () => {
+test('content.js: autoConvertAll mounts tables and manual blocks, while text flows stay a button', () => {
   const { doc, win } = createMockDom();
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
@@ -1114,11 +1114,11 @@ test('content.js: autoConvertAll mounts tables, flows, and manual blocks without
     assert.equal(doc.querySelectorAll('.giu-manual-render-btn').length, 2);
     assert.equal(doc.querySelectorAll('.giu-widget').length, 0);
 
-    // Toggling autoConvertAll ON immediately upgrades existing buttons AND auto-mounts new tables/flows.
+    // Toggling autoConvertAll ON upgrades the table; a flow made from text is only ever offered.
     stored.autoConvertAll = true;
     onChangedListener({ autoConvertAll: { oldValue: false, newValue: true } }, 'local');
-    assert.equal(doc.querySelectorAll('.giu-manual-render-btn').length, 0);
-    assert.equal(doc.querySelectorAll('.giu-widget').length, 2);
+    assert.equal(doc.querySelectorAll('.giu-manual-render-btn').length, 1);
+    assert.equal(doc.querySelectorAll('.giu-widget').length, 1);
 
     const respFlow2 = doc.createElement('model-response');
     const md2 = doc.createElement('div');
@@ -1132,8 +1132,8 @@ test('content.js: autoConvertAll mounts tables, flows, and manual blocks without
     doc.body.appendChild(respFlow2);
 
     onChangedListener({ widerChat: { oldValue: false, newValue: true } }, 'local');
-    assert.equal(doc.querySelectorAll('.giu-manual-render-btn').length, 0);
-    assert.equal(doc.querySelectorAll('.giu-widget').length, 3);
+    assert.equal(doc.querySelectorAll('.giu-manual-render-btn').length, 2);
+    assert.equal(doc.querySelectorAll('.giu-widget').length, 1);
   } finally {
     globalThis.document = prevDoc;
     globalThis.window = prevWin;

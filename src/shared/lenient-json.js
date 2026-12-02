@@ -318,12 +318,18 @@
     if (!it || typeof it !== 'object') return asText(it);
     const text = asText(it) || '';
     const img = pick(it, ['image', 'img', 'photo', 'thumbnail', 'url']);
-    if (typeof img === 'string' && img.trim()) {
+    // A bold label and sub-points, as read from Gemini's own lists.
+    const lead = typeof it.lead === 'string' && it.lead.trim() ? it.lead.trim() : '';
+    const sub = Array.isArray(it.sub) ? it.sub.map(asText).filter(Boolean) : [];
+    if ((typeof img === 'string' && img.trim()) || lead || sub.length) {
+      const out = { text };
+      if (typeof img === 'string' && img.trim()) out.image = img.trim();
       const caption = pick(it, ['caption', 'imageCaption', 'alt']);
-      const out = { text, image: img.trim() };
-      if (typeof caption === 'string' && caption.trim()) {
+      if (out.image && typeof caption === 'string' && caption.trim()) {
         out.caption = caption.trim();
       }
+      if (lead) out.lead = lead;
+      if (sub.length) out.sub = sub;
       return out;
     }
     return text;

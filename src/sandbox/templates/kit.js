@@ -509,7 +509,7 @@
         const given = d.color || d.borderColor;
         const c = color(typeof given === 'string' ? given : '') || PALETTE[i % PALETTE.length];
         return {
-          label: d.label,
+          label: draw && draw.text ? draw.text(d.label) : d.label,
           data: d.data,
           borderColor: round ? '#161622' : c,
           borderWidth: 2,
@@ -528,7 +528,7 @@
       if (old && old.key === key) {
         old.title.textContent = spec.title || '';
         old.list.forEach(function (c, g) {
-          c.data.labels = spec.labels || [];
+          c.data.labels = (spec.labels || []).map(function (l) { return draw && draw.text ? draw.text(l) : l; });
           c.data.datasets = groups[g].map(function (i) { return styled[i]; });
           c.giuMarker = spec.marker;
           c.update('none');
@@ -538,7 +538,7 @@
       if (old) old.list.forEach(function (c) { c.destroy(); });
 
       box.textContent = '';
-      const title = node('div', 'giu-chart-title', spec.title);
+      const title = node('div', 'giu-chart-title', draw && draw.text ? draw.text(spec.title) : spec.title);
       box.appendChild(title);
       const axis = { grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#9ca3af', font: { size: 11 } } };
       const list = groups.map(function (group) {
@@ -548,7 +548,7 @@
         box.appendChild(holder);
         const c = new window.Chart(canvas, {
           type: jsType,
-          data: { labels: spec.labels || [], datasets: group.map(function (i) { return styled[i]; }) },
+          data: { labels: (spec.labels || []).map(function (l) { return draw && draw.text ? draw.text(l) : l; }), datasets: group.map(function (i) { return styled[i]; }) },
           options: {
             responsive: true,
             maintainAspectRatio: false,
@@ -834,8 +834,11 @@ ${CHART_JS}
 <script>
 (function () {
 ${T.sceneSource()}
+${T.texToPlain.toString()}
+${T.unicodeScripts.toString()}
+${T.mathToText.toString()}
 window.giu = (${giuKit.toString()})(window, document, ${T.unitOfLabel.toString()}, ${T.groupByUnit.toString()}, ${T.hoverLine.toString()}, ${T.hoverMode.toString()}, {
-  layout: sceneLayout, fit: sceneFit, draw: sceneDraw, bounds: sceneBounds, wrap: graphWrap, place: graphPlaceLabels, plainMath: plainMath
+  text: mathToText, layout: sceneLayout, fit: sceneFit, draw: sceneDraw, bounds: sceneBounds, wrap: graphWrap, place: graphPlaceLabels, plainMath: plainMath
 });
 })();
 </script>`;
