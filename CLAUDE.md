@@ -120,6 +120,10 @@ Both are attached by dispatching a synthetic `paste` with a `DataTransfer` on th
 ### Gemini DOM coupling
 Every selector that depends on Gemini's markup lives in `src/content/selectors.js`: Stop and Send button labels per UI language, response containers, code blocks, language labels and the composer. When detection breaks after a Gemini UI update, fix it there. `content.js` logs a one-time console warning when code blocks exist but no response container matches.
 
+Two more Gemini shapes are handled before detection:
+- Gemini draws Mermaid itself (`mermaid-code-block`, with a hidden `pre > code` copy of the source). Only gantt, `pie` and `xychart-beta` replace that card (`replacesNativeMermaid`); other diagrams are left alone.
+- A citation right after a closing fence (```` ```[cite: 1] ````) leaves the fence open, so one code block swallows the rest of the reply. `splitRunOnFences` splits it and `mountRepaired` puts one plain `pre > code` per block (and the text between) in its place.
+
 Gemini reuses `<code-block>` elements across chat switches and re-renders. It keeps our `data-giu-*` flags but drops the widget we inserted next to the block. Widget iframes can also vanish while the tab is hidden (background tab, or a minimized or covered window). The frames live in a closed shadow root, but that doesn't stop it. So a data flag never proves a block is handled; check `hasLiveUi(blockRoot)` (in `ui-mount.js`) instead.
 - The detector re-processes blocks whose UI is gone.
 - `healWidgets()` re-inserts removed iframes, at most 3 times a minute per widget.

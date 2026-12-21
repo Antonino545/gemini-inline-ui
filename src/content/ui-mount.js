@@ -120,6 +120,38 @@
     attachedUi.delete(blockRoot);
     return true;
   }
+  // Swaps a code block that swallowed the rest of the reply for one block per part. The
+  // detector then finds those like any code block.
+  function mountRepaired(blockRoot, parts) {
+    const previous = attachedUi.get(blockRoot);
+    if (previous) previous.node.remove();
+
+    const box = document.createElement('div');
+    box.className = 'giu-repaired';
+    parts.forEach((part) => {
+      if (part.type === 'text') {
+        const text = document.createElement('div');
+        text.className = 'giu-repaired-text';
+        text.textContent = part.text.replace(/^#{1,6} +/gm, '').replace(/\*\*|`/g, '');
+        box.appendChild(text);
+        return;
+      }
+      const pre = document.createElement('pre');
+      const code = document.createElement('code');
+      if (part.lang) code.className = `language-${part.lang}`;
+      code.textContent = part.code;
+      pre.appendChild(code);
+      box.appendChild(pre);
+    });
+
+    blockRoot.parentNode.insertBefore(box, blockRoot);
+    blockRoot.classList.add('giu-hidden-code');
+    blockRoot.dataset.giuDone = '1';
+    blockRoot.dataset.giuMounted = '1';
+    blockRoot.dataset.giuRepaired = '1';
+    attachedUi.set(blockRoot, { node: box, iframe: null, canHeal: () => false });
+  }
+
   // Effective appearance ('dark'|'light', palette id, font id) sent with every render;
   // set by content.js via setAppearance() / setTheme().
   let currentTheme = 'dark';
@@ -1472,6 +1504,7 @@
     setTheme,
     buildFixRequest,
     hasLiveUi,
+    mountRepaired,
     healWidgets,
     mountWidget,
     attachManualButton,

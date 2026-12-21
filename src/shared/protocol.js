@@ -511,6 +511,41 @@
     'testo'
   ]);
 
+  // Gemini puts its citation mark right after a closing fence ("```[cite: 1]"), which then
+  // doesn't close: every following block and the text end up in one code block.
+  const RUN_ON_FENCE_RE = /^ {0,3}```[ \t]*\[cite[^\]\n]*\]/m;
+  const FENCE_LINE_RE = /^ {0,3}```[ \t]*([\w+#.-]*)[ \t]*(?:\[cite[^\]\n]*\][ \t]*)*$/;
+  const CITE_MARK_RE = /\[cite(?:_start|_end)?(?::[^\]\n]*)?\]/g;
+
+  // The blocks and text such a code block really holds, or null for an ordinary one.
+  function splitRunOnFences(codeText) {
+    const text = String(codeText || '');
+    if (!RUN_ON_FENCE_RE.test(text)) return null;
+    const parts = [];
+    let lines = [];
+    let inCode = true;
+    let lang = '';
+    const flush = () => {
+      let body = lines.join('\n');
+      if (!inCode) body = body.replace(CITE_MARK_RE, '');
+      body = body.replace(/^\s*\n/, '').trimEnd();
+      if (body) parts.push(inCode ? { type: 'code', lang, code: body } : { type: 'text', text: body });
+      lines = [];
+    };
+    text.split(/\r?\n/).forEach((line) => {
+      const fence = line.match(FENCE_LINE_RE);
+      if (fence && !(inCode && fence[1])) {
+        flush();
+        inCode = !inCode;
+        lang = inCode ? fence[1] : '';
+      } else {
+        lines.push(line);
+      }
+    });
+    flush();
+    return parts;
+  }
+
   function classifyCodeBlock(languageLabel, codeText, settings) {
     const cfg = Object.assign({}, DEFAULT_SETTINGS, settings || {});
     if (cfg.autoConvertAll) {
@@ -1860,6 +1895,7 @@
     createMessage,
     validateMessage,
     classifyCodeBlock,
+    splitRunOnFences,
     parseFlashcards,
     parseChartSpec,
     parseGraphSpec,

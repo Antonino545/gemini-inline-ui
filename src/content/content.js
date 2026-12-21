@@ -20,8 +20,8 @@
 
   // UI left behind by a previous copy of the extension (before a reload/update). Its event
   // handlers are dead, so remove it and clear our flags: this copy mounts everything again.
-  const STALE_UI = '.giu-widget, .giu-loading-card, .giu-streaming-pill, .giu-manual-bar, .giu-manual-render-btn, .giu-modal-overlay, .giu-modal-placeholder, #giu-prompt-chips-bar, .giu-menu';
-  const GIU_FLAGS = ['giuDone', 'giuMounted', 'giuManualAttached', 'giuTableAttached', 'giuFlowAttached'];
+  const STALE_UI = '.giu-widget, .giu-loading-card, .giu-streaming-pill, .giu-manual-bar, .giu-manual-render-btn, .giu-modal-overlay, .giu-modal-placeholder, #giu-prompt-chips-bar, .giu-menu, .giu-repaired';
+  const GIU_FLAGS = ['giuDone', 'giuMounted', 'giuManualAttached', 'giuTableAttached', 'giuFlowAttached', 'giuRepaired'];
   function removeStaleUi() {
     document.querySelectorAll(STALE_UI).forEach((el) => el.remove());
     document.querySelectorAll('[data-giu-done], [data-giu-mounted], [data-giu-manual-attached], [data-giu-table-attached], [data-giu-flow-attached], .giu-hidden-code').forEach((el) => {
@@ -228,6 +228,7 @@
 
   const detector = detectorMod.createDetector({
     getSettings: () => currentSettings,
+    onRunOnBlock: (blockRoot, parts) => mountMod.mountRepaired(blockRoot, parts),
     isUiAlive: (blockRoot) => (mountMod.hasLiveUi ? mountMod.hasLiveUi(blockRoot) : true),
     onStreamingState(blockRoot, isStreaming, format, charCount) {
       mountMod.setStreamingBadge(blockRoot, isStreaming, format, charCount);
