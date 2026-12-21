@@ -10,6 +10,11 @@
   display: none !important;
 }
 
+.giu-repaired-text {
+  margin: 12px 0;
+  white-space: pre-wrap;
+}
+
 .giu-widget,
 .giu-widget *:not(.giu-editor-input),
 .giu-streaming-pill,

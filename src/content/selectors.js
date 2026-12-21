@@ -19,6 +19,8 @@
     // Gemini's custom code block element and the code inside it.
     CODE_BLOCK: 'code-block',
     CODE_IN_BLOCK: 'pre code, code',
+    // Gemini's own Mermaid card. It draws the diagram and keeps a hidden copy of the source.
+    NATIVE_MERMAID: 'mermaid-code-block',
     // Generic fallback for code blocks rendered without <code-block>.
     PRE_CODE: 'pre > code',
     // Tried in order to read a block's language label.
