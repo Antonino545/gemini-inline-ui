@@ -7,7 +7,7 @@
     return;
   }
 
-  const { classifyCodeBlock, looksLikeStreamingInteractiveBlock, DEFAULT_SETTINGS } = protocol;
+  const { classifyCodeBlock, looksLikeStreamingInteractiveBlock, splitRunOnFences, DEFAULT_SETTINGS } = protocol;
   const STREAM_DEBOUNCE_MS = 400;
   // If a block's text has not changed for this long, finalize it even when the page still
   // looks like it is generating. Guards against Stop-button selectors that never clear
@@ -177,6 +177,13 @@
     return '';
   }
 
+  // What we still draw in place of Gemini's own Mermaid card: study plans (our Week view and
+  // colours) and charts (our chart widget). Any other diagram is left to Gemini.
+  function replacesNativeMermaid(code) {
+    const body = String(code || '').replace(/^\s*---\n[\s\S]*?\n---/, '');
+    return /^\s*(?:%%[^\n]*\n\s*)*(?:gantt|xychart-beta|pie)\b/.test(body);
+  }
+
   function collectCodeBlocks(rootNode, isUiAlive) {
     const alive = isUiAlive || (() => true);
     const scopes =
@@ -209,7 +216,11 @@
           return;
         }
         seenCodeEls.add(codeEl);
-        const blockRoot = codeEl.closest(S.CODE_BLOCK) || codeEl.closest('pre') || codeEl;
+        const card = codeEl.closest(S.NATIVE_MERMAID);
+        if (card && !replacesNativeMermaid(codeEl.textContent)) {
+          return;
+        }
+        const blockRoot = card || codeEl.closest(S.CODE_BLOCK) || codeEl.closest('pre') || codeEl;
         if (blockRoot.dataset && blockRoot.dataset.giuDone === '1' && alive(blockRoot)) {
           return;
         }
@@ -681,6 +692,7 @@
     const onTableReady = options && options.onTableReady;
     const onFlowReady = options && options.onFlowReady;
     const onStreamingState = options && options.onStreamingState;
+    const onRunOnBlock = options && options.onRunOnBlock;
 
     const tracked = new WeakMap();
     // Whether the UI attached to a finished block is still on the page (see ui-mount hasLiveUi).
@@ -1005,6 +1017,39 @@
       });
     }
 
+    // Code blocks that swallowed the rest of the reply (see splitRunOnFences) are swapped for
+    // the blocks they hold, which are then detected like any other.
+    const runOnRetries = new WeakMap();
+    function repairRunOnBlocks(scopes, stopVisible) {
+      scopes.forEach((scope) => {
+        scope.querySelectorAll(S.CODE_BLOCK).forEach((blockRoot) => {
+          if (blockRoot.dataset.giuRepaired === '1' && isUiAlive(blockRoot)) return;
+          const codeEl = blockRoot.querySelector(S.CODE_IN_BLOCK);
+          const text = (codeEl && codeEl.textContent) || '';
+          if (text.indexOf('[cite') === -1) return;
+          const parts = splitRunOnFences(text);
+          if (!parts) return;
+          const usable = parts.some(
+            (p) => p.type === 'code' && classifyCodeBlock(p.lang, p.code, getSettings()).mode !== 'ignore'
+          );
+          if (!usable) return;
+          if (isGenerationActive(blockRoot, stopVisible)) {
+            // Nothing may change once the reply ends, so look again without waiting for it.
+            clearTimeout(runOnRetries.get(blockRoot));
+            runOnRetries.set(blockRoot, setTimeout(() => scan(), STREAM_DEBOUNCE_MS));
+            return;
+          }
+          const state = tracked.get(blockRoot);
+          if (state) {
+            clearTimeout(state.timer);
+            clearStreamingCard(blockRoot, state);
+            tracked.delete(blockRoot);
+          }
+          onRunOnBlock(blockRoot, parts);
+        });
+      });
+    }
+
     // The Stop-button check forces a layout, so it runs once per scan, not once per block.
     // When dirtyContainers is provided (e.g. from MutationObserver), only those response
     // containers are scanned instead of re-walking every historical turn in the chat.
@@ -1021,6 +1066,9 @@
       }
 
       const stopVisible = isStopButtonVisible();
+      if (onRunOnBlock) {
+        repairRunOnBlocks(scopeList || [document], stopVisible);
+      }
       const blocks = collectCodeBlocks(scopeList || document, isUiAlive);
       if (blocks.length > 0) {
         const settingsJson = JSON.stringify(getSettings());
@@ -1047,6 +1095,7 @@
     shouldFinalize,
     isBlockCompleteForEarlyRender,
     buildFlowSpecFromBlocks,
+    replacesNativeMermaid,
     extractTextWithMath,
     contentFingerprint,
     STUCK_FINALIZE_MS

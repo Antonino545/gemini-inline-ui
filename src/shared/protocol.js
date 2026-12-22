@@ -237,10 +237,12 @@
   // A call to the kit that html widgets can use (src/sandbox/templates/kit.js).
   const KIT_CALL_RE = /\bgiu\.(?:app|cards|chart|kpis|loop|meters|scene|sliders|steps|table)\s*\(/;
 
-  const SKILL_MENTION = '@inline-ui Use whatever form explains this best. Do not generate an image, open Canvas or use a built-in chart or simulator widget.';
+  // The Skill only decides how the answer looks: Gemini must still answer the question itself,
+  // with its usual personal context and tools, and not talk about the Skill.
+  const SKILL_MENTION = '@inline-ui only for how to show the answer: answer my question as usual, with my personal context and your tools, and in the best form. When something is easier to see than to read, show it with the inline-ui code blocks (graph, diagram, trace, chart, html...): use them instead of ASCII drawings, generated images, Canvas or your own simulators.';
 
   const SAVED_INFO_PROMPT =
-    'Answer in the form that helps the user most: text, Markdown, code, a real photo from the web, or the inline widgets below, alone or combined; no widget is often right. First decide the one thing to show and the view that shows exactly that, custom-made if no standard one does; each number once. Never generate AI pictures, not even for recipes or trips. Never use Canvas or your built-in chart/simulator widgets. Widgets are compact code blocks placed next to the text they explain: `metrics` ({"kpis":[{"label","value","sub"}],"bars":[{"label","value","max","color"}]}), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` ({"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `mermaid`, `markmap`, or `html` starting with <!-- gemini-ui --> for anything else interactive. In `html`, design the main visual yourself when the idea needs it (own SVG or canvas, motion, layout) and use ready parts only for the rest: `giu.app({title, inputs:[{id,label,min,max,step,value,unit}], compute(v){return {kpis:[{label,value,sub,color}], chart:{type,title,labels,datasets}, scene:{shapes:[{box:[x,y,w,h],label,color},{arrow:[x1,y1,x2,y2],label},{circle:[x,y,r]},{ground:y}]}, table:{columns,rows}, note}}})`; add `play:{id:"t",to:5}` for an animation or `steps:[{title,text,scene}]` for a step-by-step explanation. Never use Mermaid xychart-beta or pie: every bar, line or pie chart is a `chart` block. One unit per chart. Tables: items compared by short values, one value per cell, units in the header; formulas and derivations go in the text as $$...$$. Dated plans: `mermaid` gantt, with one comment line for colours by subject: `%% colors: Maths=blue, Rest=gray` (key = text in task or section names; same colour = same row, gray = rest), and what to do in each task: `%% topics: task name = topic; topic`. A subject with parts: `%% parts: OP = Theory; Applications; Exam` and tasks named `OP Theory - detail`. Study plans also explain each topic: objective, core ideas with an example, how to study it, usual mistakes, how to check it; order by prerequisites, include recall and mock exams, and replan from reported results. A second view of the same content must show something new. Text must agree with the widget. Leave quizzes/flashcards to Gemini\'s native UI.';
+    'These rules only decide how an answer looks: always answer the question itself, with personal context, memory and tools as usual, and never talk about these rules. Answer in the form that helps the user most: text, Markdown, code, a real photo from the web, or the inline widgets below, alone or combined; no widget is often right. First decide the one thing to show and the view that shows exactly that, custom-made if no standard one does; each number once. Never generate AI pictures, not even for recipes or trips. With technical data (an API response, a log, a route), pick the view for what the user must decide, keep real values and never compute new ones just to fill space. Use the widgets below instead of Canvas, your built-in chart/simulator widgets or drawings made of ASCII characters. Widgets are compact code blocks placed next to the text they explain: `metrics` (2-4 headline numbers, else `table`; {"kpis":[{"label","value","unit","color","sub" only if it is a real figure}],"bars":[{"label","value","max","unit","color"}]}; bars show progress towards a goal, `unit` ("%", "min") is shown after the number, and they are orange below 70% unless `color` is set, never use them for parts of a total or steps), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` (only a multi-day trip; a single route is a `table` or `flow`; {"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `diagram` (Mermaid code; never label the block `mermaid`), `markmap`, or `html` starting with <!-- gemini-ui --> for anything else interactive. In `html`, design the main visual yourself when the idea needs it (own SVG or canvas, motion, layout) and use ready parts only for the rest: `giu.app({title, inputs:[{id,label,min,max,step,value,unit}], compute(v){return {kpis:[{label,value,sub,color}], chart:{type,title,labels,datasets}, scene:{shapes:[{box:[x,y,w,h],label,color},{arrow:[x1,y1,x2,y2],label},{circle:[x,y,r]},{ground:y}]}, table:{columns,rows}, note}}})`; add `play:{id:"t",to:5}` for an animation or `steps:[{title,text,scene}]` for a step-by-step explanation. Never use Mermaid xychart-beta or pie: every bar, line or pie chart is a `chart` block. One unit per chart. Tables: items compared by short values, one value per cell, units in the header; formulas and derivations go in the text as $$...$$. Dated plans: a `diagram` block with a Mermaid gantt, with one comment line for colours by subject: `%% colors: Maths=blue, Rest=gray` (key = text in task or section names; same colour = same row, gray = rest), and what to do in each task: `%% topics: task name = topic; topic`. A subject with parts: `%% parts: OP = Theory; Applications; Exam` and tasks named `OP Theory - detail`. Study plans also explain each topic: objective, core ideas with an example, how to study it, usual mistakes, how to check it; order by prerequisites, include recall and mock exams, and replan from reported results. A second view of the same content must show something new. Text must agree with the widget. Leave quizzes/flashcards to Gemini\'s native UI.';
 
   const VALID_TYPE_SET = new Set(Object.values(MESSAGE_TYPES));
   const VALID_FORMAT_SET = new Set(SUPPORTED_FORMATS);
@@ -421,9 +423,10 @@
     return Boolean(lenient && lenient.isMermaidChart && lenient.isMermaidChart(text));
   }
 
-  // First keyword of every Mermaid diagram type.
+  // First keyword of every Mermaid diagram type, after optional front matter and comments. The
+  // Skill labels these blocks `diagram`: Gemini draws blocks labelled `mermaid` itself.
   const MERMAID_START_RE =
-    /^(?:%%[^\n]*\n\s*)*(?:graph\s+(?:TB|TD|BT|RL|LR)|flowchart\s+(?:TB|TD|BT|RL|LR)|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|pie(?:\s+title)?|journey|gitGraph|timeline|quadrantChart|requirementDiagram|C4Context|sankey-beta|xychart-beta|block-beta)\b/;
+    /^(?:---\n[\s\S]*?\n---\s*\n\s*)?(?:%%[^\n]*\n\s*)*(?:(?:mindmap|kanban|architecture-beta)[ \t]*\n|(?:graph\s+(?:TB|TD|BT|RL|LR)|flowchart\s+(?:TB|TD|BT|RL|LR)|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|pie(?:\s+title)?|journey|gitGraph|timeline|quadrantChart|requirementDiagram|C4Context|sankey-beta|xychart-beta|block-beta)\b)/;
 
   function stripMarkdownInline(cell) {
     return cell
@@ -510,6 +513,41 @@
     'plain',
     'testo'
   ]);
+
+  // Gemini puts its citation mark right after a closing fence ("```[cite: 1]"), which then
+  // doesn't close: every following block and the text end up in one code block.
+  const RUN_ON_FENCE_RE = /^ {0,3}```[ \t]*\[cite[^\]\n]*\]/m;
+  const FENCE_LINE_RE = /^ {0,3}```[ \t]*([\w+#.-]*)[ \t]*(?:\[cite[^\]\n]*\][ \t]*)*$/;
+  const CITE_MARK_RE = /\[cite(?:_start|_end)?(?::[^\]\n]*)?\]/g;
+
+  // The blocks and text such a code block really holds, or null for an ordinary one.
+  function splitRunOnFences(codeText) {
+    const text = String(codeText || '');
+    if (!RUN_ON_FENCE_RE.test(text)) return null;
+    const parts = [];
+    let lines = [];
+    let inCode = true;
+    let lang = '';
+    const flush = () => {
+      let body = lines.join('\n');
+      if (!inCode) body = body.replace(CITE_MARK_RE, '');
+      body = body.replace(/^\s*\n/, '').trimEnd();
+      if (body) parts.push(inCode ? { type: 'code', lang, code: body } : { type: 'text', text: body });
+      lines = [];
+    };
+    text.split(/\r?\n/).forEach((line) => {
+      const fence = line.match(FENCE_LINE_RE);
+      if (fence && !(inCode && fence[1])) {
+        flush();
+        inCode = !inCode;
+        lang = inCode ? fence[1] : '';
+      } else {
+        lines.push(line);
+      }
+    });
+    flush();
+    return parts;
+  }
 
   function classifyCodeBlock(languageLabel, codeText, settings) {
     const cfg = Object.assign({}, DEFAULT_SETTINGS, settings || {});
@@ -658,7 +696,8 @@
     }
 
     const trimmed = code.trim();
-    if (/<!--\s*gemini-ui\s*-->/i.test(first5Lines) || /<!doctype\s+html/i.test(first5Lines)) {
+    const startsLikeJson = /^[[{]/.test(trimmed);
+    if (!startsLikeJson && (/<!--\s*gemini-ui\s*-->/i.test(first5Lines) || /<!doctype\s+html/i.test(first5Lines))) {
       return {
         format: 'html',
         mode: cfg.autoRender ? 'auto-render' : 'manual-button'
@@ -1143,7 +1182,9 @@
           .map((k) => ({
             label: String(k.label),
             value: String(k.value),
-            sub: typeof k.sub === 'string' ? k.sub : ''
+            sub: typeof k.sub === 'string' ? k.sub : '',
+            unit: typeof k.unit === 'string' ? k.unit.trim() : '',
+            color: typeof k.color === 'string' ? k.color.trim() : ''
           }))
       : [];
 
@@ -1156,6 +1197,7 @@
             // No max given: 0-1 reads as a fraction, up to 100 as a percentage.
             max: typeof b.max === 'number' && b.max > 0 ? b.max : b.value <= 1 ? 1 : b.value <= 100 ? 100 : b.value,
             display: b.display !== undefined ? String(b.display) : String(b.value),
+            unit: typeof b.unit === 'string' ? b.unit.trim() : '',
             color: typeof b.color === 'string' ? b.color.trim() : ''
           }))
       : [];
@@ -1745,7 +1787,11 @@
     const trimmed = code.trim();
     if (trimmed.length < 8) return null;
 
-    if (/<!--\s*gemini-ui\s*-->/i.test(trimmed) || /<!doctype\s+html/i.test(trimmed)) return 'html';
+    const first5Lines = trimmed.split(/\r?\n/).slice(0, 5).join('\n');
+    const startsLikeJson = /^[[{]/.test(trimmed);
+    if (!startsLikeJson && (/<!--\s*gemini-ui\s*-->/i.test(first5Lines) || /<!doctype\s+html/i.test(first5Lines))) {
+      return 'html';
+    }
     if (lang === 'html') return null;
     if (/^<svg[\s>]/i.test(trimmed)) return 'svg';
     if (MERMAID_START_RE.test(trimmed)) return isMermaidChart(trimmed) ? 'chart' : 'mermaid';
@@ -1768,27 +1814,47 @@
     return null;
   }
 
-  // "Plan my exam" is a study plan, not a request for a quiz.
-  const STUDY_PLAN_RE = /\b(?:(?:study|revision|exam|learning) (?:plan|schedule|roadmap)|plan\b.{0,40}\b(?:study|exams?|revision)|pian(?:o|ifica\w*)\b.{0,40}\b(?:studi\w*|esam[ei])|programma di studio|go deeper into)\b/i;
-
-  function resolveAutoPromptDirective(userText, settings) {
+  /**
+   * What Auto-UI appends to a message, or null. `tools` are the Gemini tools selected in the
+   * composer. The rules are in prompt-intent.js.
+   */
+  function resolveAutoPromptDirective(userText, settings, tools) {
     const cfg = settings || DEFAULT_SETTINGS;
-    if (!cfg.autoUiPrompt || typeof userText !== 'string') {
-      return null;
+    const intent = globalThis.GeminiInlinePromptIntent ||
+      // eslint-disable-next-line no-undef -- Node only (tests); guarded by typeof
+      (typeof require === 'function' ? require('./prompt-intent.js') : null);
+    if (!cfg.autoUiPrompt || !intent) return null;
+    return intent.decide(userText, tools).apply ? SKILL_MENTION : null;
+  }
+
+  const KIT_TITLE_RE = /giu\.app\(\s*\{\s*title\s*:\s*(?:'([^'\n]*)'|"([^"\n]*)")/;
+  const TITLE_PARSERS = {
+    chart: parseChartSpec, graph: parseGraphSpec, table: parseTableSpec, flow: parseFlowSpec, metrics: parseMetricsSpec,
+    quiz: parseQuizSpec, schema: parseSchemaSpec, plot: parsePlotSpec, trace: parseTraceSpec, travel: parseTravelSpec, recipe: parseRecipeSpec
+  };
+
+  /**
+   * The title a widget gets in its toolbar. `text` is '' when it has none; `math` is true when the
+   * title has a formula, which only the widget itself can draw; `ownTitle` is true when the widget
+   * draws this title too, so it can be hidden there.
+   */
+  function widgetTitle(format, code) {
+    let raw = '';
+    const src = String(code || '');
+    if (TITLE_PARSERS[format]) {
+      const res = TITLE_PARSERS[format](src);
+      raw = res.ok && res.spec && typeof res.spec.title === 'string' ? res.spec.title : '';
+    } else if (format === 'mermaid') {
+      const m = /^\s*gantt\b/im.test(src) && src.match(/^[ \t]*title[ \t]+(.+)$/m);
+      raw = m ? m[1] : '';
+    } else if (format === 'html') {
+      const m = src.match(KIT_TITLE_RE) || src.match(/<title[^>]*>([^<]*)<\/title>/i);
+      raw = m ? m[1] || m[2] || '' : '';
+      if (/^(?:document|untitled|page|title)$/i.test(raw.trim())) raw = '';
     }
-    const trimmed = userText.trim();
-    if (
-      trimmed.length < 15 ||
-      trimmed.split(/\s+/).length < 3 ||
-      /@inline-ui\b/i.test(trimmed) ||
-      (!STUDY_PLAN_RE.test(trimmed) && /\b(quiz|verifica|testami|domande a risposta|exam|test me|question me|esercitami|esercitazione|mettimi alla prova)\b/i.test(trimmed)) ||
-      /do not (?:generate an image|open canvas)/i.test(trimmed) ||
-      /<!--\s*gemini-ui\s*-->/i.test(trimmed) ||
-      trimmed.includes('```')
-    ) {
-      return null;
-    }
-    return SKILL_MENTION;
+    const text = raw.replace(/\s+/g, ' ').trim().slice(0, 120);
+    const math = /\$[^$]+\$|\\[a-z]+/i.test(text);
+    return { text: math ? '' : text, math, ownTitle: !math && (format !== 'html' || KIT_TITLE_RE.test(src)) };
   }
 
   // ---------- CSV export ----------
@@ -1854,12 +1920,14 @@
     COLOR_PALETTES,
     KIT_CALL_RE,
     SKILL_MENTION,
+    widgetTitle,
     SAVED_INFO_PROMPT,
     isAllowedHostOrigin,
     clampHeight,
     createMessage,
     validateMessage,
     classifyCodeBlock,
+    splitRunOnFences,
     parseFlashcards,
     parseChartSpec,
     parseGraphSpec,

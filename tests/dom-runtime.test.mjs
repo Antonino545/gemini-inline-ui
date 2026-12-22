@@ -285,6 +285,9 @@ function createMockDom() {
     documentElement: new MockNode(1, 'html'),
     body: null,
     listeners: new Map(),
+    createElementNS(ns, tag) {
+      return new MockNode(1, tag);
+    },
     createElement(tag) {
       const el = new MockNode(1, tag);
       if (tag.toLowerCase() === 'iframe') {
@@ -320,6 +323,9 @@ function createMockDom() {
     addEventListener(type, fn) {
       if (!doc.listeners.has(type)) doc.listeners.set(type, []);
       doc.listeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      doc.listeners.set(type, (doc.listeners.get(type) || []).filter((f) => f !== fn));
     }
   };
   doc.body = doc.createElement('body');
@@ -582,13 +588,19 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
       rec.iframe.contentWindow
     );
 
-    // Toolbar layout: Collapse, Fullscreen, Export, and ⋯ menu (Code, Edit, Copy, Reload)
+    // Toolbar layout: Fullscreen, Export, ⋯ menu (Code, Edit, Copy, Reload) and Collapse.
+    // Icons only, so each needs a name.
     const btns = rec.wrapper.querySelectorAll('.giu-toolbar-right .giu-btn');
-    assert.deepEqual(btns.map((b) => b.textContent), ['▾', 'Fullscreen', 'Export ▾', '⋯']);
-    const [collapseBtn, fullscreenBtn, , moreBtn] = btns;
+    assert.deepEqual(btns.map((b) => b.getAttribute('aria-label')), ['Fullscreen', 'Export', 'More actions', 'Collapse widget']);
+    const [fullscreenBtn, , moreBtn, collapseBtn] = btns;
+    assert.equal(rec.wrapper.dataset.giuState, 'ok');
+    assert.equal(rec.wrapper.querySelector('.giu-status-text').textContent, '', 'quiet while all is well');
+    assert.equal(M.widgetStats().ok, 1);
+    assert.equal(moreBtn.getAttribute('aria-expanded'), 'false');
     moreBtn.click();
+    assert.equal(moreBtn.getAttribute('aria-expanded'), 'true');
     const menuItems = doc.body.querySelectorAll('.giu-menu:not(.giu-hidden) .giu-menu-item');
-    assert.deepEqual(menuItems.map((b) => b.textContent), ['Code', 'Edit', 'Copy', 'Reload']);
+    assert.deepEqual(menuItems.map((b) => b.textContent), ['Show code', 'Edit code', 'Copy code', 'Reload']);
     const [toggleBtn, editBtn, , reloadBtn] = menuItems;
 
     // Edit -> Apply & Re-render sends updated payload
@@ -606,6 +618,7 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
     // Fullscreen modal open & Escape close
     collapseBtn.click();
     assert.equal(rec.wrapper.classList.contains('giu-collapsed'), true);
+    assert.equal(collapseBtn.getAttribute('aria-label'), 'Expand widget');
     toggleBtn.click();
     assert.equal(blockRoot.classList.contains('giu-hidden-code'), false);
     fullscreenBtn.click();
@@ -633,6 +646,18 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
     assert.equal(M.hasLiveUi(blockRoot), true, 'widget can heal within budget');
     M.healWidgets(true);
     assert.ok(rec.iframe.parentNode, 'iframe restored into shadow root');
+
+    // Removed again and again (another extension controls the tab): it waits, but never gives up.
+    const frameRoot = rec.iframe.parentNode;
+    for (let i = 0; i < 5; i += 1) {
+      rec.iframe.remove();
+      M.healWidgets();
+      assert.match(frameRoot.children.at(-1).className, /giu-away/, 'says why it is empty');
+      assert.equal(M.hasLiveUi(blockRoot), true, 'not mounted a second time');
+      t.mock.timers.tick(20000);
+      assert.equal(rec.iframe.parentNode, frameRoot, `frame back after removal ${i + 1}`);
+      assert.ok(!frameRoot.children.some((c) => /giu-away/.test(c.className)), 'message gone');
+    }
 
     // Detach wrapper -> hasLiveUi becomes false, mounting again resets stale flags and prunes old widget
     rec.wrapper.remove();
@@ -696,7 +721,7 @@ test('runtime-shim.js: generated shim reports state, resize, render ok, errors a
       getComputedStyle: () => ({ display: 'block', backgroundColor: '#0d0d12', fill: '', stroke: 'none' }),
       document: {
         readyState: 'loading',
-        documentElement: { scrollHeight: 300, offsetHeight: 300 },
+        documentElement: { scrollHeight: 300, offsetHeight: 300, classList: { contains: () => false, add() {}, remove() {} } },
         body: {
           scrollHeight: 340,
           offsetHeight: 340,
@@ -1157,12 +1182,16 @@ test('prompt-chips.js: rebuilding the chips bar leaves no stale menus or extra l
     holder.appendChild(composer);
     doc.body.appendChild(holder);
 
+    // The menus are opened by ui-mount.js, which also closes them on an outside click.
+    delete require.cache[require.resolve('../src/content/ui-mount.js')];
+    require('../src/shared/prompt-intent.js');
+    require('../src/content/ui-mount.js');
     delete require.cache[require.resolve('../src/content/prompt-chips.js')];
     require('../src/content/prompt-chips.js');
     const C = globalThis.GeminiInlineUIChips;
 
     const chipsMenus = () => doc.querySelectorAll('[data-giu-chips-menu]').length;
-    const openInsertMenu = () => doc.querySelectorAll('.giu-chip').find((b) => /Insert UI/.test(b.textContent)).click();
+    const openInsertMenu = () => doc.querySelectorAll('.giu-chip').find((b) => /Insert/.test(b.textContent)).click();
 
     C.syncPromptChips(true, true, () => {});
     openInsertMenu();
@@ -1173,6 +1202,18 @@ test('prompt-chips.js: rebuilding the chips bar leaves no stale menus or extra l
     C.syncPromptChips(true, true, () => {});
     assert.ok(doc.getElementById('giu-prompt-chips-bar'));
     assert.equal(chipsMenus(), 0, 'the old bar menu was removed');
+
+    // A Gemini tool picked in the composer pauses Auto-UI; the chip says so, then recovers.
+    const chipText = () => doc.querySelectorAll('.giu-chip').find((b) => /Auto-UI/.test(b.textContent)).textContent;
+    const realQuery = doc.querySelectorAll;
+    const S = globalThis.GeminiInlineUISelectors;
+    const tool = { querySelector: () => ({ getAttribute: () => 'canvas' }) };
+    doc.querySelectorAll = (sel) => (sel === S.SELECTED_TOOL ? [tool] : realQuery.call(doc, sel));
+    C.syncPromptChips(true, true, () => {});
+    doc.querySelectorAll = realQuery;
+    assert.equal(chipText(), 'Auto-UI paused');
+    C.syncPromptChips(true, true, () => {});
+    assert.equal(chipText(), 'Auto-UI on');
     openInsertMenu();
     assert.equal(chipsMenus(), 1);
 
@@ -1375,14 +1416,23 @@ for (const kind of ['contenteditable', 'textarea']) {
   });
 }
 
-test('prompt-chips.js: each Insert UI choice is a clear request that Auto-UI leaves alone', () => {
+test('prompt-chips.js: an @inline-ui mention that Gemini turned into a chip is still read as one', () => {
+  const { getComposerText } = globalThis.GeminiInlineUIChips;
+  const chip = { textContent: '\uFEFFinline-ui\uFEFF' };
+  const line = (text, chips = []) => ({ textContent: text, querySelectorAll: () => chips });
+  const text = getComposerText({ children: [line('Explain routing'), line(`${chip.textContent} Answer with a diagram.`, [chip])] });
+  assert.equal(text, 'Explain routing\n@inline-ui Answer with a diagram.');
+  assert.equal(P.resolveAutoPromptDirective(text, P.DEFAULT_SETTINGS), null, 'Auto-UI adds no second line');
+});
+
+test('prompt-chips.js: each Insert choice is a clear request that Auto-UI leaves alone', () => {
   const C = globalThis.GeminiInlineUIChips;
   const P = globalThis.GeminiInlineUIProtocol;
   assert.equal(new Set(C.CHIPS.map((c) => c.label)).size, C.CHIPS.length);
   for (const chip of C.CHIPS) {
     const text = C.chipDirective(chip);
     assert.match(text, /^@inline-ui /);
-    assert.match(text, /Do not generate an image, open Canvas/);
+    assert.match(text, /instead of a generated image, Canvas/);
     assert.ok(text.length < 1000, chip.label);
     assert.equal(P.resolveAutoPromptDirective(`Explain friction. ${text}`, P.DEFAULT_SETTINGS), null, chip.label);
   }

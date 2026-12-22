@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import protocol from '../src/shared/protocol.js';
@@ -303,6 +304,13 @@ test('parseMetricsSpec: validates KPI cards + progress bars and classifies metri
   assert.equal(valid.ok, true);
   assert.equal(valid.spec.kpis[0].value, '228');
   assert.equal(valid.spec.bars[0].value, 0.985);
+
+  const withUnit = parseMetricsSpec(JSON.stringify({ bars: [{ label: 'Match', value: 51, max: 100, unit: '%' }] }));
+  assert.equal(withUnit.spec.bars[0].unit, '%');
+  const kc = parseMetricsSpec(JSON.stringify({ kpis: [{ label: 'T', value: 267, unit: 'min', color: 'green' }] }));
+  assert.equal(kc.spec.kpis[0].unit, 'min');
+  assert.equal(kc.spec.kpis[0].color, 'green');
+  assert.equal(parseMetricsSpec(JSON.stringify({ bars: [{ label: 'A', value: 1 }] })).spec.bars[0].unit, '');
 
   assert.equal(parseMetricsSpec(JSON.stringify({})).ok, false);
 });
@@ -635,4 +643,37 @@ test('parseFlowSpec keeps bold labels and sub-points of items', () => {
   const res = parseFlowSpec(JSON.stringify({ steps: [{ title: 'A', items: [{ text: 'rest', lead: 'Start:', sub: ['one', ' ', 'two'] }, 'plain'] }] }));
   assert.equal(res.ok, true);
   assert.deepEqual(res.spec.steps[0].items, [{ text: 'rest', lead: 'Start:', sub: ['one', 'two'] }, 'plain']);
+});
+
+test('the Auto-UI mention is about how to show the answer, not what to answer', () => {
+  assert.match(protocol.SKILL_MENTION, /^@inline-ui only for how to show the answer/);
+  assert.match(protocol.SKILL_MENTION, /personal context/);
+  // A question about the user or the extension still gets the mention, which now says what it is for.
+  assert.equal(resolveAutoPromptDirective("Cosa sai di me? Fai uno schema con i pezzi mancanti, usa l'estensione solo per il grafico", DEFAULT_SETTINGS), protocol.SKILL_MENTION);
+});
+
+test('widgetTitle: the title for the toolbar, and whether the widget draws it too', () => {
+  const { widgetTitle } = protocol;
+  assert.deepEqual(widgetTitle('chart', '{"title":"Sales  2025","labels":["a"],"datasets":[{"label":"x","data":[1]}]}'), { text: 'Sales 2025', math: false, ownTitle: true });
+  assert.deepEqual(widgetTitle('table', '{"title":"Roots of $x^2$","columns":["a"],"rows":[["1"]]}'), { text: '', math: true, ownTitle: false });
+  assert.equal(widgetTitle('table', 'not json').text, '');
+  assert.equal(widgetTitle('mermaid', 'gantt\n  title Exam plan\n  section A').text, 'Exam plan');
+  assert.equal(widgetTitle('mermaid', 'graph TD; A-->B;').text, '');
+  assert.deepEqual(widgetTitle('html', "<script>giu.app({ title: 'Free fall' })</script>"), { text: 'Free fall', math: false, ownTitle: true });
+  assert.deepEqual(widgetTitle('html', '<title>My app</title><h1>Hi</h1>'), { text: 'My app', math: false, ownTitle: false });
+  assert.equal(widgetTitle('html', '<title>Document</title>').text, '');
+});
+
+test('Mermaid code labelled `diagram` (so Gemini does not draw it itself) gets our widgets', () => {
+  const format = (code) => P.classifyCodeBlock('Diagram', code, P.DEFAULT_SETTINGS).format;
+  assert.equal(format('flowchart TD\n  A[Start] --> B[End]'), 'mermaid');
+  assert.equal(format('---\ntitle: Flow\n---\nflowchart LR\n  A --> B'), 'mermaid');
+  assert.equal(format('%% colors: Maths=blue\ngantt\n  title Plan\n  section A\n  T :a, 2026-01-01, 3d'), 'mermaid');
+  assert.equal(format('mindmap\n  root((Ideas))\n    One'), 'mermaid');
+  assert.equal(format('pie\n  "A" : 3\n  "B" : 4'), 'chart');
+  assert.equal(P.classifyCodeBlock('diagram', '+---+     +---+\n| A | --> | B |\n+---+     +---+', P.DEFAULT_SETTINGS).mode, 'ignore');
+  const skill = readFileSync(new URL('../gemini-skill/SKILL.md', import.meta.url), 'utf8');
+  assert.doesNotMatch(skill, /```mermaid/);
+  assert.match(skill, /never `mermaid`/);
+  assert.match(P.SAVED_INFO_PROMPT, /never label the block `mermaid`/);
 });

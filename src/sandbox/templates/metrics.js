@@ -18,26 +18,26 @@
   ${BASE_DARK_CSS}
   body { padding: 14px; }
   .m-shell { width: 100%; max-width: 680px; overflow: hidden; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-  .m-title { font-size: 15px; font-weight: 600; color: #f4f4f8; margin: 0; overflow-wrap: anywhere; }
+  .m-title { font-size: 16px; font-weight: 600; color: #e3e3e3; margin: 0; overflow-wrap: anywhere; }
   .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
   .kpi-card {
-    background: #16161d; border: 1px solid #272734; border-radius: 14px; padding: 14px 16px; min-width: 0;
+    background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px; padding: 14px 16px; min-width: 0;
   }
-  .kpi-lbl { font-size: 12px; color: #9ca3af; overflow-wrap: anywhere; }
-  .kpi-val { font-size: clamp(18px, 4vw, 24px); font-weight: 700; color: #f4f4f8; margin: 4px 0 2px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
-  .kpi-sub { font-size: 11.5px; color: #8b8ca3; overflow-wrap: anywhere; }
+  .kpi-lbl { font-size: 12px; color: #9aa0a6; overflow-wrap: anywhere; }
+  .kpi-val { font-size: 20px; font-weight: 700; color: #e3e3e3; margin: 4px 0 2px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+  .kpi-sub { font-size: 12px; color: #9aa0a6; overflow-wrap: anywhere; }
   .bars-card {
-    background: #16161d; border: 1px solid #272734; border-radius: 14px;
+    background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px;
     padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0;
   }
   .bar-row { display: flex; flex-direction: column; gap: 5px; }
-  .bar-meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; color: #ececf1; }
+  .bar-meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; color: #e3e3e3; }
   .bar-val { font-family: ui-monospace, monospace; font-weight: 600; }
-  .bar-track { height: 7px; border-radius: 999px; background: #262634; overflow: hidden; }
+  .bar-track { height: 7px; border-radius: 999px; background: #37393b; overflow: hidden; }
   .bar-track.over { position: relative; overflow: visible; }
-  .bar-target { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #ececf1; }
+  .bar-target { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #e3e3e3; }
   .bar-fill { height: 100%; border-radius: 999px; transition: width 300ms ease; }
-  .m-footer { font-size: 11.5px; color: #8b8ca3; padding-top: 2px; }
+  .m-footer { font-size: 12px; color: #9aa0a6; padding-top: 2px; }
 </style>
 ${KATEX_HEAD}
 </head>
@@ -56,8 +56,23 @@ ${KATEX_HEAD}
         red: '#ef4444',
         purple: '#8b5cf6',
         cyan: '#22d3ee',
-        blue: '#38bdf8'
+        blue: '#38bdf8',
+        yellow: '#facc15',
+        pink: '#f472b6',
+        teal: '#2dd4bf',
+        gray: '#9aa0a6',
+        grey: '#9aa0a6'
       };
+      // Named colours or #hex / rgb() only; anything else falls back to the default.
+      function pickColor(c) {
+        c = String(c || '').trim();
+        var named = COLOR_MAP[c.toLowerCase()];
+        if (named) return named;
+        return /^(#[0-9a-f]{3,8}|rgba?\\([\\d\\s.,%]+\\))$/i.test(c) ? c : '';
+      }
+      function withUnit(text, unit) {
+        return unit ? text + (unit === '%' ? '%' : ' ' + unit) : text;
+      }
 
       if (spec.title) {
         var h = document.createElement('h2');
@@ -77,7 +92,12 @@ ${KATEX_HEAD}
           lbl.textContent = k.label;
           var val = document.createElement('div');
           val.className = 'kpi-val';
-          val.textContent = k.value;
+          val.textContent = withUnit(k.value, k.unit);
+          var kc = pickColor(k.color);
+          if (kc) {
+            val.style.color = kc;
+            card.style.borderTop = '3px solid ' + kc;
+          }
           card.appendChild(lbl);
           card.appendChild(val);
           if (k.sub) {
@@ -96,7 +116,7 @@ ${KATEX_HEAD}
         barsCard.className = 'bars-card';
         spec.bars.forEach(function (b) {
           var pct = Math.max(0, Math.min(100, (b.value / b.max) * 100));
-          var fillCol = COLOR_MAP[(b.color || '').toLowerCase()] || b.color || (pct >= 70 ? '#10b981' : '#f59e0b');
+          var fillCol = pickColor(b.color) || (pct >= 70 ? '#10b981' : '#f59e0b');
           var row = document.createElement('div');
           row.className = 'bar-row';
           var meta = document.createElement('div');
@@ -107,9 +127,10 @@ ${KATEX_HEAD}
           val.className = 'bar-val';
           // Over the goal: the bar is the value and a mark shows where the goal was.
           var over = b.value > b.max;
-          var shown = b.display === String(b.value) ? b.value.toLocaleString() : b.display;
+          var unit = withUnit('', b.unit);
+          var shown = b.display === String(b.value) ? b.value.toLocaleString() + unit : b.display;
           val.textContent = over
-            ? shown + ' (' + (Math.round((b.value / b.max) * 1000) / 10).toLocaleString() + '% of ' + b.max.toLocaleString() + ')'
+            ? shown + ' (' + (Math.round((b.value / b.max) * 1000) / 10).toLocaleString() + '% of ' + b.max.toLocaleString() + unit + ')'
             : shown;
           meta.appendChild(lbl);
           meta.appendChild(val);

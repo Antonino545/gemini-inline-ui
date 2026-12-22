@@ -10,6 +10,11 @@
   display: none !important;
 }
 
+.giu-repaired-text {
+  margin: 12px 0;
+  white-space: pre-wrap;
+}
+
 .giu-widget,
 .giu-widget *:not(.giu-editor-input),
 .giu-streaming-pill,
@@ -30,26 +35,24 @@
 
 .giu-widget {
   margin: 12px 0;
-  border: 1px solid #2b2638;
+  border: 1px solid #37393b;
   border-radius: 12px;
-  background: #0d0d12;
+  background: #131314;
   overflow: hidden;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
 .giu-toolbar {
-  height: 36px;
-  padding: 0 10px;
+  height: 40px;
+  padding: 0 6px 0 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: rgba(22, 22, 34, 0.92);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid #262235;
+  background: #131314;
+  border-bottom: 1px solid #282a2c;
   font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
   font-size: 12px;
-  color: #e2e2ee;
+  color: #e3e3e3;
 }
 
 .giu-toolbar-left,
@@ -58,6 +61,10 @@
   align-items: center;
   gap: 6px;
   white-space: nowrap;
+}
+
+.giu-toolbar-right {
+  gap: 2px;
 }
 
 /* In narrow chats the labels give way to the buttons. */
@@ -71,7 +78,9 @@
 }
 
 .giu-toolbar-left .giu-badge {
-  flex-shrink: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .giu-toolbar-left .giu-status-text {
@@ -112,24 +121,20 @@
 
 .giu-badge {
   font-weight: 600;
-  color: var(--giu-accent-muted, #ddd6fe);
-  background: rgba(var(--giu-accent-rgb, 139, 92, 246), 0.16);
-  border: 1px solid rgba(var(--giu-accent-rgb, 139, 92, 246), 0.35);
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 11px;
+  color: #e3e3e3;
+  font-size: 14px;
 }
 
 .giu-status-text {
-  color: #9ca3af;
+  color: #9aa0a6;
   font-size: 11px;
 }
 
 .giu-btn {
-  background: #1b1b29;
-  color: #e5e7eb;
-  border: 1px solid #302c42;
-  border-radius: 6px;
+  background: #282a2c;
+  color: #e3e3e3;
+  border: 1px solid #37393b;
+  border-radius: 8px;
   padding: 4px 8px;
   font-size: 11px;
   font-family: inherit;
@@ -139,8 +144,61 @@
 }
 
 .giu-btn:hover {
-  background: #27273b;
-  border-color: #4b4566;
+  background: #37393b;
+  border-color: #4a4d50;
+}
+
+/* The toolbar's icon buttons: no box until pointed at, so the widget itself stands out. */
+.giu-toolbar .giu-btn.giu-icon-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border-color: transparent;
+  border-radius: 8px;
+  color: #9aa0a6;
+}
+
+.giu-toolbar .giu-btn.giu-icon-btn:hover,
+.giu-toolbar .giu-btn.giu-icon-btn[aria-expanded="true"][aria-haspopup] {
+  background: #37393b;
+  border-color: transparent;
+  color: #e3e3e3;
+}
+
+.giu-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.giu-icon-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 150ms ease;
+}
+
+.giu-icon-more svg {
+  stroke-width: 2.4;
+}
+
+.giu-collapsed .giu-icon-collapse svg {
+  transform: rotate(-90deg);
+}
+
+.giu-btn:focus-visible,
+.giu-chip:focus-visible,
+.giu-menu-item:focus-visible,
+.giu-manual-render-btn:focus-visible {
+  outline: 2px solid var(--giu-accent-soft, #a78bfa) !important;
+  outline-offset: 1px;
 }
 
 .giu-btn-danger {
@@ -150,7 +208,7 @@
 
 .giu-viewport {
   width: 100%;
-  background: #0d0d12;
+  background: #131314;
 }
 
 .giu-iframe {
@@ -159,7 +217,7 @@
   height: 240px;
   border: 0;
   display: block;
-  background: #0d0d12;
+  background: #131314;
   color-scheme: dark;
   opacity: 0;
   transition: height 150ms ease, opacity 140ms ease;
@@ -188,8 +246,8 @@
   padding: 5px 11px;
   margin: 8px 0 4px;
   border-radius: 999px;
-  background: #161622;
-  border: 1px solid #2e2940;
+  background: #1b1c1d;
+  border: 1px solid #37393b;
   color: var(--giu-accent-muted, #d8d4f0);
   font-size: 12px;
   font-family: var(--giu-font, Inter, system-ui, sans-serif);
@@ -199,11 +257,10 @@
 
 .giu-loading-card {
   margin: 12px 0;
-  border: 1px solid #2b2638;
+  border: 1px solid #37393b;
   border-radius: 12px;
-  background: #0d0d12;
+  background: #131314;
   overflow: hidden;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   contain: layout style;
 }
 
@@ -221,7 +278,7 @@
   flex-direction: column;
   gap: 12px;
   overflow: hidden;
-  background: #0d0d12;
+  background: #131314;
   contain: layout style paint;
 }
 
@@ -230,15 +287,15 @@
   overflow: hidden;
   flex: none;
   height: 14px;
-  border-radius: 6px;
-  background: #161622;
+  border-radius: 8px;
+  background: #1b1c1d;
 }
 
 .giu-skel::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent 0%, #232036 50%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, #37393b 50%, transparent 100%);
   transform: translateX(-100%);
   animation: giuShimmer 1.4s ease-in-out infinite;
   will-change: transform;
@@ -269,8 +326,8 @@
   padding: 7px 14px;
   border-radius: 999px;
   background: rgba(13, 13, 18, 0.88);
-  border: 1px solid #352f4b;
-  color: #e9e7f5;
+  border: 1px solid #37393b;
+  color: #e3e3e3;
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
@@ -310,7 +367,7 @@
 
 /* Flashcard: one large centred card. */
 .giu-skeleton-card { align-items: center; justify-content: center; }
-.giu-skeleton-card .giu-skel { width: 70%; height: 75%; border-radius: 14px; }
+.giu-skeleton-card .giu-skel { width: 70%; height: 75%; border-radius: 12px; }
 
 @keyframes giuShimmer {
   0% { transform: translateX(-100%); }
@@ -320,6 +377,7 @@
 @media (prefers-reduced-motion: reduce) {
   .giu-skel::after { animation: none; display: none; }
   .giu-dot-pulse { animation: none; }
+  .giu-btn, .giu-chip, .giu-icon-btn svg, .giu-iframe { transition: none; }
 }
 
 .giu-manual-bar {
@@ -336,8 +394,8 @@
   background: rgba(var(--giu-accent-rgb, 139, 92, 246), 0.16);
   color: var(--giu-accent-muted, #ddd6fe);
   border: 1px solid rgba(var(--giu-accent-rgb, 139, 92, 246), 0.4);
-  border-radius: 6px;
-  padding: 3px 9px;
+  border-radius: 999px;
+  padding: 5px 12px;
   font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
   letter-spacing: var(--giu-letter-spacing, normal);
   word-spacing: var(--giu-word-spacing, normal);
@@ -365,9 +423,9 @@
 .giu-modal-dialog {
   width: 92vw;
   height: 90vh;
-  background: #0d0d12;
-  border: 1px solid #35304a;
-  border-radius: 14px;
+  background: #131314;
+  border: 1px solid #37393b;
+  border-radius: 12px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -380,9 +438,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #161622;
-  border-bottom: 1px solid #2b2638;
-  color: #ececf1;
+  background: #1b1c1d;
+  border-bottom: 1px solid #37393b;
+  color: #e3e3e3;
   font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
   letter-spacing: var(--giu-letter-spacing, normal);
   word-spacing: var(--giu-word-spacing, normal);
@@ -393,10 +451,12 @@
 .giu-modal-body {
   flex: 1;
   overflow: auto;
-  padding: 12px;
+  padding: 0;
 }
 
 .giu-in-modal {
+  border: 0;
+  border-radius: 0;
   margin: 0;
   height: 100%;
   display: flex;
@@ -421,27 +481,27 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 0 0 8px;
+  margin: 2px 0 8px;
   font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
   letter-spacing: var(--giu-letter-spacing, normal);
   word-spacing: var(--giu-word-spacing, normal);
 }
 
 .giu-chip {
-  background: #161622;
-  color: #d4d4e8;
-  border: 1px solid #2b2638;
+  background: #1b1c1d;
+  color: #c4c7c5;
+  border: 1px solid #37393b;
   border-radius: 999px;
   padding: 4px 10px;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;
 }
 
 .giu-chip:hover {
-  background: #222036;
+  background: #37393b;
   border-color: var(--giu-accent, #8b5cf6);
   color: var(--giu-accent-tint, #ede9fe);
 }
@@ -462,13 +522,15 @@
   z-index: 999999;
   min-width: 176px;
   padding: 5px;
-  border-radius: 10px;
-  background: #161622;
-  border: 1px solid #302c44;
+  border-radius: 12px;
+  background: #1b1c1d;
+  border: 1px solid #37393b;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
   display: flex;
   flex-direction: column;
   gap: 2px;
+  overflow-y: auto;
+  box-sizing: border-box;
   font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
   letter-spacing: var(--giu-letter-spacing, normal);
   word-spacing: var(--giu-word-spacing, normal);
@@ -478,15 +540,25 @@
   width: 100%;
   text-align: left;
   background: transparent;
-  color: #d4d4e8;
+  color: #c4c7c5;
   border: 0;
-  border-radius: 7px;
-  padding: 6px 10px;
+  border-radius: 8px;
+  padding: 8px 10px;
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.giu-menu.giu-menu-wide:not(.giu-hidden) {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 288px;
+}
+
+.giu-menu-wide .giu-menu-item {
+  padding: 6px 10px;
 }
 
 .giu-menu-item:hover {
@@ -500,8 +572,8 @@
 
 .giu-editor {
   padding: 10px 12px;
-  background: #11111a;
-  border-bottom: 1px solid #262235;
+  background: #1b1c1d;
+  border-bottom: 1px solid #37393b;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -512,9 +584,9 @@
   min-height: 150px;
   max-height: 360px;
   resize: vertical;
-  background: #0a0a0f;
-  color: #e5e7eb;
-  border: 1px solid #302c44;
+  background: #131314;
+  color: #e3e3e3;
+  border: 1px solid #37393b;
   border-radius: 8px;
   padding: 8px 10px;
   font-family: var(--giu-code-font, ui-monospace, SFMono-Regular, Menlo, monospace) !important;
@@ -550,23 +622,22 @@ html.giu-wider-chat [class*="conversation"] {
 
 /* ---- Light theme: generated by scripts/gen-light-css.mjs, do not edit below ---- */
 html.giu-theme-light .giu-widget {
-  border: 1px solid #d7d3e1;
-  background: #f9f9fb;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  border: 1px solid #d8d9da;
+  background: #ffffff;
 }
 
 html.giu-theme-light .giu-toolbar {
-  background: rgba(233, 233, 241, 0.92);
-  border-bottom: 1px solid #d9d6e5;
-  color: #151523;
+  background: #ffffff;
+  border-bottom: 1px solid #e7e8e9;
+  color: #212121;
 }
 
 html.giu-theme-light .giu-dot-loading {
-  background: #dea104;
+  background: #a27503;
 }
 
 html.giu-theme-light .giu-dot-ok {
-  background: #24a676;
+  background: #1e8d65;
 }
 
 html.giu-theme-light .giu-dot-error {
@@ -578,22 +649,39 @@ html.giu-theme-light .giu-dot-pulse {
 }
 
 html.giu-theme-light .giu-badge {
-  color: var(--giu-accent-muted, #3419b3);
+  color: #212121;
 }
 
 html.giu-theme-light .giu-status-text {
-  color: #555c69;
+  color: #5e646a;
 }
 
 html.giu-theme-light .giu-btn {
-  background: #e2e2ec;
-  color: #181b20;
-  border: 1px solid #ccc9db;
+  background: #e7e8e9;
+  color: #212121;
+  border: 1px solid #d8d9da;
 }
 
 html.giu-theme-light .giu-btn:hover {
-  background: #d0d0e0;
-  border-color: #a59fbe;
+  background: #d8d9da;
+  border-color: #c3c5c7;
+}
+
+html.giu-theme-light .giu-toolbar .giu-btn.giu-icon-btn {
+  color: #5e646a;
+}
+
+html.giu-theme-light .giu-toolbar .giu-btn.giu-icon-btn:hover,
+html.giu-theme-light .giu-toolbar .giu-btn.giu-icon-btn[aria-expanded="true"][aria-haspopup] {
+  background: #d8d9da;
+  color: #212121;
+}
+
+html.giu-theme-light .giu-btn:focus-visible,
+html.giu-theme-light .giu-chip:focus-visible,
+html.giu-theme-light .giu-menu-item:focus-visible,
+html.giu-theme-light .giu-manual-render-btn:focus-visible {
+  outline: 2px solid var(--giu-accent-soft, #4019b3) !important;
 }
 
 html.giu-theme-light .giu-btn-danger {
@@ -601,11 +689,11 @@ html.giu-theme-light .giu-btn-danger {
 }
 
 html.giu-theme-light .giu-viewport {
-  background: #f9f9fb;
+  background: #ffffff;
 }
 
 html.giu-theme-light .giu-iframe {
-  background: #f9f9fb;
+  background: #ffffff;
   color-scheme: light;
 }
 
@@ -615,33 +703,32 @@ html.giu-theme-light .giu-error-banner {
 }
 
 html.giu-theme-light .giu-streaming-pill {
-  background: #e9e9f1;
-  border: 1px solid #cfcbde;
+  background: #f6f6f6;
+  border: 1px solid #d8d9da;
   color: var(--giu-accent-muted, #433597);
 }
 
 html.giu-theme-light .giu-loading-card {
-  border: 1px solid #d7d3e1;
-  background: #f9f9fb;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  border: 1px solid #d8d9da;
+  background: #ffffff;
 }
 
 html.giu-theme-light .giu-skeleton {
-  background: #f9f9fb;
+  background: #ffffff;
 }
 
 html.giu-theme-light .giu-skel {
-  background: #e9e9f1;
+  background: #f6f6f6;
 }
 
 html.giu-theme-light .giu-skel::after {
-  background: linear-gradient(90deg, transparent 0%, #d8d6e7 50%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, #d8d9da 50%, transparent 100%);
 }
 
 html.giu-theme-light .giu-loading-caption {
   background: rgba(249, 249, 251, 0.88);
-  border: 1px solid #c6c1d8;
-  color: #483c90;
+  border: 1px solid #d8d9da;
+  color: #212121;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
 }
 
@@ -654,41 +741,41 @@ html.giu-theme-light .giu-modal-overlay {
 }
 
 html.giu-theme-light .giu-modal-dialog {
-  background: #f9f9fb;
-  border: 1px solid #c6c1d7;
+  background: #ffffff;
+  border: 1px solid #d8d9da;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.26);
 }
 
 html.giu-theme-light .giu-modal-header {
-  background: #e9e9f1;
-  border-bottom: 1px solid #d7d3e1;
-  color: #121219;
+  background: #f6f6f6;
+  border-bottom: 1px solid #d8d9da;
+  color: #212121;
 }
 
 html.giu-theme-light .giu-chip {
-  background: #e9e9f1;
-  color: #1b1b32;
-  border: 1px solid #d7d3e1;
+  background: #f6f6f6;
+  color: #3d403e;
+  border: 1px solid #d8d9da;
 }
 
 html.giu-theme-light .giu-chip:hover {
-  background: #d7d6e7;
+  background: #d8d9da;
   border-color: var(--giu-accent, #6222f3);
   color: var(--giu-accent-tint, #3719b3);
 }
 
 html.giu-theme-light .giu-chip-active {
-  color: #1daf75;
+  color: #168358;
 }
 
 html.giu-theme-light .giu-menu {
-  background: #e9e9f1;
-  border: 1px solid #cbc7db;
+  background: #f6f6f6;
+  border: 1px solid #d8d9da;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
 }
 
 html.giu-theme-light .giu-menu-item {
-  color: #1b1b32;
+  color: #3d403e;
 }
 
 html.giu-theme-light .giu-menu-item:hover {
@@ -696,14 +783,14 @@ html.giu-theme-light .giu-menu-item:hover {
 }
 
 html.giu-theme-light .giu-editor {
-  background: #f1f1f6;
-  border-bottom: 1px solid #d9d6e5;
+  background: #f6f6f6;
+  border-bottom: 1px solid #d8d9da;
 }
 
 html.giu-theme-light .giu-editor-input {
-  background: #fcfcfd;
-  color: #181b20;
-  border: 1px solid #cbc7db;
+  background: #ffffff;
+  color: #212121;
+  border: 1px solid #d8d9da;
 }
 
 html.giu-theme-light .giu-editor-input:focus {

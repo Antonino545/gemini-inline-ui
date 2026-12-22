@@ -7,79 +7,91 @@
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <div class="popup-shell">
+    <main class="popup-shell">
       <header class="popup-header">
-        <img class="popup-logo" src="../icons/icon48.png" alt="Gemini Inline UI" width="28" height="28" />
-        <div>
-          <h1>Gemini Inline UI</h1>
-          <p class="subtitle">Interactive generative widgets on gemini.google.com</p>
-        </div>
+        <img class="popup-logo" src="../icons/icon48.png" alt="" width="24" height="24" />
+        <h1>Gemini Inline UI</h1>
+        <p class="subtitle" id="version-line"></p>
       </header>
+
+      <section id="health" class="health" data-level="idle" hidden>
+        <span class="health-dot" aria-hidden="true"></span>
+        <div class="health-text" role="status">
+          <strong id="health-title"></strong>
+          <span id="health-detail"></span>
+        </div>
+        <button type="button" id="health-copy" class="small-btn" title="Copies the version, settings and counts. Nothing from your chats.">Copy diagnostics</button>
+      </section>
 
       <div id="update-banner" class="update-banner" role="status" hidden>
         <div class="update-text">
           <strong id="update-title">New version available</strong>
-          <span>Download the zip, replace the extension folder, then click reload in <code>chrome://extensions</code>. Installed from git? Run <code>git pull</code> instead.</span>
+          <span>Replace the extension folder (or run <code>git pull</code>), then reload it in <code>chrome://extensions</code>.</span>
         </div>
         <a id="update-link" class="update-link" target="_blank" rel="noopener noreferrer">Download</a>
       </div>
 
-      <section class="toggles">
-        <label class="toggle-row">
-          <span>Auto-render Gemini UI &amp; Mermaid</span>
-          <input type="checkbox" id="opt-autoRender" />
+      <section class="group" aria-label="Widgets">
+        <label class="row">
+          <span class="row-text">Show widgets automatically</span>
+          <input type="checkbox" class="switch" id="opt-autoRender" />
         </label>
-        <label class="toggle-row">
-          <span>Auto-convert all (tables, flows, SVG/HTML)</span>
-          <input type="checkbox" id="opt-autoConvertAll" />
+        <label class="row">
+          <span class="row-text">Also convert plain tables, SVG and HTML</span>
+          <input type="checkbox" class="switch" id="opt-autoConvertAll" />
         </label>
-        <label class="toggle-row">
-          <span>Widen Gemini chat column (1080px)</span>
-          <input type="checkbox" id="opt-widerChat" />
+        <label class="row">
+          <span class="row-text">Buttons above the message box</span>
+          <input type="checkbox" class="switch" id="opt-showPromptChips" />
         </label>
-        <label class="toggle-row">
-          <span>Show Study Quick-Prompt Chips</span>
-          <input type="checkbox" id="opt-showPromptChips" />
-        </label>
-        <label class="toggle-row">
-          <span>Check GitHub for new versions</span>
-          <input type="checkbox" id="opt-checkUpdates" />
-        </label>
-        <label class="toggle-row">
-          <span>Widget theme</span>
+      </section>
+
+      <section class="group" aria-label="Look">
+        <label class="row">
+          <span class="row-text">Theme</span>
           <select id="opt-theme">
             <option value="auto">Match Gemini</option>
             <option value="dark">Dark</option>
             <option value="light">Light</option>
           </select>
         </label>
-        <label class="toggle-row">
-          <span>Font</span>
+        <label class="row">
+          <span class="row-text">Font</span>
           <select id="opt-font">
-            <option value="sans">Sans (Default)</option>
+            <option value="sans">Sans (default)</option>
             <option value="rounded">Rounded</option>
             <option value="serif">Serif</option>
             <option value="mono">Monospace</option>
             <option value="dyslexic">Dyslexia-friendly</option>
           </select>
         </label>
-        <div class="toggle-row toggle-row-palette">
-          <span>Primary color</span>
-          <div id="opt-palette" class="palette-swatches" role="radiogroup" aria-label="Primary color palette">
-            <button type="button" class="swatch-btn swatch-violet" data-palette="violet" title="Violet" aria-label="Violet" aria-checked="true"></button>
-            <button type="button" class="swatch-btn swatch-ocean" data-palette="ocean" title="Ocean" aria-label="Ocean" aria-checked="false"></button>
-            <button type="button" class="swatch-btn swatch-emerald" data-palette="emerald" title="Emerald" aria-label="Emerald" aria-checked="false"></button>
-            <button type="button" class="swatch-btn swatch-amber" data-palette="amber" title="Amber" aria-label="Amber" aria-checked="false"></button>
-            <button type="button" class="swatch-btn swatch-rose" data-palette="rose" title="Rose" aria-label="Rose" aria-checked="false"></button>
-            <button type="button" class="swatch-btn swatch-slate" data-palette="slate" title="Slate" aria-label="Slate" aria-checked="false"></button>
+        <div class="row row-static">
+          <span class="row-text" id="palette-label">Color</span>
+          <div id="opt-palette" class="palette-swatches" role="radiogroup" aria-labelledby="palette-label">
+            <button type="button" role="radio" class="swatch-btn swatch-violet" data-palette="violet" title="Violet" aria-label="Violet" aria-checked="true"></button>
+            <button type="button" role="radio" class="swatch-btn swatch-ocean" data-palette="ocean" title="Ocean" aria-label="Ocean" aria-checked="false"></button>
+            <button type="button" role="radio" class="swatch-btn swatch-emerald" data-palette="emerald" title="Emerald" aria-label="Emerald" aria-checked="false"></button>
+            <button type="button" role="radio" class="swatch-btn swatch-amber" data-palette="amber" title="Amber" aria-label="Amber" aria-checked="false"></button>
+            <button type="button" role="radio" class="swatch-btn swatch-rose" data-palette="rose" title="Rose" aria-label="Rose" aria-checked="false"></button>
+            <button type="button" role="radio" class="swatch-btn swatch-slate" data-palette="slate" title="Slate" aria-label="Slate" aria-checked="false"></button>
           </div>
         </div>
+        <label class="row">
+          <span class="row-text">Wider chat</span>
+          <input type="checkbox" class="switch" id="opt-widerChat" />
+        </label>
       </section>
 
-      <p class="hint" id="version-line"></p>
-    </div>
+      <section class="group" aria-label="Updates">
+        <label class="row">
+          <span class="row-text">Check GitHub daily for updates</span>
+          <input type="checkbox" class="switch" id="opt-checkUpdates" />
+        </label>
+      </section>
+    </main>
     <script src="../shared/protocol.js"></script>
     <script src="../shared/update-check.js"></script>
+    <script src="../shared/health.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

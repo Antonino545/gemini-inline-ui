@@ -5,7 +5,7 @@ A Chrome extension that turns parts of Gemini's answers into **interactive widge
 **How it works, in short:**
 
 1. You ask Gemini something (for example *"compare the 5 largest countries in a chart"*).
-2. Gemini answers with a small code block in a compact format (a `chart`, `table`, `mermaid` block, ...). The included **Gemini Skill** teaches it these formats.
+2. Gemini answers with a small code block in a compact format (a `chart`, `table`, `diagram` block, ...). The included **Gemini Skill** teaches it these formats.
 3. The extension spots the block and replaces it with a live widget. You can still see the original code from the widget's `⋯` menu.
 
 ## Results
@@ -34,17 +34,22 @@ A Chrome extension that turns parts of Gemini's answers into **interactive widge
   - **`chart`**: Interactive Chart.js v4 (`bar`, `line`, `area`, `pie`, `doughnut`, `radar`, `scatter`) with optional header/footer KPIs, live type switcher, **Normalize** toggle & `%` ticks on Radar, and a **Table** toggle. Mermaid `xychart-beta` / `pie` blocks are drawn with this widget too, so all charts look the same.
   - **`plot`**: Interactive math & control-system plotter with a CSP-safe expression parser (no `eval`), parameter sliders, $f'(x)$ derivative toggle, shaded $\int_a^b f(x)\,dx$ Simpson integral, crosshair readout, and **Bode** magnitude/phase plots.
   - **`trace`**: Computer Science algorithm step-by-step visualizer with Play/Pause, step scrubber, highlighted code lines, array cells with pointer badges, and variables/stack/queue state.
-  - **`table`**: Sortable, filterable dark-mode data tables with CSV export (toolbar `Export ▾`) and **1-click `Table | Bar | Line | Radar | Pie` comparison switcher**.
+  - **`table`**: Sortable, filterable dark-mode data tables with CSV export (toolbar's Export button) and **1-click `Table | Bar | Line | Radar | Pie` comparison switcher**.
   - **`schema` & `graph`**: Interactive relational PK/FK ER schemas and `force` / `tree` / `dag` network graphs.
   - **`quiz`**: Interactive multi-type quiz runner (**Multiple Choice**, **True / False**, **Multi-Select**, **Short Answer**) with instant explanations and **"Retry Mistakes"** mode (rendered if Gemini emits a `quiz` JSON block; quiz prompts themselves are left untouched for Gemini's native Quiz UI).
-  - **`flashcards`**: Keyboard-navigable (`←`, `→`, `Space`) 3D flip-card study deck with **Hard/Unseen** filter, **Shuffle**, **Anki `.csv`** export (toolbar `Export ▾`), and progress persistence.
+  - **`flashcards`**: Keyboard-navigable (`←`, `→`, `Space`) 3D flip-card study deck with **Still to learn** filter, **Shuffle**, **Anki `.csv`** export (toolbar's Export button), and progress persistence.
   - **`markmap`**: Interactive, collapsible, zoomable radial/tree mind maps.
-  - **`mermaid` (Diagrams & Study Plans)**: Dark/light diagrams (flowcharts, Gantt, sequence, ...) with pan, zoom, **Fit**, and a **Sketch** (hand-drawn) toggle. Gantt charts also get milestone countdowns, a **Today** marker, and day-count hover tooltips; when coloured by subject (`%% colors: Maths=blue, Rest=gray`), they unlock an interactive **Study Plan** with **Study days left** chips, a **`Subjects`** timeline (one row per subject with progress %), a **`Week`** calendar agenda (2 stacked `Mon–Sun` weeks in fullscreen, checkable daily tasks with saved progress), and the **`Detail`** Gantt view. Click a subject for its tasks and topics as a checklist, and **Go deeper** to write a request for a more detailed plan in the message box.
+  - **`diagram` (Mermaid Diagrams & Study Plans)**: Dark/light diagrams (flowcharts, Gantt, sequence, ...) with pan, zoom, **Fit**, and a **Sketch** (hand-drawn) toggle. Gantt charts also get milestone countdowns, a **Today** marker, and day-count hover tooltips; when coloured by subject (`%% colors: Maths=blue, Rest=gray`), they unlock an interactive **Study Plan** with **Study days left** chips, a **`Subjects`** timeline (one row per subject with progress %), a **`Week`** calendar agenda (2 stacked `Mon–Sun` weeks in fullscreen, checkable daily tasks with saved progress), and the **`Detail`** Gantt view. Click a subject for its tasks and topics as a checklist, and **Go deeper** to write a request for a more detailed plan in the message box.
   - **`html` / `svg`**: Self-contained interactive HTML/JS simulators (auto-rendered when starting with `<!-- gemini-ui -->` or `<!DOCTYPE html>`, or via a non-intrusive `"Render UI"` button).
 - **KaTeX Math Rendering**: Inline `$...$` and display `$$...$$` LaTeX formulas render cleanly inside `flashcards`, `flow`, `table`, `metrics`, and `quiz`.
-- **Same toolbar on every widget**: `Collapse (▾/▸)`, `Fullscreen` (`Esc` to close), `Export ▾` (`Save as PNG`, `Download .html`, plus `Download .csv` for tables, charts and flashcards), and a `⋯` menu (`Code / UI`, `Edit → Apply & Re-render`, `Copy`, `Reload`).
+- **Same toolbar on every widget**: fullscreen (`Esc` to close), export (`Save as PNG`, `Download .html`, plus `Download .csv` for tables, charts and flashcards), a `⋯` menu (`Show code`, `Edit code → Apply & Re-render`, `Copy code`, `Reload`) and collapse.
+- **Works offline**: the chart, diagram and formula libraries are included, so built-in widgets load nothing from a CDN. Custom HTML apps may still load other libraries Gemini chose.
+- **Keyboard and screen readers**: widgets can be used without a mouse, charts have a text description, and animations respect your system's reduced-motion setting.
+- **Status in the popup**: it tells you if the extension works in the open Gemini tab, or if Gemini changed its page, and copies diagnostics (no chat text) for a bug report.
 - **Zoom only when you mean it**: diagrams, graphs and mind maps zoom with **Ctrl/⌘ + scroll** or a trackpad pinch. A plain scroll keeps scrolling the chat.
-- **Compact Prompt Bar**: 3 clean pills above Gemini's composer: `Auto-UI: ON/OFF` (auto-inserts `@inline-ui`), `+ Insert UI ▾` menu (*Visual / Interactive App*, *Chart*, *Dashboard / KPIs*, *Diagram / Roadmap*, *Workflow / Steps*, *Comparison Table*, *Network Graph*, *Travel Itinerary*, *Recipe Card*, *Math / Bode Plot*, *Algorithm Trace*, *Flashcards*, *Formula Sheet*; each is a full request, for example *Visual / Interactive App* asks for a drawing you can control), and `Notebook ▾` (`.ipynb` converter with *Explain*, *Audit*, and *Quiz* modes).
+- **Compact Prompt Bar**: three small buttons above Gemini's message box: `Auto-UI on/off` (adds `@inline-ui` when you send), `Insert ▾` (*App*, *Chart*, *Dashboard*, *Diagram*, *Steps*, *Table*, *Trip*, *Recipe*, *Network*, *Plot*, *Algorithm*, *Flashcards*, *Formulas*; each writes a full request, for example *App* asks for a drawing you can control), and `Notebook ▾` (`.ipynb` converter with *Explain*, *Audit*, and *Quiz* modes).
+
+  <img src="docs/images/prompt-bar.png" alt="The prompt bar with its Insert menu open" width="420">
 
 ## Security Architecture
 
@@ -74,7 +79,7 @@ Gemini needs to know the compact formats, otherwise it answers with plain text o
 
 1. Open the shared Skill, signed in to Gemini: **[Add the `inline-ui` Skill](https://gemini.google.com/customize/skills/d/1s130QtTTFS6ZdAi5-YqvFYDlCYE1_l3v?usp=sharing)**.
 2. Add it to your account. Use this shared Skill rather than making your own copy: it is the version the extension is built and tested against.
-3. Leave **Auto-UI: ON** in the bar above Gemini's message box. When you send a message, the extension adds `@inline-ui` so Gemini uses the Skill. Short messages and quiz requests are left alone, because Gemini's own quiz UI handles those.
+3. Leave **Auto-UI on** in the bar above Gemini's message box. When you send a message, the extension adds `@inline-ui` so Gemini uses the Skill. Quizzes, flashcards, translations, emails, plain code requests, image requests, short messages and messages asking for no charts are left alone. While you have a Gemini tool selected (Canvas, Deep Research, Create image, video or music, Guided Learning), the button says **Auto-UI paused** and it adds nothing. Search Google works together with it.
 
 *No Skills in your account?* Create a Gem and paste the contents of [`gemini-skill/SKILL.md`](gemini-skill/SKILL.md) into its instructions.
 

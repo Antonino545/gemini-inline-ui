@@ -18,9 +18,9 @@
   ${BASE_DARK_CSS}
   body { padding: 14px; }
   .tv-shell {
-    background: #141418;
-    border: 1px solid #262630;
-    border-radius: 14px;
+    background: #1b1c1d;
+    border: 1px solid #37393b;
+    border-radius: 12px;
     padding: 16px;
     width: 100%;
     display: flex;
@@ -28,96 +28,76 @@
     gap: 12px;
   }
   .tv-hero {
-    background: #161622;
-    border: 1px solid #2b2638;
-    border-radius: 12px;
-    padding: 14px 16px;
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     gap: 10px;
   }
-  .tv-title { font-size: 16px; font-weight: 700; color: #f4f4f8; margin: 0; overflow-wrap: anywhere; }
-  .tv-dest { font-size: 12.5px; color: #c4b5fd; margin-top: 2px; }
+  .tv-title { font-size: 16px; font-weight: 700; color: #e3e3e3; margin: 0; overflow-wrap: anywhere; }
+  .tv-dest { font-size: 13px; color: #c4c7c5; margin-top: 2px; }
   .tv-pills { display: flex; flex-wrap: wrap; gap: 6px; }
   .tv-pill {
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
-    color: #d4d4e8;
-    background: #1c1c28;
-    border: 1px solid #2f2f45;
+    color: #c4c7c5;
+    background: #282a2c;
+    border: 1px solid #37393b;
     border-radius: 999px;
     padding: 3px 10px;
   }
-  .tv-pill-accent { color: #34d399; border-color: rgba(52, 211, 153, 0.35); background: rgba(16, 185, 129, 0.12); }
+  .tv-pill-accent { color: #e3e3e3; }
   .tv-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
   .tv-tab {
-    background: #1a1a28;
-    color: #d4d4e8;
-    border: 1px solid #2f2f45;
+    background: #282a2c;
+    color: #c4c7c5;
+    border: 1px solid #37393b;
     border-radius: 8px;
     padding: 5px 11px;
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
   }
-  .tv-tab:hover { background: #26263b; border-color: #8b5cf6; }
+  .tv-tab:hover { background: #37393b; border-color: #8b5cf6; }
   .tv-tab.active { background: rgba(139, 92, 246, 0.24); border-color: #8b5cf6; color: #ede9fe; font-weight: 600; }
   .tv-days { display: flex; flex-direction: column; gap: 14px; }
   .tv-day {
-    background: #161622;
-    border: 1px solid #2b2638;
-    border-radius: 12px;
-    padding: 13px 14px;
     display: flex;
     flex-direction: column;
     gap: 10px;
   }
   .tv-day-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
   .tv-day-badge {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
-    color: #22d3ee;
-    background: rgba(34, 211, 238, 0.12);
-    border: 1px solid rgba(34, 211, 238, 0.3);
-    border-radius: 6px;
-    padding: 2px 8px;
+    color: #c4b5fd;
   }
-  .tv-day-title { font-size: 14px; font-weight: 600; color: #f4f4f8; flex: 1; min-width: 140px; }
-  .tv-day-date { font-size: 11.5px; color: #9ca3af; }
+  .tv-day-title { font-size: 14px; font-weight: 600; color: #e3e3e3; flex: 1; min-width: 140px; }
+  .tv-day-date { font-size: 12px; color: #9aa0a6; }
   .tv-timeline {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    border-left: 2px solid #2f2f45;
+    border-left: 2px solid #37393b;
     margin-left: 6px;
     padding-left: 14px;
   }
   .tv-item {
-    background: #11111a;
-    border: 1px solid #232033;
-    border-radius: 10px;
-    padding: 9px 12px;
+    padding: 4px 0 8px;
     display: flex;
     flex-direction: column;
     gap: 4px;
   }
   .tv-item-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .tv-time {
-    font-size: 11px;
+    font-size: 12px;
     font-family: ui-monospace, monospace;
-    color: #c4b5fd;
-    background: rgba(139, 92, 246, 0.14);
-    border-radius: 5px;
-    padding: 1px 6px;
+    color: #9aa0a6;
   }
-  .tv-item-title { font-size: 13.5px; font-weight: 600; color: #f4f4f8; flex: 1; min-width: 120px; overflow-wrap: anywhere; }
+  .tv-item-title { font-size: 13px; font-weight: 600; color: #e3e3e3; flex: 1; min-width: 120px; overflow-wrap: anywhere; }
   .tv-cat {
-    font-size: 10.5px;
+    font-size: 12px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     border-radius: 999px;
     padding: 1px 7px;
   }
@@ -126,35 +106,35 @@
   .tv-cat-food { color: #fbbf24; background: rgba(251, 191, 36, 0.14); }
   .tv-cat-sight { color: #34d399; background: rgba(52, 211, 153, 0.14); }
   .tv-cat-activity { color: #f472b6; background: rgba(244, 114, 182, 0.14); }
-  .tv-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: #9ca3af; }
+  .tv-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #9aa0a6; }
   .tv-cost { color: #34d399; font-weight: 600; }
-  .tv-note { font-size: 12px; color: #cbd5e1; line-height: 1.45; overflow-wrap: anywhere; }
+  .tv-note { font-size: 12px; color: #c4c7c5; line-height: 1.45; overflow-wrap: anywhere; }
   .tv-check-list { display: flex; flex-direction: column; gap: 6px; }
   .tv-check-row {
     display: flex;
     align-items: center;
     gap: 10px;
-    background: #11111a;
-    border: 1px solid #232033;
-    border-radius: 9px;
+    background: #1b1c1d;
+    border: 1px solid #282a2c;
+    border-radius: 8px;
     padding: 8px 12px;
     cursor: pointer;
     font-size: 13px;
-    color: #e5e7eb;
+    color: #e3e3e3;
     text-align: left;
     width: 100%;
   }
   .tv-check-row:hover { border-color: #8b5cf6; }
-  .tv-check-row.done { opacity: 0.62; text-decoration: line-through; color: #9ca3af; }
+  .tv-check-row.done { opacity: 0.62; text-decoration: line-through; color: #9aa0a6; }
   .tv-box {
     width: 16px;
     height: 16px;
-    border-radius: 5px;
-    border: 1.5px solid #4c4669;
+    border-radius: 8px;
+    border: 1.5px solid #4a4d50;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 11px;
+    font-size: 12px;
     flex-shrink: 0;
     color: #34d399;
   }
@@ -162,7 +142,7 @@
   ${PHOTO_BANNER_CSS}
 </style>
 </head>
-<body>
+<body data-giu-fit>
   <div class="tv-shell" id="travel-root"></div>
   ${PHOTO_BANNER_JS}
   <script>
@@ -245,7 +225,7 @@
         head.className = 'tv-day-head';
         var badge = document.createElement('span');
         badge.className = 'tv-day-badge';
-        badge.textContent = 'DAY ' + dayObj.day;
+        badge.textContent = 'Day ' + dayObj.day;
         head.appendChild(badge);
         if (dayObj.title) {
           var dt = document.createElement('div');
@@ -282,7 +262,8 @@
 
           var cat = document.createElement('span');
           cat.className = 'tv-cat tv-cat-' + (it.type || 'activity');
-          cat.textContent = it.type || 'activity';
+          var kind = it.type || 'activity';
+          cat.textContent = kind.charAt(0).toUpperCase() + kind.slice(1);
           top.appendChild(cat);
           row.appendChild(top);
 
@@ -291,7 +272,7 @@
             meta.className = 'tv-meta';
             if (it.location) {
               var loc = document.createElement('span');
-              loc.textContent = '@ ' + it.location;
+              loc.textContent = it.location;
               meta.appendChild(loc);
             }
             if (it.cost) {

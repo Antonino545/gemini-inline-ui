@@ -18,9 +18,9 @@
   ${BASE_DARK_CSS}
   body { padding: 14px; }
   .flow-shell {
-    background: #141418;
-    border: 1px solid #262630;
-    border-radius: 14px;
+    background: #1b1c1d;
+    border: 1px solid #37393b;
+    border-radius: 12px;
     padding: 16px;
     width: 100%;
     max-width: 100%;
@@ -38,45 +38,46 @@
     gap: 10px;
     flex-wrap: wrap;
   }
-  .flow-title { font-size: 15px; font-weight: 600; color: #f4f4f8; margin: 0; overflow-wrap: anywhere; }
-  .flow-sub { font-size: 12px; color: #8b8ca3; margin: 2px 0 6px; overflow-wrap: anywhere; }
+  .flow-title { font-size: 16px; font-weight: 600; color: #e3e3e3; margin: 0; overflow-wrap: anywhere; }
+  .flow-sub { font-size: 12px; color: #9aa0a6; margin: 2px 0 6px; overflow-wrap: anywhere; }
   .flow-load-all {
-    background: #26263b;
+    background: #37393b;
     color: #ede9fe;
-    border: 1px solid #3c3658;
-    border-radius: 7px;
+    border: 1px solid #4a4d50;
+    border-radius: 8px;
     padding: 4px 10px;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
     cursor: pointer;
     flex-shrink: 0;
   }
-  .flow-load-all:hover { background: #31314d; border-color: #8b5cf6; }
+  .flow-load-all:hover { background: #4a4d50; border-color: #8b5cf6; }
+  /* outlined, not filled: a filled step looks like a disabled button */
   .flow-step {
-    background: #1c1c24;
-    border: 1px solid #2b2b38;
-    border-radius: 10px;
+    background: transparent;
+    border: 1px solid #37393b;
+    border-radius: 12px;
     padding: 11px 14px;
-    text-align: center;
+    text-align: left;
   }
-  .flow-step-title { font-size: 14.5px; font-weight: 600; color: #f4f4f8; overflow-wrap: anywhere; }
-  .flow-step-desc { font-size: 13.5px; line-height: 1.55; color: #b4b4c8; margin-top: 4px; overflow-wrap: anywhere; }
+  .flow-step-title { font-size: 14px; font-weight: 600; color: #e3e3e3; overflow-wrap: anywhere; }
+  .flow-step-desc { font-size: 13px; line-height: 1.55; color: #9aa0a6; margin-top: 4px; overflow-wrap: anywhere; }
   .flow-step-photo { margin-top: 8px; text-align: left; }
-  .flow-arrow { text-align: center; color: #8b8ca3; font-size: 13px; line-height: 1; user-select: none; }
+  .flow-arrow { padding-left: 16px; color: #9aa0a6; font-size: 13px; line-height: 1; user-select: none; }
   .flow-loop, .flow-group {
-    background: #17171f;
-    border: 1px solid #2a2a36;
+    background: transparent;
+    border: 1px solid #37393b;
     border-radius: 12px;
     padding: 12px 14px;
   }
   .loop-badge, .group-badge {
     display: inline-block;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     color: #38bdf8;
     background: rgba(56, 189, 248, 0.14);
     border: 1px solid rgba(56, 189, 248, 0.28);
-    border-radius: 6px;
+    border-radius: 8px;
     padding: 2px 8px;
     margin-bottom: 10px;
   }
@@ -89,23 +90,23 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    border-left: 1px solid #2f2f3d;
+    border-left: 1px solid #37393b;
     margin-left: 8px;
     padding-left: 14px;
   }
-  .loop-item { display: flex; align-items: flex-start; gap: 10px; font-size: 14.5px; line-height: 1.55; color: #e5e7eb; position: relative; }
-  .loop-item b { color: #f4f4f8; }
-  .loop-sub { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: #d4d4e8; }
-  .loop-sub li::marker { color: #8b8ca3; }
+  .loop-item { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.55; color: #e3e3e3; position: relative; }
+  .loop-item b { color: #e3e3e3; }
+  .loop-sub { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: #c4c7c5; }
+  .loop-sub li::marker { color: #9aa0a6; }
   .loop-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-  .loop-item-caption { font-size: 11.5px; font-weight: 600; color: #c4b5fd; overflow-wrap: anywhere; }
+  .loop-item-caption { font-size: 12px; font-weight: 600; color: #c4b5fd; overflow-wrap: anywhere; }
   .flow-item-photo .giu-photo-img { max-height: 170px; }
   .loop-num {
     position: absolute;
     left: -21px;
-    background: #17171f;
-    color: #9ca3af;
-    font-size: 11px;
+    background: #1b1c1d;
+    color: #9aa0a6;
+    font-size: 12px;
     font-family: ui-monospace, monospace;
     padding: 1px 4px;
   }

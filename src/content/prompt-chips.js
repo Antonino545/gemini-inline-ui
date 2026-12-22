@@ -6,10 +6,10 @@
     return;
   }
 
-  // What the user picks in "+ Insert UI": `ask` is the request, `format` the block to use.
+  // What the user picks in the "Insert" menu: `ask` is the request, `format` the block to use.
   const CHIPS = [
     {
-      label: 'Visual / Interactive App',
+      label: 'App',
       ask:
         'Build a visual interactive app that shows this and lets me play with it. Design the view that makes the key idea clearest, custom-made if that is better.',
       format:
@@ -23,63 +23,63 @@
         '`chart` block {"type":"line|bar|pie|area|radar","title":"...","labels":[...],"datasets":[{"label":"...","data":[...]}]}; one unit per chart'
     },
     {
-      label: 'Dashboard / KPIs',
+      label: 'Dashboard',
       ask:
         'Answer with a dashboard: the few numbers that matter for my question and how far each is from its goal.',
       format:
         '`metrics` block {"title":"...","kpis":[{"label":"...","value":"...","sub":"..."}],"bars":[{"label":"...","value":80,"max":100}]}'
     },
     {
-      label: 'Diagram / Roadmap',
+      label: 'Diagram',
       ask:
         'Answer with a diagram: a flowchart or sequence for how something works, a gantt for anything with dates.',
       format:
-        '`mermaid` code block (flowchart, sequenceDiagram or gantt)'
+        'code block labelled `diagram`, not `mermaid`, with Mermaid code (flowchart, sequenceDiagram or gantt)'
     },
     {
-      label: 'Workflow / Steps',
+      label: 'Steps',
       ask:
         'Answer as a workflow: the steps in order, what each one needs and gives, and where it repeats or branches.',
       format:
         '`flow` block {"title":"...","steps":[{"title":"...","desc":"..."}]}'
     },
     {
-      label: 'Comparison Table',
+      label: 'Table',
       ask:
         'Answer with a comparison: pick the criteria that decide, one value per cell, then say which option suits whom.',
       format:
         '`table` block {"title":"...","columns":[...],"rows":[[...]]}'
     },
     {
-      label: 'Travel Itinerary',
+      label: 'Trip',
       ask:
         'Plan this trip day by day, with realistic times, places, costs and travel between them.',
       format:
         '`travel` block {"title":"...","destination":"...","duration":"5 days","budget":"...","days":[{"day":1,"title":"...","items":[{"time":"09:00","title":"...","type":"transport|stay|food|sight|activity","location":"...","cost":"...","note":"..."}]}],"checklist":["..."]}'
     },
     {
-      label: 'Recipe Card',
+      label: 'Recipe',
       ask:
         'Answer with a recipe: exact amounts, clear steps, timers where they help.',
       format:
         '`recipe` block {"title":"...","servings":4,"prepTime":"10 min","cookTime":"15 min","difficulty":"Medium","ingredients":[{"name":"...","amount":200,"unit":"g"}],"steps":[{"text":"...","timerSec":480}],"tips":["..."]}'
     },
     {
-      label: 'Network Graph',
+      label: 'Network',
       ask:
         'Answer with a graph of how the parts are connected, with a short label on each link saying why.',
       format:
         '`graph` block {"title":"...","layout":"dag","nodes":[{"id":"...","label":"..."}],"edges":[{"from":"...","to":"...","label":"..."}]}'
     },
     {
-      label: 'Math / Bode Plot',
+      label: 'Plot',
       ask:
         'Answer with a plot I can change: the parameters that matter as sliders, and one sentence on what each does to the curve.',
       format:
         '`plot` block {"title":"...","functions":[{"expr":"sin(a*x)*exp(-0.2*x)","label":"f(x)"}],"params":[{"name":"a","min":0.5,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} (or {"title":"Bode Plot","bode":{"zeros":[],"poles":[-1,-10],"gain":10}})'
     },
     {
-      label: 'Algorithm Trace',
+      label: 'Algorithm',
       ask:
         'Show the algorithm running step by step on a small example, with a note saying why each step happens.',
       format:
@@ -93,7 +93,7 @@
         '`flashcards` code block with a JSON array of [{ "front": "...", "back": "...", "tag": "..." }]'
     },
     {
-      label: 'Formula Sheet',
+      label: 'Formulas',
       ask:
         'Make a formula sheet: the key formulas, what each symbol means with its unit, and when the formula does not hold. Keep each note short.',
       format:
@@ -105,7 +105,7 @@
   // whatever form" can't undo the choice. The format is for users without the Skill.
   function chipDirective(chip) {
     return `@inline-ui ${chip.ask} If I wrote no question, use the topic of this chat. ` +
-      `Use this form: ${chip.format}. Do not generate an image, open Canvas or use a built-in widget.`;
+      `Use this form: ${chip.format}. Use it instead of a generated image, Canvas, an ASCII drawing or your own widgets.`;
   }
 
   // Picking the same choice twice adds it once.
@@ -221,16 +221,6 @@
     return new File([blob], name, { type: 'image/png' });
   }
 
-  // One document listener closes the chips menus on an outside click (not one per menu:
-  // the bar is rebuilt whenever Gemini re-renders its composer).
-  let menuCloserInstalled = false;
-  function ensureMenuCloser() {
-    if (menuCloserInstalled) return;
-    menuCloserInstalled = true;
-    document.addEventListener('click', () => {
-      document.querySelectorAll('[data-giu-chips-menu]').forEach((m) => m.classList.add('giu-hidden'));
-    });
-  }
 
   // Chips menus are moved to <body> when first opened, so they outlive the bar they belong
   // to; drop them whenever the bar is removed or rebuilt.
@@ -251,7 +241,8 @@
     btn.title = title;
 
     const menu = document.createElement('div');
-    menu.className = 'giu-menu giu-hidden';
+    const wide = items.length > 8; // three columns, or the list is taller than the window
+    menu.className = `giu-menu${wide ? ' giu-menu-wide' : ''} giu-hidden`;
 
     items.forEach((item) => {
       const opt = document.createElement('button');
@@ -266,21 +257,17 @@
       menu.appendChild(opt);
     });
 
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const willOpen = menu.classList.contains('giu-hidden');
-      document.querySelectorAll('.giu-menu').forEach((m) => m.classList.add('giu-hidden'));
-      if (willOpen) {
-        if (!menu.parentNode) document.body.appendChild(menu);
-        const r = btn.getBoundingClientRect();
-        menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 190))}px`;
-        menu.style.bottom = `${Math.max(8, window.innerHeight - r.top + 6)}px`;
-        menu.classList.remove('giu-hidden');
-      }
+    root.GeminiInlineUIMount.attachMenu(btn, menu, title, (r) => {
+      // Open on the side with more room, and scroll rather than run off the window.
+      const above = r.top - 14;
+      const below = window.innerHeight - r.bottom - 14;
+      const up = above >= below;
+      menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - (wide ? 296 : 190)))}px`;
+      menu.style.bottom = up ? `${window.innerHeight - r.top + 6}px` : 'auto';
+      menu.style.top = up ? 'auto' : `${r.bottom + 6}px`;
+      menu.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
     });
-
     menu.setAttribute('data-giu-chips-menu', '');
-    ensureMenuCloser();
     wrap.appendChild(btn);
     return { wrap, btn };
   }
@@ -358,15 +345,62 @@
 
   function getComposerText(input) {
     if (!input) return '';
-    return input.tagName === 'TEXTAREA' ? (input.value || '') : (input.textContent || '');
+    if (input.tagName === 'TEXTAREA') return input.value || '';
+    const read = (el) => {
+      let text = el.textContent || '';
+      const mentions = el.querySelectorAll ? Array.from(el.querySelectorAll(S.COMPOSER_MENTION)) : [];
+      mentions.forEach((m) => {
+        text = text.replace(m.textContent, () => `@${m.textContent.replace(/\uFEFF/g, '').trim().replace(/^@/, '')}`);
+      });
+      return text;
+    };
+    // One child per line: textContent alone would join the last word of a line to the next one.
+    const lines = Array.from(input.children || []);
+    return lines.length > 1 ? lines.map(read).join('\n') : read(input);
+  }
+
+  /** Icon names of the Gemini tools selected in the composer (Canvas, Deep Research...). */
+  function selectedTools() {
+    return Array.from(document.querySelectorAll(S.SELECTED_TOOL), (el) => {
+      const icon = el.querySelector(S.TOOL_ICON);
+      return (icon && icon.getAttribute('fonticon')) || 'unknown';
+    });
+  }
+
+  /** Shows on the chip whether Auto-UI is on, off, or paused by a selected Gemini tool. */
+  function renderAutoChip(btn, enabled, pausedBy) {
+    const intent = root.GeminiInlinePromptIntent;
+    const label = !enabled ? 'Auto-UI off' : pausedBy ? 'Auto-UI paused' : 'Auto-UI on';
+    if (btn.textContent !== label) btn.textContent = label;
+    btn.classList.toggle('giu-chip-active', enabled && !pausedBy);
+    btn.setAttribute('aria-pressed', String(enabled));
+    btn.title = enabled && pausedBy
+      ? `Paused while ${intent.toolName(pausedBy)} is selected, because it decides the form of the answer`
+      : 'Lets Gemini answer with widgets when they help. Quizzes, translations, emails, code and image requests are left alone';
   }
 
   let cachedBar = null;
-  let lastAutoUiEnabled = null;
+  let lastAutoUiState = null;
+
+  // When Gemini re-creates its text box (a new chat, a reply starting) it can land above our bar,
+  // which then sits under the text. Put the bar back on top.
+  function keepBarAbove(bar) {
+    const input = findComposerInput();
+    const anchor = input && (input.closest(S.COMPOSER_ANCHOR) || input.parentElement);
+    if (!anchor || !anchor.parentNode || !anchor.compareDocumentPosition) return;
+    const barIsBefore = anchor.compareDocumentPosition(bar) & 2; // DOCUMENT_POSITION_PRECEDING
+    if (bar.parentNode !== anchor.parentNode || !barIsBefore) {
+      anchor.parentNode.insertBefore(bar, anchor);
+    }
+  }
 
   function syncPromptChips(enabled, autoUiEnabled, onToggleAutoUi) {
     const nextAutoUi = Boolean(autoUiEnabled);
-    if (enabled && cachedBar && cachedBar.isConnected === true && lastAutoUiEnabled === nextAutoUi) {
+    const intent = root.GeminiInlinePromptIntent;
+    const pausedBy = enabled && nextAutoUi && intent ? intent.blockingTool(selectedTools()) : null;
+    const nextState = `${nextAutoUi}|${pausedBy || ''}`;
+    if (enabled && cachedBar && cachedBar.isConnected === true && lastAutoUiState === nextState) {
+      keepBarAbove(cachedBar);
       return;
     }
 
@@ -376,20 +410,17 @@
         existing.parentNode.removeChild(existing);
       }
       cachedBar = null;
-      lastAutoUiEnabled = null;
+      lastAutoUiState = null;
       removeChipMenus();
       return;
     }
 
     if (existing) {
       cachedBar = existing;
-      lastAutoUiEnabled = nextAutoUi;
+      keepBarAbove(existing);
+      lastAutoUiState = nextState;
       const autoBtn = existing.querySelector('.giu-auto-chip');
-      if (autoBtn) {
-        const label = nextAutoUi ? 'Auto-UI: ON' : 'Auto-UI: OFF';
-        if (autoBtn.textContent !== label) autoBtn.textContent = label;
-        autoBtn.classList.toggle('giu-chip-active', nextAutoUi);
-      }
+      if (autoBtn) renderAutoChip(autoBtn, nextAutoUi, pausedBy);
       return;
     }
 
@@ -409,19 +440,20 @@
     const bar = document.createElement('div');
     bar.id = BAR_ID;
     bar.className = 'giu-chips-bar';
+    bar.setAttribute('role', 'toolbar');
+    bar.setAttribute('aria-label', 'Gemini Inline UI');
 
     const autoBtn = document.createElement('button');
     autoBtn.type = 'button';
-    autoBtn.className = 'giu-chip giu-auto-chip' + (nextAutoUi ? ' giu-chip-active' : '');
-    autoBtn.textContent = nextAutoUi ? 'Auto-UI: ON' : 'Auto-UI: OFF';
-    autoBtn.title = 'Automatically append compact UI instructions based on your prompt';
+    autoBtn.className = 'giu-chip giu-auto-chip';
+    renderAutoChip(autoBtn, nextAutoUi, pausedBy);
     autoBtn.addEventListener('click', () => {
       if (onToggleAutoUi) onToggleAutoUi();
     });
     bar.appendChild(autoBtn);
 
     const { wrap: insertMenu } = createPillMenu(
-      '+ Insert UI',
+      'Insert',
       'Choose how Gemini should answer this message',
       CHIPS.map((chip) => ({
         label: chip.label,
@@ -435,7 +467,7 @@
 
     anchor.parentNode.insertBefore(bar, anchor);
     cachedBar = bar;
-    lastAutoUiEnabled = nextAutoUi;
+    lastAutoUiState = nextState;
   }
 
   let routerInstalled = false;
@@ -457,7 +489,7 @@
       const input = findComposerInput();
       if (!input) return;
       const text = getComposerText(input);
-      const directive = protocol.resolveAutoPromptDirective(text, settings);
+      const directive = protocol.resolveAutoPromptDirective(text, settings, selectedTools());
       if (directive) {
         insertDirective(directive);
       }
@@ -496,6 +528,7 @@
     CHIPS,
     chipDirective,
     insertIntoComposer: insertDirective,
+    getComposerText,
     syncPromptChips,
     installAutoRouter
   };

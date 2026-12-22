@@ -282,9 +282,9 @@
   ${BASE_DARK_CSS}
   body { padding: 14px; }
   .oi-card {
-    background: #161622;
-    border: 1px solid #2b2638;
-    border-radius: 14px;
+    background: #1b1c1d;
+    border: 1px solid #37393b;
+    border-radius: 12px;
     padding: 14px;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
   }
@@ -296,33 +296,34 @@
     margin-bottom: 10px;
     flex-wrap: wrap;
   }
-  .oi-title { font-size: 15px; font-weight: 600; color: #f4f4f8; margin: 0; }
-  .oi-sub { font-size: 12px; color: #8b8ca3; margin: 2px 0 0; }
+  .oi-title { font-size: 16px; font-weight: 600; color: #e3e3e3; margin: 0; }
+  .oi-sub { font-size: 12px; color: #9aa0a6; margin: 2px 0 0; }
   .oi-controls { display: flex; align-items: center; gap: 6px; }
   .oi-btn {
-    background: #1e1e2e; color: #d4d4e8; border: 1px solid #302c44;
-    border-radius: 7px; padding: 4px 9px; font-size: 11px; font-weight: 500;
+    background: #282a2c; color: #c4c7c5; border: 1px solid #37393b;
+    border-radius: 8px; padding: 4px 9px; font-size: 12px; font-weight: 500;
     cursor: pointer;
   }
-  .oi-btn:hover { background: #29293e; border-color: #4f46e5; }
+  .oi-btn:hover { background: #37393b; border-color: #4f46e5; }
   #graph-svg {
     width: 100%;
     height: 400px;
     display: block;
-    background: #0f0f17;
-    border: 1px solid #252236;
-    border-radius: 10px;
+    background: #131314;
+    border: 1px solid #37393b;
+    border-radius: 12px;
     cursor: grab;
   }
   #graph-svg:active { cursor: grabbing; }
+  #graph-svg [data-node]:focus-visible rect { stroke-width: 4px; }
   .oi-info {
     margin-top: 10px;
     padding: 9px 12px;
-    background: #11111a;
-    border: 1px solid #262338;
+    background: #1b1c1d;
+    border: 1px solid #37393b;
     border-radius: 8px;
     font-size: 12px;
-    color: #c7c7db;
+    color: #c4c7c5;
     min-height: 36px;
     display: flex;
     align-items: center;
@@ -330,7 +331,7 @@
     gap: 10px;
   }
   .oi-group-pill {
-    font-size: 11px;
+    font-size: 12px;
     padding: 2px 8px;
     border-radius: 999px;
     background: rgba(139, 92, 246, 0.18);
@@ -348,13 +349,11 @@
         <p class="oi-sub" id="graph-sub"></p>
       </div>
       <div class="oi-controls">
-        <button class="oi-btn" id="reset-btn" type="button">Reset View</button>
+        <button class="oi-btn" id="reset-btn" type="button">Reset view</button>
       </div>
     </div>
     <svg id="graph-svg"></svg>
-    <div class="oi-info" id="node-info">
-      <span>Drag nodes · Ctrl/⌘ + scroll to zoom · Click a node to inspect details</span>
-    </div>
+    <div class="oi-info" id="node-info" hidden></div>
   </div>
   <script>
     (function () {
@@ -403,10 +402,10 @@
 
       var nodes = spec.nodes.map(function (n) {
         var parts = String(n.label).split(/\\r?\\n|\\\\n|<br\\s*\\/?>/i);
-        var lines = graphWrap(parts[0], 150, titleSize).map(function (t) { return { text: t, size: 13, weight: 600, fill: '#ececf1', w: titleSize(t) }; });
+        var lines = graphWrap(parts[0], 150, titleSize).map(function (t) { return { text: t, size: 13, weight: 600, fill: '#e3e3e3', w: titleSize(t) }; });
         if (parts.length > 1) {
           graphWrap(parts.slice(1).join('\\n'), 150, noteSize).forEach(function (t) {
-            if (t) lines.push({ text: t, size: 11.5, weight: 400, fill: '#9ca3af', w: noteSize(t) });
+            if (t) lines.push({ text: t, size: 11.5, weight: 400, fill: '#9aa0a6', w: noteSize(t) });
           });
         }
         return Object.assign({}, n, {
@@ -438,7 +437,7 @@
         .attr('orient', 'auto')
         .append('path')
         .attr('d', 'M0,-4.5L10,0L0,4.5')
-        .attr('fill', '#8b8ca3');
+        .attr('fill', '#9aa0a6');
       var zoom = d3.zoom().scaleExtent([0.3, 4]).on('zoom', function (event) {
         g.attr('transform', event.transform);
       });
@@ -556,14 +555,16 @@
         .attr('stroke', '#5b5b78')
         .attr('stroke-width', 1.6)
         .attr('marker-end', 'url(#arrow)');
-      var node = nodeLayer.selectAll('g').data(nodes).join('g').style('cursor', 'pointer');
+      var node = nodeLayer.selectAll('g').data(nodes).join('g').style('cursor', 'pointer')
+        .attr('data-node', function (d) { return d.id; })
+        .attr('aria-label', function (d) { return d.label + (d.info ? ': ' + d.info : ''); });
       node.append('rect')
         .attr('x', function (d) { return -d.w / 2; })
         .attr('y', function (d) { return -d.h / 2; })
         .attr('width', function (d) { return d.w; })
         .attr('height', function (d) { return d.h; })
         .attr('rx', 10)
-        .attr('fill', '#1b1b29')
+        .attr('fill', '#282a2c')
         .attr('stroke', function (d) { return colorForGroup(d.group); })
         .attr('stroke-width', 2);
       node.each(function (d) {
@@ -586,7 +587,7 @@
         .attr('width', function (d) { return d.lw; })
         .attr('height', function (d) { return d.lh; })
         .attr('rx', 4)
-        .attr('fill', '#0f0f17');
+        .attr('fill', '#131314');
       label.each(function (d) {
         var el = d3.select(this);
         d.lines.forEach(function (text, i) {
@@ -594,7 +595,7 @@
             .attr('text-anchor', 'middle')
             .attr('y', -d.lh / 2 + 2 + 14 * i + 10.5)
             .attr('font-size', 11)
-            .attr('fill', '#b4b4c8');
+            .attr('fill', '#9aa0a6');
         });
       });
 
@@ -664,6 +665,7 @@
 
       var infoEl = document.getElementById('node-info');
       node.on('click', function (_, d) {
+        infoEl.hidden = false;
         infoEl.textContent = '';
         var left = document.createElement('span');
         left.textContent = d.label.replace(/\\s*(?:\\r?\\n|\\\\n|<br\\s*\\/?>)\\s*/gi, ' ') + (d.info ? ': ' + d.info : '');
