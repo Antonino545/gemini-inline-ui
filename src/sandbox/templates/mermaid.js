@@ -12,52 +12,52 @@
   // looks far cleaner than Mermaid's built-in "dark" theme with a few overrides.
   const THEME_VARIABLES = {
     darkMode: true,
-    background: '#11111a',
+    background: '#1b1c1d',
     fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
     fontSize: '14px',
-    primaryColor: '#1e1b2e',
-    primaryTextColor: '#ececf1',
-    primaryBorderColor: '#8b5cf6',
+    primaryColor: '#282a2c',
+    primaryTextColor: '#e3e3e3',
+    primaryBorderColor: '#4a4d50',
     secondaryColor: '#16232f',
-    secondaryTextColor: '#ececf1',
+    secondaryTextColor: '#e3e3e3',
     secondaryBorderColor: '#38bdf8',
-    tertiaryColor: '#17171f',
-    tertiaryTextColor: '#ececf1',
-    tertiaryBorderColor: '#3b3b54',
-    lineColor: '#8b8ca3',
-    textColor: '#ececf1',
-    mainBkg: '#1e1b2e',
-    nodeBorder: '#8b5cf6',
-    nodeTextColor: '#ececf1',
-    clusterBkg: '#15151f',
-    clusterBorder: '#3b3b54',
-    titleColor: '#c4b5fd',
-    edgeLabelBackground: '#11111a',
-    noteBkgColor: '#262338',
-    noteTextColor: '#ececf1',
-    noteBorderColor: '#8b5cf6',
-    actorBkg: '#1e1b2e',
-    actorBorder: '#8b5cf6',
-    actorTextColor: '#ececf1',
-    signalColor: '#8b8ca3',
-    signalTextColor: '#ececf1',
+    tertiaryColor: '#1b1c1d',
+    tertiaryTextColor: '#e3e3e3',
+    tertiaryBorderColor: '#4a4d50',
+    lineColor: '#9aa0a6',
+    textColor: '#e3e3e3',
+    mainBkg: '#282a2c',
+    nodeBorder: '#4a4d50',
+    nodeTextColor: '#e3e3e3',
+    clusterBkg: '#1b1c1d',
+    clusterBorder: '#4a4d50',
+    titleColor: '#e3e3e3',
+    edgeLabelBackground: '#1b1c1d',
+    noteBkgColor: '#37393b',
+    noteTextColor: '#e3e3e3',
+    noteBorderColor: '#4a4d50',
+    actorBkg: '#282a2c',
+    actorBorder: '#4a4d50',
+    actorTextColor: '#e3e3e3',
+    signalColor: '#9aa0a6',
+    signalTextColor: '#e3e3e3',
     // Gantt: the base theme falls back to white bands and light grey grid lines.
-    sectionBkgColor: '#1e1b2e',
+    sectionBkgColor: '#282a2c',
     sectionBkgColor2: '#16232f',
-    altSectionBkgColor: '#11111a',
-    gridColor: '#2f2f45',
-    excludeBkgColor: '#17171f',
+    altSectionBkgColor: '#1b1c1d',
+    gridColor: '#37393b',
+    excludeBkgColor: '#1b1c1d',
     taskBkgColor: '#3b2f63',
     taskBorderColor: '#8b5cf6',
-    taskTextColor: '#ececf1',
-    taskTextLightColor: '#ececf1',
-    taskTextDarkColor: '#ececf1',
-    taskTextOutsideColor: '#ececf1',
+    taskTextColor: '#e3e3e3',
+    taskTextLightColor: '#e3e3e3',
+    taskTextDarkColor: '#e3e3e3',
+    taskTextOutsideColor: '#e3e3e3',
     taskTextClickableColor: '#c4b5fd',
     activeTaskBkgColor: '#1f3350',
     activeTaskBorderColor: '#38bdf8',
-    doneTaskBkgColor: '#262338',
-    doneTaskBorderColor: '#3b3b54',
+    doneTaskBkgColor: '#37393b',
+    doneTaskBorderColor: '#4a4d50',
     critBkgColor: '#5c2430',
     critBorderColor: '#f87171',
     todayLineColor: '#f87171'
@@ -279,7 +279,7 @@
       purple: ['#3b2f63', '#8b5cf6'], cyan: ['#15394a', '#22d3ee'], green: ['#143d30', '#34d399'],
       yellow: ['#4a3812', '#fbbf24'], pink: ['#4d2140', '#f472b6'], blue: ['#1f3350', '#3b82f6'],
       red: ['#4a1f28', '#f87171'], orange: ['#4a2a14', '#fb923c'], teal: ['#123f3d', '#2dd4bf'],
-      gray: ['#2a2a38', '#9ca3af']
+      gray: ['#37393b', '#9aa0a6']
     };
     const ALIAS = { violet: 'purple', amber: 'yellow', grey: 'gray' };
     const rules = [];
@@ -402,6 +402,7 @@
     }
 
     // Dates that would overlap the one before are left out.
+    const edge = svg.getBoundingClientRect().right;
     const axes = svg.querySelectorAll('.grid');
     const offsetOf = function (axis) { return axis.transform.baseVal.length ? axis.transform.baseVal.getItem(0).matrix.f : 0; };
     Array.prototype.forEach.call(axes, function (axis, i) {
@@ -409,7 +410,11 @@
       let lastRight = -Infinity;
       Array.prototype.forEach.call(axis.querySelectorAll('.tick text'), function (t) {
         if (onTop) t.style.transform = 'translateY(-10px)'; // off the first bar
-        const r = t.getBoundingClientRect();
+        let r = t.getBoundingClientRect();
+        if (r.right > edge) { // the last date would be cut off
+          t.style.textAnchor = 'end';
+          r = t.getBoundingClientRect();
+        }
         if (r.left < lastRight + 8) t.style.display = 'none';
         else lastRight = r.right;
       });
@@ -519,48 +524,46 @@
   ${BASE_DARK_CSS}
   body { padding: 12px; }
   .mermaid-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap; }
-  .mermaid-hint { font-size: 12px; color: #8b8ca3; }
   .mermaid-btns { display: flex; gap: 6px; flex-wrap: wrap; }
   .mermaid-btns button {
-    background: #1a1a28; color: #ececf1; border: 1px solid #2f2f45;
-    border-radius: 7px; padding: 5px 10px; font-size: 12px; cursor: pointer; font-family: inherit;
+    background: #282a2c; color: #e3e3e3; border: 1px solid #37393b;
+    border-radius: 8px; padding: 5px 10px; font-size: 12px; cursor: pointer; font-family: inherit;
   }
-  .mermaid-btns button:hover { background: #26263b; }
+  .mermaid-btns button:hover { background: #37393b; }
   .mermaid-btns button.active { border-color: #8b5cf6; background: #251e3e; }
   #viewport {
     width: 100%; height: 320px; overflow: hidden; position: relative;
-    background: #11111a; border: 1px solid #26263a; border-radius: 10px; cursor: grab;
+    background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px; cursor: grab;
     transition: height 150ms ease;
   }
   #viewport:active { cursor: grabbing; }
   #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   #stage svg { display: block; max-width: none !important; }
   /* Mermaid draws gantt grid lines in the text colour, ignoring gridColor. */
-  #stage .grid .tick line { stroke: #2f2f45; }
-  #stage .gantt-today { fill: #f87171; font-size: 11px; font-weight: 600; }
+  #stage .grid .tick line { stroke: #37393b; }
+  #stage .gantt-today { fill: #f87171; font-size: 12px; font-weight: 600; }
   #stage .grid .tick text { font-size: calc(12px * var(--gantt-text, 1)); }
-  .gantt-title { color: #c4b5fd; font-size: 16px; font-weight: 600; margin-bottom: 6px; overflow-wrap: anywhere; }
-  .gantt-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 8px; font-size: 12px; color: #d4d4e8; }
+  .gantt-title { color: #e3e3e3; font-size: 16px; font-weight: 600; margin-bottom: 6px; overflow-wrap: anywhere; }
+  .gantt-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 8px; font-size: 12px; color: #c4c7c5; }
   .gantt-legend-item { display: inline-flex; align-items: center; gap: 6px; }
   .gantt-legend-item i { width: 10px; height: 10px; border-radius: 3px; }
   .gantt-chips { display: none; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  .gantt-chip { background: #161622; color: #d4d4e8; border-left: 3px solid #8b5cf6; border-radius: 6px; padding: 4px 10px; font-size: 12px; }
-  .gantt-more { background: #1a1a28; color: #d4d4e8; border: 1px solid #2f2f45; border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
-  .gantt-chip b { color: #f4f4f8; }
+  .gantt-chip { background: #1b1c1d; color: #c4c7c5; border-left: 3px solid #8b5cf6; border-radius: 8px; padding: 4px 10px; font-size: 12px; }
+  .gantt-more { background: #282a2c; color: #c4c7c5; border: 1px solid #37393b; border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .gantt-chip b { color: #e3e3e3; }
   .gantt-tip {
     position: absolute; display: none; z-index: 2; pointer-events: none; max-width: 260px;
-    background: #1b1b29; color: #d4d4e8; border: 1px solid #8b5cf6; border-radius: 8px; padding: 8px 10px; font-size: 12px;
+    background: #282a2c; color: #c4c7c5; border: 1px solid #8b5cf6; border-radius: 8px; padding: 8px 10px; font-size: 12px;
   }
   ${T.PLAN_CSS}
-  .gantt-tip-name { color: #f4f4f8; font-weight: 600; }
-  .gantt-tip-status { color: #f4f4f8; margin-top: 2px; }
+  .gantt-tip-name { color: #e3e3e3; font-weight: 600; }
+  .gantt-tip-status { color: #e3e3e3; margin-top: 2px; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js" integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2" crossorigin="anonymous"></script>
   ${T.WHEEL_ZOOM_JS}
 </head>
 <body data-giu-fit>
   <div class="mermaid-bar">
-    <span class="mermaid-hint">Ctrl/&#8984; + scroll to zoom &middot; Drag to pan &middot; Double-click to fit</span>
     <div class="mermaid-btns">
       <button id="zoom-out-btn" title="Zoom out">&minus;</button>
       <button id="zoom-in-btn" title="Zoom in">+</button>
@@ -572,7 +575,7 @@
   <div class="gantt-chips" id="gantt-chips"></div>
   <div class="plan-tabs" id="plan-tabs"></div>
   <div class="plan-view" id="plan-view"></div>
-  <div id="viewport"><div id="stage"></div></div>
+  <div id="viewport" title="Drag to pan. Double-click to fit."><div id="stage"></div></div>
   <script>
     (async function () {
       if (!window.mermaid) {

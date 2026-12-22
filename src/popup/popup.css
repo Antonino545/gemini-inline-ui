@@ -25,114 +25,202 @@ body * {
   word-spacing: var(--giu-word-spacing, normal) !important;
 }
 
+:root {
+  color-scheme: dark;
+  --bg: #131314;
+  --surface: #1b1c1d;
+  --line: #37393b;
+  --text: #e3e3e3;
+  --muted: #9aa0a6;
+  --off: #4a4d50;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --error: #f87171;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #f4f5f6;
+    --surface: #ffffff;
+    --line: #dcdee0;
+    --text: #1f1f1f;
+    --muted: #5f6368;
+    --off: #bdc1c6;
+    --ok: #059669;
+    --warn: #b45309;
+    --error: #dc2626;
+  }
+}
+
 body {
   margin: 0;
-  width: 320px;
-  background: #0d0d12;
-  color: #ececf1;
+  width: 340px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .popup-shell {
-  padding: 16px;
+  padding: 12px 14px 8px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .popup-header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  border-bottom: 1px solid #242134;
-  padding-bottom: 12px;
+  gap: 8px;
 }
 
 .popup-logo {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   flex-shrink: 0;
-  display: block;
 }
 
 .popup-header h1 {
+  flex: 1;
   margin: 0;
   font-size: 14px;
   font-weight: 600;
 }
 
 .subtitle {
-  margin: 2px 0 0;
-  font-size: 11px;
-  color: #8b8ca3;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
 }
 
-.toggles {
+.health {
+  display: flex;
+  flex-wrap: wrap; /* wide fonts: the button drops below the text */
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.health-dot {
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--level, var(--off));
+}
+
+.health[hidden] { display: none; }
+.health[data-level="ok"] { --level: var(--ok); }
+.health[data-level="warn"] { --level: var(--warn); }
+.health[data-level="error"] { --level: var(--error); }
+
+.health-text {
+  flex: 1 1 140px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 1px;
 }
 
-.toggle-row {
+.health-text strong { font-weight: 600; }
+.health-text span { font-size: 11.5px; color: var(--muted); }
+
+.small-btn {
+  flex-shrink: 0;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.small-btn:hover { border-color: var(--giu-accent, #8b5cf6); }
+
+/* One flat list with a line between groups: Chrome cuts a popup off at 600px. */
+.group + .group {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  margin-top: -4px;
+}
+
+.row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  font-size: 12.5px;
-  color: #d7d7e6;
+  gap: 12px;
+  min-height: 32px;
+  padding: 2px 0;
   cursor: pointer;
 }
 
-.toggle-row select {
-  background: #1b1b29;
-  color: #d7d7e6;
-  border: 1px solid #2b2638;
-  border-radius: 6px;
+.row-static { cursor: default; }
+
+.row select {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
   padding: 3px 6px;
   font-size: 12px;
-  font-family: inherit;
 }
 
-.toggle-row select:focus {
-  outline: none;
-  border-color: var(--giu-accent, #8b5cf6);
-}
-
-.toggle-row input[type="checkbox"] {
-  accent-color: var(--giu-accent, #8b5cf6);
-  width: 16px;
-  height: 16px;
+/* A checkbox drawn as a switch: it stays a real checkbox for the keyboard and screen readers. */
+.switch {
+  appearance: none;
+  flex-shrink: 0;
+  width: 30px;
+  height: 18px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--off);
+  position: relative;
   cursor: pointer;
+  transition: background-color 140ms ease;
 }
 
-.toggle-row-palette {
-  cursor: default;
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 140ms ease;
+}
+
+.switch:checked { background: var(--giu-accent, #8b5cf6); }
+.switch:checked::after { transform: translateX(12px); }
+
+:focus-visible {
+  outline: 2px solid var(--giu-accent, #8b5cf6);
+  outline-offset: 2px;
 }
 
 .palette-swatches {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 
 .swatch-btn {
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  border: 2px solid transparent;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 0;
   padding: 0;
   cursor: pointer;
-  transition: transform 120ms ease, box-shadow 120ms ease;
 }
 
-.swatch-btn:hover {
-  transform: scale(1.1);
-}
-
-.swatch-btn.active {
-  border-color: #ffffff;
-  box-shadow: 0 0 0 2px var(--giu-accent, #8b5cf6);
-}
+.swatch-btn.active { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--giu-accent, #8b5cf6); }
 
 .swatch-violet { background: linear-gradient(135deg, #8b5cf6, #22d3ee); }
 .swatch-ocean { background: linear-gradient(135deg, #3b82f6, #2dd4bf); }
@@ -143,22 +231,21 @@ body {
 
 .update-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin: 0 0 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
+  gap: 8px 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
   border: 1px solid var(--giu-accent, #8b5cf6);
-  background: rgba(139, 92, 246, 0.12);
+  background: var(--surface);
   font-size: 12px;
-  line-height: 1.4;
 }
 
-.update-banner[hidden] {
-  display: none;
-}
+.update-banner[hidden] { display: none; }
 
 .update-text {
+  flex: 1 1 170px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -166,16 +253,14 @@ body {
 
 .update-link {
   flex-shrink: 0;
-  padding: 6px 12px;
-  border-radius: 999px;
+  padding: 4px 10px;
+  border-radius: 8px;
   background: var(--giu-accent, #8b5cf6);
   color: #ffffff;
   font-weight: 600;
   text-decoration: none;
 }
 
-.hint {
-  margin: 10px 0 0;
-  font-size: 11px;
-  opacity: 0.6;
+@media (prefers-reduced-motion: reduce) {
+  .switch, .switch::after { transition: none; }
 }

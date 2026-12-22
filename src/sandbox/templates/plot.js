@@ -7,6 +7,18 @@
   }
   const { BASE_DARK_CSS } = T;
 
+  // Round axis values (1, 2, 2.5 or 5 times a power of ten) inside a range, already printed.
+  function niceTicks(min, max, count) {
+    var rough = (max - min) / count, power = Math.pow(10, Math.floor(Math.log10(rough)));
+    var step = [1, 2, 2.5, 5, 10].map(function (m) { return m * power; }).find(function (s) { return s >= rough * 0.75; }) || rough;
+    var digits = Math.max(0, Math.min(6, -Math.floor(Math.log10(step)) + (/^25/.test(String(step).replace(/[^1-9]/g, '')) ? 1 : 0)));
+    var out = [];
+    for (var i = Math.ceil(min / step - 1e-9); i * step <= max + step * 1e-9; i += 1) {
+      out.push({ value: i * step, text: (i * step || 0).toFixed(digits) });
+    }
+    return out;
+  }
+
   function buildPlotHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
     return `<!DOCTYPE html>
@@ -18,37 +30,37 @@
   ${BASE_DARK_CSS}
   body { padding: 14px; }
   .pl-card {
-    background: #161622; border: 1px solid #2b2638; border-radius: 14px;
+    background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px;
     padding: 16px; max-width: 100%; overflow: hidden;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
   }
   .pl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
-  .pl-title { font-size: 15px; font-weight: 600; color: #f4f4f8; margin: 0; overflow-wrap: anywhere; }
-  .pl-sub { font-size: 12px; color: #8b8ca3; margin: 3px 0 0; overflow-wrap: anywhere; }
+  .pl-title { font-size: 16px; font-weight: 600; color: #e3e3e3; margin: 0; overflow-wrap: anywhere; }
+  .pl-sub { font-size: 12px; color: #9aa0a6; margin: 3px 0 0; overflow-wrap: anywhere; }
   .pl-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .pl-btn {
-    background: #1e1e2e; color: #d4d4e8; border: 1px solid #302c44;
-    border-radius: 7px; padding: 4px 9px; font-size: 11px; font-weight: 500; cursor: pointer;
+    background: #282a2c; color: #c4c7c5; border: 1px solid #37393b;
+    border-radius: 8px; padding: 4px 9px; font-size: 12px; font-weight: 500; cursor: pointer;
   }
-  .pl-btn:hover { background: #29293e; border-color: #4f46e5; }
+  .pl-btn:hover { background: #37393b; border-color: #4f46e5; }
   .pl-btn.active { background: rgba(139, 92, 246, 0.24); border-color: #8b5cf6; color: #ede9fe; }
   .pl-params {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 10px; margin-bottom: 12px; padding: 10px 12px;
-    background: #12121c; border: 1px solid #262338; border-radius: 10px;
+    background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px;
   }
-  .pl-param { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #d4d4e8; }
+  .pl-param { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #c4c7c5; }
   .pl-param-row { display: flex; justify-content: space-between; font-family: ui-monospace, monospace; }
   .pl-param input[type="range"] { width: 100%; accent-color: #8b5cf6; cursor: pointer; }
-  .pl-canvas-wrap { position: relative; width: 100%; height: 320px; background: #0f0f17; border: 1px solid #262338; border-radius: 10px; overflow: hidden; }
+  .pl-canvas-wrap { position: relative; width: 100%; height: 320px; background: #131314; border: 1px solid #37393b; border-radius: 12px; overflow: hidden; }
   .pl-canvas-wrap.bode { height: 360px; }
   canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
   .pl-readout {
     display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
-    margin-top: 10px; font-size: 12px; color: #a1a1b5; font-family: ui-monospace, monospace;
+    margin-top: 10px; font-size: 12px; color: #9aa0a6; font-family: ui-monospace, monospace;
   }
   .pl-legend { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-  .pl-leg-item { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #e2e2ee; }
+  .pl-leg-item { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #e3e3e3; }
   .pl-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 </style>
 </head>
@@ -332,7 +344,7 @@
         canvas.height = h * dpr;
         var ctx = canvas.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.fillStyle = '#0f0f17';
+        ctx.fillStyle = '#131314';
         ctx.fillRect(0, 0, w, h);
 
         if (spec.mode === 'bode') {
@@ -341,6 +353,8 @@
           drawFn(ctx, w, h);
         }
       }
+
+      ${niceTicks.toString()}
 
       function drawFn(ctx, w, h) {
         var padL = 48, padR = 16, padT = 16, padB = 28;
@@ -374,6 +388,23 @@
           });
           if (!Number.isFinite(yMin) || yMin === yMax) { yMin = -5; yMax = 5; }
           var span = yMax - yMin;
+          // The derivative counts too, unless it is so steep that it would flatten the function.
+          if (showDeriv) {
+            var dMin = Infinity, dMax = -Infinity, step = (xMax - xMin) / samples;
+            allSeries.forEach(function (s) {
+              for (var k = 1; k < s.pts.length; k += 1) {
+                if (s.pts[k].y === null || s.pts[k - 1].y === null) continue;
+                var slope = (s.pts[k].y - s.pts[k - 1].y) / step;
+                dMin = Math.min(dMin, slope);
+                dMax = Math.max(dMax, slope);
+              }
+            });
+            if (Math.max(yMax, dMax) - Math.min(yMin, dMin) <= span * 4) {
+              yMin = Math.min(yMin, dMin);
+              yMax = Math.max(yMax, dMax);
+              span = yMax - yMin;
+            }
+          }
           yMin -= span * 0.12;
           yMax += span * 0.12;
         }
@@ -382,28 +413,29 @@
         function toPy(y) { return padT + ph - ((y - yMin) / (yMax - yMin)) * ph; }
 
         // Grid & Axes
-        ctx.strokeStyle = '#1e2030';
+        ctx.strokeStyle = '#282a2c';
         ctx.lineWidth = 1;
-        ctx.font = '11px ui-monospace, monospace';
-        ctx.fillStyle = '#8b8ca3';
-        for (var gi = 0; gi <= 4; gi += 1) {
-          var gy = padT + (gi / 4) * ph;
-          var yVal = yMax - (gi / 4) * (yMax - yMin);
+        ctx.font = '12px ui-monospace, monospace';
+        ctx.fillStyle = '#9aa0a6';
+        niceTicks(yMin, yMax, 5).forEach(function (t) {
+          var gy = toPy(t.value);
           ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(w - padR, gy); ctx.stroke();
-          ctx.fillText(yVal.toFixed(1), 6, gy + 4);
-        }
-        for (var gx = 0; gx <= 4; gx += 1) {
-          var px = padL + (gx / 4) * pw;
-          var xVal = xMin + (gx / 4) * (xMax - xMin);
+          ctx.textAlign = 'right';
+          ctx.fillText(t.text, padL - 8, gy + 4);
+        });
+        niceTicks(xMin, xMax, 5).forEach(function (t) {
+          var px = toPx(t.value);
           ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, h - padB); ctx.stroke();
-          ctx.fillText(xVal.toFixed(1), px - 12, h - 8);
-        }
+          ctx.textAlign = 'center';
+          ctx.fillText(t.text, px, h - 8);
+        });
+        ctx.textAlign = 'left';
         if (yMin <= 0 && yMax >= 0) {
-          ctx.strokeStyle = '#3b3e54';
+          ctx.strokeStyle = '#4a4d50';
           ctx.beginPath(); ctx.moveTo(padL, toPy(0)); ctx.lineTo(w - padR, toPy(0)); ctx.stroke();
         }
         if (xMin <= 0 && xMax >= 0) {
-          ctx.strokeStyle = '#3b3e54';
+          ctx.strokeStyle = '#4a4d50';
           ctx.beginPath(); ctx.moveTo(toPx(0), padT); ctx.lineTo(toPx(0), h - padB); ctx.stroke();
         }
 
@@ -438,7 +470,9 @@
           }
         }
 
-        // Plot functions and optional derivatives
+        // Plot functions and optional derivatives, never over the axis labels
+        ctx.save();
+        ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
         allSeries.forEach(function (s) {
           ctx.strokeStyle = s.color;
           ctx.lineWidth = 2.2;
@@ -471,6 +505,7 @@
             ctx.restore();
           }
         });
+        ctx.restore();
 
         // Legend
         legendEl.textContent = '';
@@ -540,10 +575,10 @@
         var phTop = padT + ph + gap;
         function toPhY(deg) { return phTop + ph - ((deg - (-180)) / 360) * ph; }
 
-        ctx.strokeStyle = '#1e2030';
+        ctx.strokeStyle = '#282a2c';
         ctx.lineWidth = 1;
-        ctx.font = '10.5px ui-monospace, monospace';
-        ctx.fillStyle = '#8b8ca3';
+        ctx.font = '12px ui-monospace, monospace';
+        ctx.fillStyle = '#9aa0a6';
         for (var d = Math.ceil(logMin); d <= Math.floor(logMax); d += 1) {
           var gx = toPx(d);
           ctx.beginPath(); ctx.moveTo(gx, padT); ctx.lineTo(gx, phTop + ph); ctx.stroke();
@@ -551,7 +586,7 @@
         }
         // Magnitude 0 dB line
         if (dbMin <= 0 && dbMax >= 0) {
-          ctx.strokeStyle = '#3b3e54';
+          ctx.strokeStyle = '#4a4d50';
           ctx.beginPath(); ctx.moveTo(padL, toMagY(0)); ctx.lineTo(w - padR, toMagY(0)); ctx.stroke();
         }
         ctx.fillText(dbMax + ' dB', 4, padT + 10);
@@ -621,5 +656,6 @@
 </html>`;
   }
 
+  T.niceTicks = niceTicks;
   T.buildPlotHtml = buildPlotHtml;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -18,52 +18,52 @@
   ${BASE_DARK_CSS}
   body { padding: 14px; }
   .q-shell {
-    background: #161622; border: 1px solid #2b2638; border-radius: 14px;
+    background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px;
     padding: 16px; width: 100%; max-width: 680px; margin: 0 auto; overflow: hidden;
     display: flex; flex-direction: column; gap: 12px;
   }
   .q-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .q-title { font-size: 15px; font-weight: 600; color: #f4f4f8; margin: 0; overflow-wrap: anywhere; }
-  .q-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #a1a1b5; }
-  .q-pill { padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #1e1e2e; border: 1px solid #302c44; color: #ddd6fe; }
-  .q-pill.score { color: #34d399; border-color: rgba(52,211,153,0.35); }
-  .q-track { width: 100%; height: 6px; border-radius: 999px; background: #1f1f2e; overflow: hidden; }
-  .q-fill { height: 100%; background: linear-gradient(90deg, #8b5cf6, #22d3ee); transition: width 200ms ease; }
-  .q-prompt { font-size: 15px; font-weight: 600; color: #f4f4f8; line-height: 1.45; overflow-wrap: anywhere; }
+  .q-title { font-size: 16px; font-weight: 600; color: #e3e3e3; margin: 0; overflow-wrap: anywhere; }
+  .q-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9aa0a6; }
+  .q-pill { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; background: #282a2c; color: #c4c7c5; }
+  .q-pill.score { padding: 0; background: none; color: #e3e3e3; font-weight: 600; }
+  .q-track { width: 100%; height: 6px; border-radius: 999px; background: #282a2c; overflow: hidden; }
+  .q-fill { height: 100%; background: #8b5cf6; transition: width 200ms ease; }
+  .q-prompt { font-size: 16px; font-weight: 600; color: #e3e3e3; line-height: 1.45; overflow-wrap: anywhere; }
   .q-opts { display: flex; flex-direction: column; gap: 8px; }
   .q-opt {
-    text-align: left; width: 100%; padding: 10px 12px; border-radius: 9px;
-    background: #1b1b29; border: 1px solid #302c44; color: #e5e7eb;
-    font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 10px;
+    text-align: left; width: 100%; padding: 10px 12px; border-radius: 8px;
+    background: transparent; border: 1px solid #4a4d50; color: #e3e3e3;
+    font-size: 14px; cursor: pointer; display: flex; align-items: center; gap: 10px;
     transition: background 120ms ease, border-color 120ms ease; overflow-wrap: anywhere;
   }
-  .q-opt:hover:not(:disabled) { background: #242438; border-color: #6366f1; }
+  .q-opt:hover:not(:disabled) { background: #1b1c1d; border-color: #8b5cf6; }
   .q-opt.selected { border-color: #8b5cf6; background: rgba(139,92,246,0.16); }
   .q-opt.correct { border-color: #10b981; background: rgba(16,185,129,0.16); color: #d1fae5; }
   .q-opt.wrong { border-color: #ef4444; background: rgba(239,68,68,0.16); color: #fee2e2; }
   .q-input-row { display: flex; gap: 8px; flex-wrap: wrap; }
   .q-input {
-    flex: 1; min-width: 180px; background: #0f0f17; color: #ececf1;
-    border: 1px solid #302c44; border-radius: 8px; padding: 9px 12px; font-size: 13px; outline: none;
+    flex: 1; min-width: 180px; background: #131314; color: #e3e3e3;
+    border: 1px solid #37393b; border-radius: 8px; padding: 9px 12px; font-size: 13px; outline: none;
   }
   .q-input:focus { border-color: #8b5cf6; }
   .q-exp {
-    padding: 10px 12px; border-radius: 9px; font-size: 12.5px; line-height: 1.45;
-    background: #121420; border: 1px solid #2b324a; color: #cbd5e1; overflow-wrap: anywhere;
+    padding: 10px 12px; border-radius: 8px; font-size: 13px; line-height: 1.45;
+    background: #1b1c1d; border: 1px solid #37393b; color: #c4c7c5; overflow-wrap: anywhere;
   }
   .q-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .q-btn {
-    background: #1e1e2e; color: #ececf1; border: 1px solid #302c44;
-    border-radius: 8px; padding: 7px 13px; font-size: 12.5px; font-weight: 500; cursor: pointer;
+    background: #282a2c; color: #e3e3e3; border: 1px solid #37393b;
+    border-radius: 8px; padding: 7px 13px; font-size: 13px; font-weight: 500; cursor: pointer;
   }
-  .q-btn:hover { background: #2a2a40; }
+  .q-btn:hover { background: #37393b; }
   .q-btn.primary { background: rgba(139,92,246,0.24); border-color: #8b5cf6; color: #ede9fe; }
   .q-summary { text-align: center; padding: 14px 8px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
-  .q-big { font-size: 28px; font-weight: 700; color: #34d399; }
+  .q-big { font-size: 20px; font-weight: 700; color: #34d399; }
 </style>
 ${KATEX_HEAD}
 </head>
-<body>
+<body data-giu-fit>
   <div class="q-shell" id="q-root"></div>
   ${KATEX_RENDER_JS}
   <script>
@@ -143,7 +143,7 @@ ${KATEX_HEAD}
           big.textContent = score + ' / ' + activeSet.length;
           var sub = document.createElement('div');
           sub.style.fontSize = '13px';
-          sub.style.color = '#a1a1b5';
+          sub.style.color = '#9aa0a6';
           sub.textContent = (wrongList.length === 0 ? 'Perfect score!' : (wrongList.length + ' question(s) to review.')) +
             (best !== null && activeSet.length === spec.questions.length ? '  Best: ' + best + ' / ' + spec.questions.length : '');
           var btns = document.createElement('div');
@@ -286,6 +286,7 @@ ${KATEX_HEAD}
           var input = document.createElement('input');
           input.className = 'q-input';
           input.type = 'text';
+          input.setAttribute('aria-label', item.hint ? 'Your answer. Hint: ' + item.hint : 'Your answer');
           input.placeholder = item.hint ? ('Hint: ' + item.hint) : 'Type your answer...';
           var submitBtn = document.createElement('button');
           submitBtn.className = 'q-btn primary';

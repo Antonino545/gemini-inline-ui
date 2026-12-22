@@ -9,12 +9,13 @@
       .replace(/\u2029/g, '\\u2029');
   }
 
-  // Loaded on demand inside the widget when the user exports a PNG. Pinned + SRI like the
-  // template libraries; bump both together (see CLAUDE.md for the hash command).
+  // Loaded on demand inside the widget when the user exports a PNG. The bundled copy is used
+  // (vendorBase); the pinned CDN address is what scripts/vendor.mjs downloads and checks.
   const HTML_TO_IMAGE_URL = 'https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js';
   const HTML_TO_IMAGE_SRI = 'sha384-Tha/42qsYmpYmQ07pX+nJzkKumO0BzKJxK/uzVc7xyBQxVCUgQBhQIG8L7vXK+9C';
 
-  function getShimScript(instanceId, savedState) {
+  function getShimScript(instanceId, savedState, vendorBase) {
+    const exporterUrl = vendorBase ? `${vendorBase}html-to-image.js` : HTML_TO_IMAGE_URL;
     const safeId = JSON.stringify(String(instanceId || ''));
     const safeState = scriptSafeJson(savedState || null);
     return `<script>
@@ -336,18 +337,25 @@
   function withHtmlToImage(onReady, onError) {
     if (window.htmlToImage) return onReady();
     var s = document.createElement('script');
-    s.src = ${JSON.stringify(HTML_TO_IMAGE_URL)};
+    s.src = ${scriptSafeJson(exporterUrl)};${vendorBase ? '' : `
     s.integrity = ${JSON.stringify(HTML_TO_IMAGE_SRI)};
-    s.crossOrigin = 'anonymous';
+    s.crossOrigin = 'anonymous';`}
     s.onload = onReady;
-    s.onerror = function () { onError('Could not load the image exporter (offline or blocked).'); };
+    s.onerror = function () { onError('Could not load the image exporter.'); };
     document.head.appendChild(s);
   }
 
   function exportPng() {
     withHtmlToImage(
       function () {
-        snapshot()
+        // A saved picture has no toolbar, so it gets the title back.
+        var root = document.documentElement;
+        var hidTitle = root.classList.contains('giu-embedded');
+        root.classList.remove('giu-embedded');
+        var done = function () { if (hidTitle) root.classList.add('giu-embedded'); };
+        var shot = snapshot();
+        shot.then(done, done);
+        shot
           .then(function (dataUrl) { post({ type: 'EXPORT_RESULT', dataUrl: dataUrl }); })
           .catch(function (err) { post({ type: 'EXPORT_RESULT', error: String((err && err.message) || err || 'Export failed') }); });
       },
@@ -399,24 +407,26 @@
 
   // Locks a built-in template document down with a <meta> CSP (it narrows the sandbox page's
   // policy, never widens it). Only our own inline scripts run (they get the nonce) plus the
-  // exact CDN files the template references; nothing can fetch, post forms or load frames.
+  // exact library files the template references; nothing can fetch, post forms or load frames.
   // Data from Gemini is embedded in these documents, so markup smuggled into that data
   // (inline handlers, <script> tags) cannot execute.
-  function applyStrictPolicy(html, nonce) {
-    const cdnScripts = new Set([HTML_TO_IMAGE_URL]);
-    html.replace(/<script\s[^>]*\bsrc="(https:\/\/[^"]+)"/gi, (m, url) => {
-      cdnScripts.add(url);
+  function applyStrictPolicy(html, nonce, vendorBase) {
+    const cdnScripts = new Set([vendorBase ? `${vendorBase}html-to-image.js` : HTML_TO_IMAGE_URL]);
+    html.replace(/<script\s[^>]*\bsrc="((?:https?|chrome-extension):\/\/[^"\s;,]+)"/gi, (m, url) => {
+      // Scripts inside Gemini's SVG must not add their own address to the policy.
+      if (!/\bdata-giu-untrusted\b/.test(m)) cdnScripts.add(url);
       return m;
     });
     const cdnStyles = new Set();
-    html.replace(/<link\s[^>]*\bhref="(https:\/\/[^"]+)"/gi, (m, url) => {
+    html.replace(/<link\s[^>]*\bhref="((?:https?|chrome-extension):\/\/[^"\s;,]+)"/gi, (m, url) => {
       cdnStyles.add(url);
       return m;
     });
     const styleSrc = cdnStyles.size > 0
       ? `style-src 'unsafe-inline' ${Array.from(cdnStyles).join(' ')}`
       : "style-src 'unsafe-inline'";
-    const fontSrc = cdnStyles.size > 0
+    // The bundled KaTeX stylesheet carries its fonts as data: URLs.
+    const fontSrc = Array.from(cdnStyles).some((url) => url.startsWith('https:'))
       ? 'font-src data: https://cdn.jsdelivr.net'
       : 'font-src data:';
     const policy = [
@@ -430,7 +440,7 @@
       "form-action 'none'"
     ].join('; ');
     const meta = `<meta http-equiv="Content-Security-Policy" content="${policy}">`;
-    // Nonce every inline script; CDN scripts are allowed by their exact URL instead.
+    // Nonce every inline script; library files are allowed by their exact URL instead.
     const nonced = html.replace(/<script>/gi, `<script nonce="${nonce}">`);
     // The meta tag must precede every script it governs, so it goes first in <head>.
     return nonced.replace(HEAD_OPEN_RE, (match) => `${match}\n${meta}`);

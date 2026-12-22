@@ -390,7 +390,9 @@
       out.kpis = kpis.map((k) => (k && typeof k === 'object' ? {
         label: asText(pick(k, ['label', 'name', 'title', 'metric'])),
         value: pick(k, ['value', 'val', 'number', 'amount', 'score']),
-        sub: asText(pick(k, ['sub', 'subtitle', 'delta', 'change', 'note', 'description', 'unit']))
+        sub: asText(pick(k, ['sub', 'subtitle', 'delta', 'change', 'note', 'description']))
+        ,unit: asText(pick(k, ['unit', 'units', 'suffix'])),
+        color: pick(k, ['color', 'colour'])
       } : k));
     }
     if (Array.isArray(bars)) {
@@ -398,6 +400,7 @@
         label: asText(pick(b, ['label', 'name', 'title', 'metric'])),
         value: toNumber(pick(b, ['value', 'val', 'score', 'percent', 'percentage', 'amount'])),
         max: toNumber(pick(b, ['max', 'total', 'outOf', 'out_of', 'target'])),
+        unit: pick(b, ['unit', 'units', 'suffix']),
         color: pick(b, ['color', 'colour'])
       } : b));
     }

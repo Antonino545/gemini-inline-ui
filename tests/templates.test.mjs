@@ -74,6 +74,9 @@ const DOCS = {
   }))
 };
 
+// Without the "More" list, which needs a real page (its buttons are what the tests press).
+const runnable = (html) => inlineScripts(html).filter((js) => !js.includes('giuMoreViews = '));
+
 function inlineScripts(html) {
   return [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
 }
@@ -126,7 +129,8 @@ test('table numbers: only bare values can be charted', () => {
 function runTable(spec) {
   const make = (tag) => {
     const el = {
-      tag, children: [], style: {}, dataset: {}, listeners: {}, text: '', classList: { toggle() {} },
+      tag, children: [], style: {}, dataset: {}, listeners: {}, attrs: {}, text: '', classList: { toggle() {} },
+      setAttribute(name, value) { el.attrs[name] = String(value); },
       set textContent(v) { el.text = String(v); el.children = []; },
       get textContent() { return el.text + el.children.map((c) => c.textContent).join(''); },
       appendChild(c) { el.children.push(c); return c; },
@@ -145,7 +149,7 @@ function runTable(spec) {
   const charts = [];
   const window = { addEventListener() {}, Chart: function Chart(_, cfg) { charts.push(cfg); this.destroy = () => {}; } };
   const ctx = vm.createContext({ document, window, NodeFilter: { SHOW_TEXT: 4 } });
-  for (const code of inlineScripts(T.buildTableHtml(parsed(P.parseTableSpec, spec)))) {
+  for (const code of runnable(T.buildTableHtml(parsed(P.parseTableSpec, spec)))) {
     vm.runInContext(code, ctx);
     if (window.giuRenderMath) window.giuRenderMath = (el) => math.push(el);
   }
@@ -163,6 +167,36 @@ test('template table: sorts by number, with non-numbers last in both directions'
   assert.deepEqual(t.column(0), ['Aosta', 'Molise', 'Umbria', 'Abruzzo', 'Lombardia', 'X']);
   t.sort(1);
   assert.deepEqual(t.column(0), ['Lombardia', 'Abruzzo', 'Umbria', 'Molise', 'Aosta', 'X']);
+});
+
+test('template table: headers are sort buttons that say the order, and numbers line up right', () => {
+  const t = runTable({ columns: ['Name', 'KB', 'Note'], rows: [['a', '10', 'x'], ['b', '9', 'y']] });
+  const head = () => t.ids['tbl-head'].children[0].children;
+  assert.deepEqual(head().map((th) => th.children[0].tag), ['button', 'button', 'button']);
+  assert.deepEqual(head().map((th) => th.className || ''), ['', 'num', '']);
+  assert.equal(head()[1].attrs['aria-sort'], undefined);
+  t.sort(1);
+  assert.equal(head()[1].attrs['aria-sort'], 'ascending');
+  t.sort(1);
+  assert.equal(head()[1].attrs['aria-sort'], 'descending');
+  t.ids['tbl-search'].listeners.input({ target: { value: 'zzz' } });
+  assert.match(t.ids['tbl-body'].textContent, /No rows match “zzz”/);
+  assert.equal(t.ids['tbl-count'].textContent, '0 of 2');
+});
+
+test('describeChart says what a chart shows', () => {
+  assert.equal(T.describeChart('Sales', 'bar', ['Jan', 'Feb'], [{ label: 'EUR', data: [3, 5] }]), 'Sales. bar chart. EUR: Jan 3; Feb 5');
+  assert.equal(T.describeChart('', 'scatter', undefined, [{ data: [{ x: 1, y: 2 }] }]), 'scatter chart. 1, 2');
+  assert.match(T.describeChart('Long', 'line', [], [{ label: 'a', data: Array(30).fill(1) }]), /and 18 more$/);
+});
+
+test('every built-in widget gets the accessibility layer, and its script compiles', () => {
+  for (const [name, build] of Object.entries(DOCS)) {
+    const html = T.addA11y(build(), (doc, extra) => extra + doc);
+    assert.equal(html.split('id="giu-a11y"').length, 2, name);
+    assert.ok(html.indexOf('id="giu-a11y"') < html.search(/<\/head>/i), name);
+    for (const code of inlineScripts(html)) new vm.Script(code);
+  }
 });
 
 test('template table: text and ISO dates still sort as text', () => {
@@ -349,7 +383,7 @@ function runChart(spec) {
   const live = new Set();
   const window = { Chart: function Chart(_, cfg) { live.add(cfg); this.destroy = () => live.delete(cfg); } };
   const ctx = vm.createContext({ window, document: { getElementById: (id) => (ids[id] = ids[id] || make(id)), createElement: make } });
-  inlineScripts(T.buildChartHtml(parsed(P.parseChartSpec, spec))).forEach((code) => vm.runInContext(code, ctx));
+  runnable(T.buildChartHtml(parsed(P.parseChartSpec, spec))).forEach((code) => vm.runInContext(code, ctx));
   const buttons = () => ids['chart-controls'].children.filter((b) => b.dataset.chartType);
   return {
     types: () => buttons().map((b) => b.dataset.chartType),
@@ -472,7 +506,8 @@ test('giu kit: an app called from <head> waits for the body', () => {
   const ready = [];
   const document = { body: null, addEventListener: (type, fn) => ready.push([type, fn]) };
   T.giuKit({}, document, T.unitOfLabel, T.groupByUnit).app({ kpis: [] });
-  assert.deepEqual(ready.map(([type]) => type), ['DOMContentLoaded']);
+  // One for the page's own sliders, one for the app that waits.
+  assert.deepEqual(ready.map(([type]) => type), ['input', 'DOMContentLoaded', 'DOMContentLoaded']);
 });
 
 test('giu kit: slider positions are restored and saved without losing other progress', () => {
@@ -847,7 +882,7 @@ test('plan: tasks tagged done count as studied', () => {
 
 test('the Skill\u2019s gantt example is a plan with the parts and topics it names', () => {
   const skill = readFileSync(new URL('../gemini-skill/SKILL.md', import.meta.url), 'utf8');
-  const code = /```mermaid\n([\s\S]*?)```/.exec(skill)[1];
+  const code = /```diagram\n([\s\S]*?)```/.exec(skill)[1];
   assert.deepEqual(T.ganttTopics(code)('OP Theory - Simplex').length, 3);
   assert.deepEqual(T.planPartNames(code)[0].names, ['Theory', 'Applications', 'Exercises', 'Review', 'Past exams', 'Exam']);
   assert.deepEqual(T.ganttColourRules(code).map((r) => r.key), ['OP', 'Physics', 'Rest']);
@@ -914,14 +949,21 @@ test('graph: edges end on the border of their boxes, shifted ones too', () => {
 test('the Skill names every format it should and keeps its few limits', () => {
   const skill = readFileSync(new URL('../gemini-skill/SKILL.md', import.meta.url), 'utf8');
   const native = ['quiz', 'flashcards', 'svg'];
-  for (const format of P.SUPPORTED_FORMATS.filter((f) => !native.includes(f))) assert.ok(skill.includes(`**\`${format}\`**`), format);
+  for (const format of P.SUPPORTED_FORMATS.filter((f) => !native.includes(f))) {
+    const label = format === 'mermaid' ? 'diagram' : format; // Gemini draws `mermaid` blocks itself
+    assert.ok(skill.includes(`**\`${label}\`**`), format);
+  }
   for (const text of [skill, P.SAVED_INFO_PROMPT]) {
     assert.match(text, /Canvas/);
     assert.match(text, /built-in chart\/simulator/);
     assert.match(text, /agree/);
     assert.match(text, /Never generate AI pictures/);
   }
-  assert.match(P.SKILL_MENTION, /not generate an image/);
+  // Saying only what not to use made Gemini answer "without images or widgets", in ASCII drawings.
+  assert.match(P.SKILL_MENTION, /show it with the inline-ui code blocks/);
+  assert.match(P.SKILL_MENTION, /instead of ASCII drawings, generated images, Canvas/);
+  assert.doesNotMatch(P.SKILL_MENTION, /do not/i);
+  for (const text of [skill, P.SAVED_INFO_PROMPT]) assert.match(text, /ASCII/);
 });
 
 test('html widgets with formulas get KaTeX; prices and template literals do not', () => {
@@ -1211,4 +1253,26 @@ test('formulas as text for canvas and outlines', () => {
   assert.equal(T.mathToText('file_name'), 'file_name');
   assert.equal(T.mathToText('$q_{total}$'), 'q_{total}', 'no Unicode for every letter: kept readable');
   assert.equal(T.mathToText(12), 12);
+});
+
+test('template plot: axis values are round and inside the range', () => {
+  const text = (...a) => T.niceTicks(...a).map((t) => t.text);
+  assert.deepEqual(text(-0.93, 1.15, 5), ['-0.5', '0.0', '0.5', '1.0']);
+  assert.deepEqual(text(0, 10, 5), ['0', '2', '4', '6', '8', '10']);
+  assert.deepEqual(text(0, 1.5, 5), ['0.00', '0.25', '0.50', '0.75', '1.00', '1.25', '1.50']);
+  assert.deepEqual(text(0, 0.004, 4), ['0.000', '0.001', '0.002', '0.003', '0.004']);
+  assert.deepEqual(text(-3000, 3000, 5), ['-3000', '-2000', '-1000', '0', '1000', '2000', '3000']);
+});
+
+test('template schema: a link goes under a table that stands in between', () => {
+  const d = T.schemaDetour(100, 40, 400, 60, 120);
+  assert.match(d, /^M 100 40 /);
+  assert.match(d, /V 114 /, 'down to the lane');
+  assert.match(d, /H 400$/, 'and back up to the other table');
+});
+
+test('templates: every widget title is one the toolbar can replace', () => {
+  for (const cls of ['oi-title', 'pl-title', 'tr-title', 'sc-title', 'q-title', 'flow-title', 'tv-title', 'rc-title', 'm-title']) {
+    assert.match(T.addA11y('<html><head></head><body></body></html>', insert), new RegExp(`\\.giu-embedded :is\\([^)]*\\.${cls}`));
+  }
 });

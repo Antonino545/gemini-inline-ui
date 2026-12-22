@@ -30,6 +30,7 @@
       "css": ["src/content/content.css"],
       "js": [
         "src/shared/lenient-json.js",
+        "src/shared/prompt-intent.js",
         "src/shared/protocol.js",
         "src/content/selectors.js",
         "src/content/detector.js",
@@ -52,6 +53,8 @@
         "src/sandbox/sandbox.js",
         "src/sandbox/runtime-shim.js",
         "src/sandbox/theme.js",
+        "src/sandbox/vendor.js",
+        "src/vendor/*",
         "src/shared/protocol.js",
         "src/shared/dyslexic-font.js",
         "src/fonts/*.woff2",

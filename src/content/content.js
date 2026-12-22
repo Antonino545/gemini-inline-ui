@@ -20,8 +20,8 @@
 
   // UI left behind by a previous copy of the extension (before a reload/update). Its event
   // handlers are dead, so remove it and clear our flags: this copy mounts everything again.
-  const STALE_UI = '.giu-widget, .giu-loading-card, .giu-streaming-pill, .giu-manual-bar, .giu-manual-render-btn, .giu-modal-overlay, .giu-modal-placeholder, #giu-prompt-chips-bar, .giu-menu';
-  const GIU_FLAGS = ['giuDone', 'giuMounted', 'giuManualAttached', 'giuTableAttached', 'giuFlowAttached'];
+  const STALE_UI = '.giu-widget, .giu-loading-card, .giu-streaming-pill, .giu-manual-bar, .giu-manual-render-btn, .giu-modal-overlay, .giu-modal-placeholder, #giu-prompt-chips-bar, .giu-menu, .giu-repaired';
+  const GIU_FLAGS = ['giuDone', 'giuMounted', 'giuManualAttached', 'giuTableAttached', 'giuFlowAttached', 'giuRepaired'];
   function removeStaleUi() {
     document.querySelectorAll(STALE_UI).forEach((el) => el.remove());
     document.querySelectorAll('[data-giu-done], [data-giu-mounted], [data-giu-manual-attached], [data-giu-table-attached], [data-giu-flow-attached], .giu-hidden-code').forEach((el) => {
@@ -66,23 +66,54 @@
       // context invalidated
     }
   }
-  let selectorWarningShown = false;
+  // Code on the page that should belong to a reply (not the user's own message or our widgets).
+  function replyCode(selector) {
+    return Array.from(document.querySelectorAll(selector)).filter((el) => !el.closest(S.NOT_REPLY));
+  }
 
   // Early warning that Gemini changed its markup: code is on the page but none of our
   // response-container selectors match, so streaming detection and tables will misbehave.
+  // It must still be so after a while: a chat that is loading has code before its containers.
+  const SELECTOR_CONFIRM_MS = 5000;
+  let selectorWarningShown = false;
+  let selectorCheckTimer = null;
+  const repliesMissing = () => !document.querySelector(S.MODEL_RESPONSE) && replyCode('pre').length > 0;
   function checkSelectorHealth() {
-    if (selectorWarningShown || !document.querySelector('pre')) {
+    if (selectorWarningShown || selectorCheckTimer || !repliesMissing()) {
       return;
     }
-    if (!document.querySelector(S.MODEL_RESPONSE)) {
+    selectorCheckTimer = setTimeout(() => {
+      selectorCheckTimer = null;
+      if (stopIfOrphaned() || !repliesMissing()) return;
       selectorWarningShown = true;
       console.warn(
         '[Gemini Inline UI] Code blocks found but no Gemini response containers matched. ' +
           'Selectors in src/content/selectors.js are probably outdated.'
       );
-    }
+    }, SELECTOR_CONFIRM_MS);
   }
 
+  // Answers the popup's health check: counts and settings only, never any text from the chat.
+  function healthReport() {
+    const count = (sel) => document.querySelectorAll(sel).length;
+    const composer = S.COMPOSER_INPUTS.some((sel) =>
+      Array.from(document.querySelectorAll(sel)).some((el) => !el.closest(S.COMPOSER_EXCLUDE)));
+    return {
+      language: document.documentElement.lang || '',
+      responses: count(S.MODEL_RESPONSE),
+      codeBlocks: replyCode(S.CODE_BLOCK).length,
+      plainCode: replyCode('pre').length,
+      composer,
+      sendButton: count(S.SEND_BUTTON) > 0,
+      widgets: mountMod.widgetStats ? mountMod.widgetStats() : null,
+      settings: Object.assign({}, currentSettings)
+    };
+  }
+  if (extensionState() === 'alive' && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+      if (msg && msg.type === 'GIU_HEALTH' && sender.id === chrome.runtime.id) sendResponse(healthReport());
+    });
+  }
   function relativeLuminance(cssColor) {
     const m = String(cssColor).match(/rgba?\(([^)]+)\)/);
     if (!m) return null;
@@ -228,6 +259,7 @@
 
   const detector = detectorMod.createDetector({
     getSettings: () => currentSettings,
+    onRunOnBlock: (blockRoot, parts) => mountMod.mountRepaired(blockRoot, parts),
     isUiAlive: (blockRoot) => (mountMod.hasLiveUi ? mountMod.hasLiveUi(blockRoot) : true),
     onStreamingState(blockRoot, isStreaming, format, charCount) {
       mountMod.setStreamingBadge(blockRoot, isStreaming, format, charCount);

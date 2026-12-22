@@ -12,10 +12,10 @@
   }
 
   const SCENE_CSS = `
-  .giu-scene { background: #11111a; border: 1px solid #262338; border-radius: 12px; padding: 10px; }
+  .giu-scene { background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px; padding: 10px; }
   .giu-scene svg { display: block; width: 100%; height: auto; margin: 0 auto; }
   .giu-scene svg.giu-smooth :is(rect, circle, path) { transition: x 0.25s, y 0.25s, width 0.25s, height 0.25s, cx 0.25s, cy 0.25s, r 0.25s, d 0.25s; }
-  .giu-problem { font-size: 11.5px; color: #fbbf24; margin-top: 6px; }
+  .giu-problem { font-size: 12px; color: #fbbf24; margin-top: 6px; }
   @media (prefers-reduced-motion: reduce) { .giu-scene svg.giu-smooth :is(rect, circle, path) { transition: none; } }`;
 
   // "$v_0$", "\mu", "\cdot" as people write them in labels: plain symbols. Scripts (v_0) stay for
@@ -128,7 +128,7 @@
       const size = sizeOf(list, 13);
       if (size.w <= w - 6 && size.h <= h) {
         // Kept aside: another shape drawn over it later would hide it.
-        held.push({ shape: shape, x: x, y: y, w: w, h: h, tw: size.w, th: size.h, label: { x: x, y: y, lines: list, size: 13, color: '#f4f4f8', bold: true } });
+        held.push({ shape: shape, x: x, y: y, w: w, h: h, tw: size.w, th: size.h, label: { x: x, y: y, lines: list, size: 13, color: '#e3e3e3', bold: true } });
         return;
       }
       outside(shape, [[x, y - h / 2, 0, -1], [x, y + h / 2, 0, 1], [x + w / 2, y, 1, 0], [x - w / 2, y, -1, 0]], 240);
@@ -138,7 +138,7 @@
       const list = lines(shape.label, max || 200, 12.5);
       const size = sizeOf(list, 12.5);
       free.push({
-        w: size.w + 4, h: size.h, lines: list, color: colorOf(shape, '#d4d4e8'),
+        w: size.w + 4, h: size.h, lines: list, color: colorOf(shape, '#c4c7c5'),
         spots: spots.map(function (p) {
           // A spot beside something is where the label's near edge goes.
           const dx = p[2] || 0;
@@ -179,7 +179,7 @@
         return;
       }
       const n = s.n;
-      const color = colorOf(shape, { ground: '#8b8ca3', line: '#8b8ca3', text: '#d4d4e8' }[s.kind] || '#8b5cf6');
+      const color = colorOf(shape, { ground: '#9aa0a6', line: '#9aa0a6', text: '#c4c7c5' }[s.kind] || '#8b5cf6');
       const item = { color: color, dash: Boolean(shape.dash), note: shape.note ? sceneText(shape.note) : '', width: Number(shape.width) || 2.5 };
       if (s.kind === 'ground') {
         const y = Y(n[0]);
@@ -382,7 +382,7 @@
         const el = make('text', state.text, {
           x: l.x, y: l.y + (i - (l.lines.length - 1) / 2) * step + l.size * 0.35,
           'text-anchor': 'middle', 'font-size': l.size, 'font-weight': l.bold ? 600 : 400, fill: l.color,
-          stroke: '#11111a', 'stroke-width': l.w ? 3 : 0, 'paint-order': 'stroke', 'stroke-linejoin': 'round'
+          stroke: '#1b1c1d', 'stroke-width': l.w ? 3 : 0, 'paint-order': 'stroke', 'stroke-linejoin': 'round'
         });
         let back = 0;
         (plainMath(text) || [{ kind: '', text: text }]).forEach(function (piece) {
