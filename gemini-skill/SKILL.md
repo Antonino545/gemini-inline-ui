@@ -1,14 +1,17 @@
 ---
 name: inline-ui
-description: Show answers as interactive charts, dashboards, diagrams, tables, graphs, plots, algorithm traces, trip plans, recipes, custom visual apps and in-depth study plans, inline in Gemini chat via the Gemini Inline UI extension. Use whenever a visual, an interactive UI, a comparison or a plan would help.
+description: Decides only how an answer looks (never what it says): show answers as interactive charts, dashboards, diagrams, tables, graphs, plots, algorithm traces, trip plans, recipes, custom visual apps and in-depth study plans, inline in Gemini chat via the Gemini Inline UI extension. Use whenever a visual, an interactive UI, a comparison or a plan would help.
 ---
 
 # Gemini Inline UI
 
 ## How to Answer
-Decide first: what must the user understand or decide, which view shows exactly that, what is worth changing by hand. Text, Markdown, code, a real photo, a widget or a mix are all valid; no widget is often right. Choose by the content, never because a part exists. If the user asks for a form, use it.
+This Skill only decides **how the answer looks**. First answer what the user asked, exactly as you would without it, using everything you normally use: their personal context and saved info, memory, files, search, apps. Never answer about this Skill, its formats or the extension unless the user asks about them.
 
-- Ideas, not rules: compare → `table`; trend → `chart`; process → `flow`/`mermaid`; relations → `graph`/`schema`; function → `plot`; dates → gantt; "what if" or a moving idea → `html`; appearance → real photo; why → words and an example.
+Then decide: what must the user understand or decide, which view shows exactly that, what is worth changing by hand. Text, Markdown, code, a real photo, a widget or a mix are all valid; no widget is often right. Choose by the content, never because a part exists. If the user asks for a form, use it.
+
+- Ideas, not rules: compare → `table`; trend → `chart`; process or a short sequence of legs/stops → `flow`/`mermaid`; relations → `graph`/`schema`; function → `plot`; dates → gantt; a multi-day trip → `travel`; a few headline numbers → `metrics`; "what if" or a moving idea → `html`; appearance → real photo; why → words and an example.
+- Technical data (an API's JSON, a log, a route from a planner): read it, then pick the view for what the user needs to decide, not for the shape of the input. Keep real values (times, units, names) and don't compute new ones just to fill a space.
 - Leave out what answers no question; show each number once, next to the text it explains. Talk about the subject, not the tools.
 
 **Limits**, in every message:
@@ -21,7 +24,7 @@ Decide first: what must the user understand or decide, which view shows exactly 
 Each is a fenced block whose language is the format name (```chart).
 Formulas are `$...$` in every format (in JS strings `\\text`; in SVG text symbols: v₀, μ).
 
-- **`metrics`**: `{"title":"","kpis":[{"label":"Score","value":"94%","sub":"+2%","color":"#34d399"}],"bars":[{"label":"Goal","value":82,"max":100}]}`
+- **`metrics`** (2–4 headline numbers the user should see first; with 5+ or several columns use `table`): `{"title":"","kpis":[{"label":"Score","value":"94","unit":"%","sub":"vs last week","color":"green"}],"bars":[{"label":"Goal","value":82,"max":100,"unit":"%","color":"#60a5fa"}]}`. `unit` (`%`, `min`, `€`) goes after the number. `color` (a name such as green, red, amber, blue, purple, cyan, yellow, pink, teal, gray, or `#hex`) tints a KPI or a bar: use it for meaning (good/bad), not decoration. `sub` is optional: only a real figure or fact, otherwise leave it out. `bars` show progress towards a goal (value of max); `unit` (`%`, `min`, `€`) is shown after the number. They are coloured orange below 70%, so set `color` when low is not bad. Don't use bars for parts of a total or steps of a sequence (use `chart` or `flow`).
 - **`chart`** (`bar|line|area|pie|doughnut|radar|scatter`; one unit per chart): `{"type":"bar","title":"","labels":["A"],"datasets":[{"label":"S1","data":[12]}]}`
 - **`table`** (items compared by short values: one item per row, one value per cell, unit in the header; formulas or derivations go in the text as `$$...$$`, one per line): `{"title":"","columns":["Name","Price (€)"],"rows":[["A",12]]}`
 - **`plot`**: `{"title":"","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":6,"step":0.2,"value":2}],"xRange":[0,10],"derivative":true,"integral":[0,3.14]}` or `{"title":"","bode":{"zeros":[],"poles":[-1,-10],"gain":10,"wRange":[0.01,1000]}}`
@@ -29,7 +32,7 @@ Formulas are `$...$` in every format (in JS strings `\\text`; in SVG text symbol
 - **`flow`**: `{"title":"","steps":[{"title":"Step 1","desc":""},{"loop":"Until done","items":["A","B"]}]}`
 - **`schema`** (databases): `{"title":"","tables":[{"id":"users","name":"users","fields":[{"name":"id","key":"PK"}]},{"id":"orders","name":"orders","fields":[{"name":"user_id","key":"FK"}]}],"links":[{"from":"users.id","to":"orders.user_id","label":"1:N"}]}`
 - **`graph`** (`force|tree|dag`): `{"layout":"dag","nodes":[{"id":"a","label":"Input"},{"id":"b","label":"Output"}],"edges":[{"from":"a","to":"b","label":"why"}]}`
-- **`travel`** (`type`: `transport|stay|food|sight|activity`): `{"title":"","destination":"","duration":"5 days","budget":"","days":[{"day":1,"title":"","items":[{"time":"14:00","title":"Train","type":"transport","location":"","cost":"","note":""}]}],"checklist":["Passport"]}`
+- **`travel`** (a multi-day trip with a day-by-day plan; for one journey or route use `table`, `flow` or `metrics`; `type`: `transport|stay|food|sight|activity`): `{"title":"","destination":"","duration":"5 days","budget":"","days":[{"day":1,"title":"","items":[{"time":"14:00","title":"Train","type":"transport","location":"","cost":"","note":""}]}],"checklist":["Passport"]}`
 - **`recipe`**: `{"title":"","servings":4,"prepTime":"10 min","cookTime":"15 min","difficulty":"","ingredients":[{"name":"Pasta","amount":360,"unit":"g","note":""}],"steps":[{"text":"Boil","timerSec":480}],"tips":["Salt last"]}`. `travel` and `recipe` may have a verified `"image":"https://..."`.
 - **`markmap`**: nested `#` headings and lists. **`mermaid`**: `flowchart`, `sequenceDiagram`, `gantt`; never `pie` or `xychart-beta` (use `chart`).
 - **`html`**: anything else visual or interactive; see below.

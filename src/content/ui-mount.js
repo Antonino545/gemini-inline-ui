@@ -30,7 +30,7 @@
     recipe: 'Recipe Card'
   };
 
-  // Covers bridge load -> sandbox render, including cold CDN downloads (mermaid is ~3.5 MB).
+  // Covers bridge load -> sandbox render on a slow machine (mermaid is ~3.5 MB to parse).
   const RENDER_TIMEOUT_MS = 15000;
   // A widget detached from the page for this long is assumed gone for good (e.g. chat switched).
   const DETACHED_PRUNE_MS = 60000;
@@ -199,15 +199,95 @@
     });
   }
 
+  // Toolbar icons, drawn with createElementNS: Trusted Types forbid markup strings here.
+  const ICONS = {
+    collapse: ['M4 6l4 4 4-4'],
+    fullscreen: ['M6 2.5H2.5V6', 'M10 2.5h3.5V6', 'M6 13.5H2.5V10', 'M10 13.5h3.5V10'],
+    export: ['M8 2.5v7.5', 'M5 7.2l3 3 3-3', 'M3 13.5h10'],
+    more: ['M3.5 8h.01', 'M8 8h.01', 'M12.5 8h.01']
+  };
+  function iconButton(icon, label, title) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `giu-btn giu-icon-btn giu-icon-${icon}`;
+    btn.title = title || label;
+    btn.setAttribute('aria-label', label);
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    ICONS[icon].forEach((d) => {
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', d);
+      svg.appendChild(path);
+    });
+    btn.appendChild(svg);
+    return btn;
+  }
+
+  function closeMenus() {
+    document.querySelectorAll('.giu-menu').forEach((m) => m.classList.add('giu-hidden'));
+    document.querySelectorAll('[aria-haspopup="menu"][aria-expanded="true"]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+  }
+
+  // Makes `btn` open `menu` (appended to <body> on first use), with the usual menu keys.
+  // `place(rect)` positions it from the button's box.
+  function attachMenu(btn, menu, label, place) {
+    const items = () => Array.from(menu.querySelectorAll('.giu-menu-item'));
+    btn.setAttribute('aria-haspopup', 'menu');
+    btn.setAttribute('aria-expanded', 'false');
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', label);
+    items().forEach((item) => {
+      item.setAttribute('role', 'menuitem');
+      item.setAttribute('tabindex', '-1');
+    });
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = menu.classList.contains('giu-hidden');
+      closeMenus();
+      if (!willOpen) return;
+      if (!menu.parentNode) document.body.appendChild(menu);
+      place(btn.getBoundingClientRect());
+      menu.classList.remove('giu-hidden');
+      btn.setAttribute('aria-expanded', 'true');
+      // Opened with the keyboard (no pointer click count): go straight to the first choice.
+      if (e.detail === 0 && items()[0] && items()[0].focus) items()[0].focus();
+    });
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' && menu.classList.contains('giu-hidden')) {
+        e.preventDefault();
+        btn.click();
+      }
+    });
+    menu.addEventListener('keydown', (e) => {
+      const list = items();
+      const at = list.indexOf(document.activeElement);
+      const to = { ArrowDown: (at + 1) % list.length, ArrowUp: (at - 1 + list.length) % list.length, Home: 0, End: list.length - 1 }[e.key];
+      if (to !== undefined) {
+        e.preventDefault();
+        list[to].focus();
+      } else if (e.key === 'Escape' || e.key === 'Tab') {
+        if (e.key === 'Escape') e.preventDefault();
+        e.stopPropagation(); // Escape closes the menu, not the fullscreen window behind it
+        closeMenus();
+        btn.focus();
+      }
+    });
+    // Choosing with the keyboard removes the focused item from view: give the focus back.
+    menu.addEventListener('click', (e) => {
+      if (e.detail === 0 && btn.focus && btn.isConnected) btn.focus();
+    }, true);
+    ensureMenuCloser();
+  }
+
   // One document listener closes every open menu on an outside click. A listener per widget
   // would never be removed, and its closure would keep each disposed widget in memory.
   let menuCloserInstalled = false;
   function ensureMenuCloser() {
     if (menuCloserInstalled) return;
     menuCloserInstalled = true;
-    document.addEventListener('click', () => {
-      document.querySelectorAll('.giu-menu').forEach((m) => m.classList.add('giu-hidden'));
-    });
+    document.addEventListener('click', closeMenus);
   }
 
   // Drops records for widgets that have been off the page for a while, so switching chats
@@ -236,8 +316,9 @@
     if (!activeModal) {
       return;
     }
-    const { overlay, placeholder, wrapper, onKeyDown } = activeModal;
+    const { overlay, placeholder, wrapper, onKeyDown, onFocusIn, returnFocus } = activeModal;
     window.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('focusin', onFocusIn);
     if (placeholder.parentNode) {
       placeholder.parentNode.insertBefore(wrapper, placeholder);
       placeholder.parentNode.removeChild(placeholder);
@@ -247,6 +328,7 @@
       overlay.parentNode.removeChild(overlay);
     }
     activeModal = null;
+    if (returnFocus && returnFocus.isConnected && returnFocus.focus) returnFocus.focus({ preventScroll: true });
   }
 
   function openFullscreenModal(wrapper, titleText) {
@@ -254,11 +336,15 @@
       closeFullscreenModal();
     }
 
+    const returnFocus = document.activeElement; // read now: moving the widget drops the focus
     const overlay = document.createElement('div');
     overlay.className = 'giu-modal-overlay';
 
     const dialog = document.createElement('div');
     dialog.className = 'giu-modal-dialog';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-label', `${titleText || 'Interactive UI'}, fullscreen`);
 
     const header = document.createElement('div');
     header.className = 'giu-modal-header';
@@ -303,9 +389,16 @@
       }
     };
     window.addEventListener('keydown', onKeyDown);
+    // Tabbing out of the window comes back to it instead of reaching the chat behind.
+    const onFocusIn = (e) => {
+      if (!overlay.isConnected || overlay.contains(e.target) || (e.target.closest && e.target.closest('.giu-menu'))) return;
+      closeBtn.focus();
+    };
+    document.addEventListener('focusin', onFocusIn);
 
     document.body.appendChild(overlay);
-    activeModal = { overlay, placeholder, wrapper, onKeyDown };
+    activeModal = { overlay, placeholder, wrapper, onKeyDown, onFocusIn, returnFocus };
+    if (closeBtn.focus) closeBtn.focus({ preventScroll: true });
   }
 
   // Fallback when the sandbox can't supply the rendered document: saves the source.
@@ -582,6 +675,8 @@
     const wrapper = document.createElement('div');
     wrapper.className = 'giu-widget';
     wrapper.setAttribute('data-giu-instance', instanceId);
+    wrapper.setAttribute('role', 'group');
+    wrapper.setAttribute('aria-label', FORMAT_LABELS[format] || 'Interactive UI');
 
     const toolbar = document.createElement('div');
     toolbar.className = 'giu-toolbar';
@@ -598,7 +693,7 @@
 
     const statusText = document.createElement('span');
     statusText.className = 'giu-status-text';
-    statusText.textContent = 'Mounting...';
+    statusText.setAttribute('role', 'status');
 
     left.appendChild(statusDot);
     left.appendChild(badge);
@@ -607,22 +702,10 @@
     const right = document.createElement('div');
     right.className = 'giu-toolbar-right';
 
-    const collapseBtn = document.createElement('button');
-    collapseBtn.type = 'button';
-    collapseBtn.className = 'giu-btn';
-    collapseBtn.textContent = '▾';
-    collapseBtn.title = 'Collapse or expand widget';
-
-    const fullscreenBtn = document.createElement('button');
-    fullscreenBtn.type = 'button';
-    fullscreenBtn.className = 'giu-btn';
-    fullscreenBtn.textContent = 'Fullscreen';
-
-    const exportBtn = document.createElement('button');
-    exportBtn.type = 'button';
-    exportBtn.className = 'giu-btn';
-    exportBtn.textContent = 'Export ▾';
-    exportBtn.title = CSV_FORMATS.has(format) ? 'Export as PNG, standalone HTML or CSV' : 'Export as PNG or standalone HTML';
+    const collapseBtn = iconButton('collapse', 'Collapse widget');
+    collapseBtn.setAttribute('aria-expanded', 'true');
+    const fullscreenBtn = iconButton('fullscreen', 'Fullscreen');
+    const exportBtn = iconButton('export', 'Export', CSV_FORMATS.has(format) ? 'Export as PNG, HTML or CSV' : 'Export as PNG or HTML');
 
     const exportMenu = document.createElement('div');
     exportMenu.className = 'giu-menu giu-hidden';
@@ -642,12 +725,7 @@
     csvItem.textContent = 'Download .csv';
     if (CSV_FORMATS.has(format)) exportMenu.appendChild(csvItem);
 
-    const moreBtn = document.createElement('button');
-    moreBtn.type = 'button';
-    moreBtn.className = 'giu-btn';
-    moreBtn.textContent = '⋯';
-    moreBtn.title = 'More actions (Code, Edit, Copy, Reload)';
-    moreBtn.setAttribute('aria-label', 'More widget actions');
+    const moreBtn = iconButton('more', 'More actions', 'More actions (code, edit, copy, reload)');
 
     const moreMenu = document.createElement('div');
     moreMenu.className = 'giu-menu giu-hidden';
@@ -655,17 +733,17 @@
     const toggleBtn = document.createElement('button');
     toggleBtn.type = 'button';
     toggleBtn.className = 'giu-menu-item';
-    toggleBtn.textContent = 'Code';
+    toggleBtn.textContent = 'Show code';
 
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
     editBtn.className = 'giu-menu-item';
-    editBtn.textContent = 'Edit';
+    editBtn.textContent = 'Edit code';
 
     const copyCodeBtn = document.createElement('button');
     copyCodeBtn.type = 'button';
     copyCodeBtn.className = 'giu-menu-item';
-    copyCodeBtn.textContent = 'Copy';
+    copyCodeBtn.textContent = 'Copy code';
 
     const reloadBtn = document.createElement('button');
     reloadBtn.type = 'button';
@@ -677,10 +755,10 @@
     moreMenu.appendChild(copyCodeBtn);
     moreMenu.appendChild(reloadBtn);
 
-    right.appendChild(collapseBtn);
     right.appendChild(fullscreenBtn);
     right.appendChild(exportBtn);
     right.appendChild(moreBtn);
+    right.appendChild(collapseBtn);
 
     toolbar.appendChild(left);
     toolbar.appendChild(right);
@@ -690,6 +768,7 @@
     const editorInput = document.createElement('textarea');
     editorInput.className = 'giu-editor-input';
     editorInput.spellcheck = false;
+    editorInput.setAttribute('aria-label', 'Widget code');
     const editorActions = document.createElement('div');
     editorActions.className = 'giu-editor-actions';
     const cancelEditBtn = document.createElement('button');
@@ -707,6 +786,7 @@
 
     const errorBanner = document.createElement('div');
     errorBanner.className = 'giu-error-banner giu-hidden';
+    errorBanner.setAttribute('role', 'alert');
 
     const errorMsgEl = document.createElement('span');
     errorMsgEl.className = 'giu-error-text';
@@ -911,6 +991,27 @@
       setLoading(false);
     }
 
+    // The bar stays quiet while all is well: it only speaks while loading, on an error, or for a
+    // moment after an action ("Copied", "Saved").
+    let noticeTimer = null;
+    function setStatus(state, text) {
+      if (noticeTimer) clearTimeout(noticeTimer);
+      noticeTimer = null;
+      wrapper.dataset.giuState = state;
+      statusDot.className = `giu-dot giu-dot-${state}${state === 'ok' ? ' giu-hidden' : ''}`;
+      statusText.textContent = text || '';
+    }
+    function notice(text) {
+      const before = statusText.textContent;
+      if (noticeTimer) clearTimeout(noticeTimer);
+      statusText.textContent = text;
+      noticeTimer = setTimeout(() => {
+        noticeTimer = null;
+        statusText.textContent = wrapper.dataset.giuState === 'ok' ? '' : before;
+      }, 2500);
+    }
+    setStatus('loading', 'Loading…');
+
     function syncSkeleton() {
       skeletonSlot.classList.toggle('giu-hidden', !loading || collapsed || showingCode || Boolean(frozenImg));
     }
@@ -924,7 +1025,10 @@
       collapsed = next;
       syncSkeleton();
       wrapper.classList.toggle('giu-collapsed', collapsed);
-      collapseBtn.textContent = collapsed ? '▸' : '▾';
+      const action = collapsed ? 'Expand widget' : 'Collapse widget';
+      collapseBtn.title = action;
+      collapseBtn.setAttribute('aria-label', action);
+      collapseBtn.setAttribute('aria-expanded', String(!collapsed));
       viewport.classList.toggle('giu-hidden', collapsed || showingCode);
       if (collapsed) editorBox.classList.add('giu-hidden');
     }
@@ -935,10 +1039,11 @@
         if (collapsed) setCollapsed(false);
         editorInput.value = currentCode;
         editorBox.classList.remove('giu-hidden');
-        editBtn.textContent = 'Close Edit';
+        if (editorInput.focus) editorInput.focus({ preventScroll: true });
+        editBtn.textContent = 'Close editor';
       } else {
         editorBox.classList.add('giu-hidden');
-        editBtn.textContent = 'Edit';
+        editBtn.textContent = 'Edit code';
       }
     }
 
@@ -948,11 +1053,11 @@
         if (collapsed) setCollapsed(false);
         viewport.classList.add('giu-hidden');
         blockRoot.classList.remove('giu-hidden-code');
-        toggleBtn.textContent = 'UI';
+        toggleBtn.textContent = 'Show widget';
       } else {
         if (!collapsed) viewport.classList.remove('giu-hidden');
         blockRoot.classList.add('giu-hidden-code');
-        toggleBtn.textContent = 'Code';
+        toggleBtn.textContent = 'Show code';
       }
       syncSkeleton();
     }
@@ -963,8 +1068,7 @@
         clearTimeout(loadTimeout);
         loadTimeout = null;
       }
-      statusDot.className = 'giu-dot giu-dot-error';
-      statusText.textContent = 'Error';
+      setStatus('error', 'Could not render');
       errorMsgEl.textContent = message || 'Failed to render interactive UI.';
       errorBanner.classList.remove('giu-hidden');
       // Never leave the user with an empty box: show what Gemini wrote under the banner.
@@ -994,8 +1098,7 @@
         return;
       }
       errorBanner.classList.add('giu-hidden');
-      statusDot.className = 'giu-dot giu-dot-loading';
-      statusText.textContent = 'Rendering...';
+      setStatus('loading', 'Rendering…');
       setLoading(true);
       resetLoadTimeout();
 
@@ -1019,33 +1122,29 @@
       iframe.contentWindow.postMessage(msg, '*');
     }
 
-    function toggleAnchoredMenu(anchorBtn, menuEl) {
-      const willOpen = menuEl.classList.contains('giu-hidden');
-      document.querySelectorAll('.giu-menu').forEach((m) => m.classList.add('giu-hidden'));
-      if (!willOpen) return;
-      if (!menuEl.parentNode) document.body.appendChild(menuEl);
-      const r = anchorBtn.getBoundingClientRect();
-      menuEl.style.left = `${Math.max(8, Math.min(r.right - 176, window.innerWidth - 190))}px`;
-      if (window.innerHeight - r.bottom >= 140) {
-        menuEl.style.top = `${r.bottom + 6}px`;
-        menuEl.style.bottom = 'auto';
-      } else {
-        menuEl.style.bottom = `${Math.max(8, window.innerHeight - r.top + 6)}px`;
-        menuEl.style.top = 'auto';
-      }
-      menuEl.classList.remove('giu-hidden');
+    function placeUnder(menuEl) {
+      return (r) => {
+        menuEl.style.left = `${Math.max(8, Math.min(r.right - 176, window.innerWidth - 190))}px`;
+        if (window.innerHeight - r.bottom >= 150) {
+          menuEl.style.top = `${r.bottom + 6}px`;
+          menuEl.style.bottom = 'auto';
+        } else {
+          menuEl.style.bottom = `${Math.max(8, window.innerHeight - r.top + 6)}px`;
+          menuEl.style.top = 'auto';
+        }
+      };
     }
 
     collapseBtn.addEventListener('click', () => setCollapsed(!collapsed));
     toggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      moreMenu.classList.add('giu-hidden');
+      closeMenus();
       autoShowedCode = false; // the user chose what to see now
       setShowingCode(!showingCode);
     });
     editBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      moreMenu.classList.add('giu-hidden');
+      closeMenus();
       setShowingEditor(!showingEditor);
     });
     cancelEditBtn.addEventListener('click', () => setShowingEditor(false));
@@ -1061,14 +1160,13 @@
     });
     copyCodeBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
-      moreMenu.classList.add('giu-hidden');
+      closeMenus();
       try {
         await navigator.clipboard.writeText(currentCode);
-        copyCodeBtn.textContent = 'Copied!';
+        notice('Copied');
       } catch (_) {
-        copyCodeBtn.textContent = 'Failed';
+        notice('Could not copy');
       }
-      setTimeout(() => { copyCodeBtn.textContent = 'Copy'; }, 2000);
     });
     showRawBtn.addEventListener('click', () => setShowingCode(true));
     fixBtn.addEventListener('click', async () => {
@@ -1090,7 +1188,7 @@
     });
     reloadBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      moreMenu.classList.add('giu-hidden');
+      closeMenus();
       if (collapsed) setCollapsed(false);
       setShowingCode(false);
       if (frozen) {
@@ -1112,15 +1210,8 @@
       openFullscreenModal(wrapper, FORMAT_LABELS[format] || 'Interactive UI');
     });
 
-    exportBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      toggleAnchoredMenu(exportBtn, exportMenu);
-    });
-    moreBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      toggleAnchoredMenu(moreBtn, moreMenu);
-    });
-    ensureMenuCloser();
+    attachMenu(exportBtn, exportMenu, 'Export', placeUnder(exportMenu));
+    attachMenu(moreBtn, moreMenu, 'More actions', placeUnder(moreMenu));
 
     // Saves the rendered widget (same template and theme as on screen). Falls back to the
     // source code if the widget never loaded or the sandbox doesn't answer.
@@ -1138,7 +1229,7 @@
     }
     htmlItem.addEventListener('click', (e) => {
       e.stopPropagation();
-      exportMenu.classList.add('giu-hidden');
+      closeMenus();
       if (frozen) {
         unfreezeWidget('html');
         return;
@@ -1150,7 +1241,7 @@
     // sandboxed widget frame isn't allowed to download files.
     csvItem.addEventListener('click', (e) => {
       e.stopPropagation();
-      exportMenu.classList.add('giu-hidden');
+      closeMenus();
       const out = protocol.buildCsvExport(format, currentCode);
       if (!out) {
         finishExport('No table data');
@@ -1166,10 +1257,7 @@
         exportTimer = null;
       }
       exportBtn.disabled = false;
-      exportBtn.textContent = label;
-      setTimeout(() => {
-        exportBtn.textContent = 'Export ▾';
-      }, 2500);
+      notice(label);
     }
     function triggerPngExport() {
       if (!bridgeReady || !iframe.contentWindow || exportBtn.disabled) {
@@ -1180,13 +1268,14 @@
         setShowingCode(false);
       }
       exportBtn.disabled = true;
-      exportBtn.textContent = 'Exporting…';
+      if (noticeTimer) clearTimeout(noticeTimer);
+      statusText.textContent = 'Exporting…';
       exportTimer = setTimeout(() => finishExport('Export timed out'), 20000);
       iframe.contentWindow.postMessage(createMessage(MESSAGE_TYPES.EXPORT_PNG, { instanceId }), '*');
     }
     pngItem.addEventListener('click', (e) => {
       e.stopPropagation();
-      exportMenu.classList.add('giu-hidden');
+      closeMenus();
       if (frozen) {
         unfreezeWidget('png');
         return;
@@ -1196,6 +1285,7 @@
 
     const widgetRecord = {
       instanceId,
+      format,
       iframe,
       wrapper,
       detachedSince: null,
@@ -1301,8 +1391,7 @@
             autoShowedCode = false;
             setShowingCode(false);
           }
-          statusDot.className = 'giu-dot giu-dot-ok';
-          statusText.textContent = 'Interactive UI';
+          setStatus('ok');
           if (pendingActionAfterUnfreeze) {
             const action = pendingActionAfterUnfreeze;
             pendingActionAfterUnfreeze = null;
@@ -1499,7 +1588,21 @@
     setAppearance({ theme, palette: currentPalette, font: currentFont });
   }
 
+  // How the widgets on this page are doing, for the popup's health check.
+  function widgetStats() {
+    const stats = { ok: 0, loading: 0, error: 0, failedFormats: [] };
+    activeWidgets.forEach((widget) => {
+      if (!widget.wrapper.isConnected) return;
+      const state = widget.wrapper.dataset.giuState || 'loading';
+      stats[state] += 1;
+      if (state === 'error' && !stats.failedFormats.includes(widget.format)) stats.failedFormats.push(widget.format);
+    });
+    return stats;
+  }
+
   root.GeminiInlineUIMount = {
+    attachMenu,
+    widgetStats,
     setAppearance,
     setTheme,
     buildFixRequest,

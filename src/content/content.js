@@ -83,6 +83,27 @@
     }
   }
 
+  // Answers the popup's health check: counts and settings only, never any text from the chat.
+  function healthReport() {
+    const count = (sel) => document.querySelectorAll(sel).length;
+    const composer = S.COMPOSER_INPUTS.some((sel) =>
+      Array.from(document.querySelectorAll(sel)).some((el) => !el.closest(S.COMPOSER_EXCLUDE)));
+    return {
+      language: document.documentElement.lang || '',
+      responses: count(S.MODEL_RESPONSE),
+      codeBlocks: count(S.CODE_BLOCK),
+      plainCode: count('pre'),
+      composer,
+      sendButton: count(S.SEND_BUTTON) > 0,
+      widgets: mountMod.widgetStats ? mountMod.widgetStats() : null,
+      settings: Object.assign({}, currentSettings)
+    };
+  }
+  if (extensionState() === 'alive' && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+      if (msg && msg.type === 'GIU_HEALTH' && sender.id === chrome.runtime.id) sendResponse(healthReport());
+    });
+  }
   function relativeLuminance(cssColor) {
     const m = String(cssColor).match(/rgba?\(([^)]+)\)/);
     if (!m) return null;

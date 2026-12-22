@@ -221,16 +221,6 @@
     return new File([blob], name, { type: 'image/png' });
   }
 
-  // One document listener closes the chips menus on an outside click (not one per menu:
-  // the bar is rebuilt whenever Gemini re-renders its composer).
-  let menuCloserInstalled = false;
-  function ensureMenuCloser() {
-    if (menuCloserInstalled) return;
-    menuCloserInstalled = true;
-    document.addEventListener('click', () => {
-      document.querySelectorAll('[data-giu-chips-menu]').forEach((m) => m.classList.add('giu-hidden'));
-    });
-  }
 
   // Chips menus are moved to <body> when first opened, so they outlive the bar they belong
   // to; drop them whenever the bar is removed or rebuilt.
@@ -266,21 +256,11 @@
       menu.appendChild(opt);
     });
 
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const willOpen = menu.classList.contains('giu-hidden');
-      document.querySelectorAll('.giu-menu').forEach((m) => m.classList.add('giu-hidden'));
-      if (willOpen) {
-        if (!menu.parentNode) document.body.appendChild(menu);
-        const r = btn.getBoundingClientRect();
-        menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 190))}px`;
-        menu.style.bottom = `${Math.max(8, window.innerHeight - r.top + 6)}px`;
-        menu.classList.remove('giu-hidden');
-      }
+    root.GeminiInlineUIMount.attachMenu(btn, menu, title, (r) => {
+      menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 190))}px`;
+      menu.style.bottom = `${Math.max(8, window.innerHeight - r.top + 6)}px`;
     });
-
     menu.setAttribute('data-giu-chips-menu', '');
-    ensureMenuCloser();
     wrap.appendChild(btn);
     return { wrap, btn };
   }
@@ -389,6 +369,7 @@
         const label = nextAutoUi ? 'Auto-UI: ON' : 'Auto-UI: OFF';
         if (autoBtn.textContent !== label) autoBtn.textContent = label;
         autoBtn.classList.toggle('giu-chip-active', nextAutoUi);
+        autoBtn.setAttribute('aria-pressed', String(Boolean(nextAutoUi)));
       }
       return;
     }
@@ -409,11 +390,14 @@
     const bar = document.createElement('div');
     bar.id = BAR_ID;
     bar.className = 'giu-chips-bar';
+    bar.setAttribute('role', 'toolbar');
+    bar.setAttribute('aria-label', 'Gemini Inline UI');
 
     const autoBtn = document.createElement('button');
     autoBtn.type = 'button';
     autoBtn.className = 'giu-chip giu-auto-chip' + (nextAutoUi ? ' giu-chip-active' : '');
     autoBtn.textContent = nextAutoUi ? 'Auto-UI: ON' : 'Auto-UI: OFF';
+    autoBtn.setAttribute('aria-pressed', String(Boolean(nextAutoUi)));
     autoBtn.title = 'Automatically append compact UI instructions based on your prompt';
     autoBtn.addEventListener('click', () => {
       if (onToggleAutoUi) onToggleAutoUi();

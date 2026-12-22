@@ -61,7 +61,7 @@
 ${KATEX_HEAD}
 </head>
 <body>
-  <div class="deck-shell" tabindex="0" id="deck-shell">
+  <div class="deck-shell" tabindex="0" role="group" aria-label="Flashcards" id="deck-shell">
     <div class="deck-top">
       <span id="counter">Card 1 / ${cards.length}</span>
       <div class="stats">
@@ -73,7 +73,7 @@ ${KATEX_HEAD}
     </div>
     <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
     <div class="scene" id="scene">
-      <div class="card" id="card">
+      <div class="card" id="card" aria-live="polite">
         <div class="face front">
           <div class="face-meta"><span>Question</span><span class="tag" id="front-tag"></span></div>
           <div class="face-text" id="front-text"></div>
@@ -145,6 +145,9 @@ ${KATEX_HEAD}
         counterEl.textContent = 'Card ' + (idx + 1) + ' / ' + visible.length;
         fillEl.style.width = (((idx + 1) / visible.length) * 100) + '%';
         cardEl.classList.toggle('flipped', flipped);
+        // Only the side that is up is read out.
+        cardEl.children[0].setAttribute('aria-hidden', String(flipped));
+        cardEl.children[1].setAttribute('aria-hidden', String(!flipped));
         var got = status.filter(function (s) { return s === 'got'; }).length;
         var rev = status.filter(function (s) { return s === 'rev'; }).length;
         gotCount.textContent = 'Got it: ' + got;
@@ -198,6 +201,8 @@ ${KATEX_HEAD}
         render();
       });
       window.addEventListener('keydown', function (e) {
+        // Space on a focused button presses that button.
+        if (e.code === 'Space' && e.target.closest && e.target.closest('button')) return;
         if (e.code === 'Space') {
           e.preventDefault();
           flipped = !flipped;

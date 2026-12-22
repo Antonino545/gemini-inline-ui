@@ -9,6 +9,7 @@
   const { DEFAULT_SETTINGS, FONT_PRESETS, COLOR_PALETTES } = protocol;
   const keys = ['autoRender', 'autoConvertAll', 'widerChat', 'showPromptChips', 'checkUpdates'];
   const Update = globalThis.GeminiInlineUpdate;
+  const Health = globalThis.GeminiInlineHealth;
 
   // Shows the banner when the service worker's last check found a newer release.
   function showUpdateBanner() {
@@ -26,6 +27,41 @@
     });
   }
 
+  // Asks the Gemini tab in front how it is doing. Its address is only visible to us because of
+  // the host permission, so any other site simply counts as "not Gemini".
+  async function showHealth() {
+    const box = document.getElementById('health');
+    if (!box || !Health || !chrome.tabs) return;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const isGeminiTab = Boolean(tab && /^https:\/\/gemini\.google\.com\//.test(tab.url || ''));
+    let report = null;
+    if (isGeminiTab) {
+      try {
+        report = (await chrome.tabs.sendMessage(tab.id, { type: 'GIU_HEALTH' })) || null;
+      } catch (_) {
+        // no content script in the tab
+      }
+    }
+    const summary = Health.summarizeHealth(isGeminiTab, report);
+    box.dataset.level = summary.level;
+    document.getElementById('health-title').textContent = summary.title;
+    document.getElementById('health-detail').textContent = summary.detail;
+    box.hidden = false;
+
+    const copy = document.getElementById('health-copy');
+    copy.hidden = !isGeminiTab;
+    copy.onclick = async () => {
+      const browser = (navigator.userAgent.match(/(?:Edg|OPR|Chrome)\/[\d.]+/g) || ['unknown']).pop();
+      const text = Health.formatDiagnostics({ version: chrome.runtime.getManifest().version, browser, isGeminiTab, report, summary });
+      try {
+        await navigator.clipboard.writeText(text);
+        copy.textContent = 'Copied';
+      } catch (_) {
+        copy.textContent = 'Could not copy';
+      }
+      setTimeout(() => { copy.textContent = 'Copy diagnostics'; }, 2000);
+    };
+  }
 
   function applyPopupAppearance(fontId, paletteId) {
     const rootStyle = document.documentElement.style;
@@ -46,6 +82,7 @@
       const isMatch = btn.dataset.palette === activeId;
       btn.classList.toggle('active', isMatch);
       btn.setAttribute('aria-checked', isMatch ? 'true' : 'false');
+      btn.tabIndex = isMatch ? 0 : -1; // one Tab stop, arrows move inside, like any radio group
     });
   }
 
@@ -92,6 +129,15 @@
 
       const swatchBtns = Array.from(document.querySelectorAll('#opt-palette .swatch-btn'));
       syncPaletteButtons(swatchBtns, curPalette);
+      document.getElementById('opt-palette').addEventListener('keydown', (e) => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        const at = swatchBtns.indexOf(document.activeElement);
+        if (!step || at === -1) return;
+        e.preventDefault();
+        const next = swatchBtns[(at + step + swatchBtns.length) % swatchBtns.length];
+        next.click();
+        next.focus();
+      });
       swatchBtns.forEach((btn) => {
         btn.addEventListener('click', () => {
           curPalette = btn.dataset.palette || 'violet';
@@ -106,6 +152,7 @@
   bindSettings();
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.runtime) {
     showUpdateBanner();
+    showHealth();
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && Update && (changes[Update.STORAGE_KEY] || changes.checkUpdates)) showUpdateBanner();
     });

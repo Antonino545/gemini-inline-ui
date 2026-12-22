@@ -49,7 +49,7 @@
     font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.5;
     padding: 2px 6px; border-radius: 4px; white-space: pre; color: #cbd5e1;
   }
-  .tr-code-line.active { background: rgba(139, 92, 246, 0.24); color: #f8fafc; border-left: 2px solid #8b5cf6; }
+  .tr-code-line.active { background: rgba(139, 92, 246, 0.24); color: #ede9fe; border-left: 2px solid #8b5cf6; }
   .tr-array { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; padding-top: 18px; }
   .tr-cell-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; }
   .tr-ptr {
@@ -86,7 +86,7 @@
       <button class="tr-btn" id="tr-prev" type="button">← Prev</button>
       <button class="tr-btn primary" id="tr-play" type="button">▶ Play</button>
       <button class="tr-btn" id="tr-next" type="button">Next →</button>
-      <input class="tr-scrubber" id="tr-scrub" type="range" min="0" value="0" />
+      <input class="tr-scrubber" id="tr-scrub" type="range" aria-label="Step" min="0" value="0" />
       <span class="tr-step-lbl" id="tr-lbl"></span>
     </div>
     <div class="tr-note" id="tr-note"></div>

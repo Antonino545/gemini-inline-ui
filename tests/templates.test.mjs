@@ -126,7 +126,8 @@ test('table numbers: only bare values can be charted', () => {
 function runTable(spec) {
   const make = (tag) => {
     const el = {
-      tag, children: [], style: {}, dataset: {}, listeners: {}, text: '', classList: { toggle() {} },
+      tag, children: [], style: {}, dataset: {}, listeners: {}, attrs: {}, text: '', classList: { toggle() {} },
+      setAttribute(name, value) { el.attrs[name] = String(value); },
       set textContent(v) { el.text = String(v); el.children = []; },
       get textContent() { return el.text + el.children.map((c) => c.textContent).join(''); },
       appendChild(c) { el.children.push(c); return c; },
@@ -163,6 +164,36 @@ test('template table: sorts by number, with non-numbers last in both directions'
   assert.deepEqual(t.column(0), ['Aosta', 'Molise', 'Umbria', 'Abruzzo', 'Lombardia', 'X']);
   t.sort(1);
   assert.deepEqual(t.column(0), ['Lombardia', 'Abruzzo', 'Umbria', 'Molise', 'Aosta', 'X']);
+});
+
+test('template table: headers are sort buttons that say the order, and numbers line up right', () => {
+  const t = runTable({ columns: ['Name', 'KB', 'Note'], rows: [['a', '10', 'x'], ['b', '9', 'y']] });
+  const head = () => t.ids['tbl-head'].children[0].children;
+  assert.deepEqual(head().map((th) => th.children[0].tag), ['button', 'button', 'button']);
+  assert.deepEqual(head().map((th) => th.className || ''), ['', 'num', '']);
+  assert.equal(head()[1].attrs['aria-sort'], undefined);
+  t.sort(1);
+  assert.equal(head()[1].attrs['aria-sort'], 'ascending');
+  t.sort(1);
+  assert.equal(head()[1].attrs['aria-sort'], 'descending');
+  t.ids['tbl-search'].listeners.input({ target: { value: 'zzz' } });
+  assert.match(t.ids['tbl-body'].textContent, /No rows match “zzz”/);
+  assert.equal(t.ids['tbl-count'].textContent, '0 of 2');
+});
+
+test('describeChart says what a chart shows', () => {
+  assert.equal(T.describeChart('Sales', 'bar', ['Jan', 'Feb'], [{ label: 'EUR', data: [3, 5] }]), 'Sales. bar chart. EUR: Jan 3; Feb 5');
+  assert.equal(T.describeChart('', 'scatter', undefined, [{ data: [{ x: 1, y: 2 }] }]), 'scatter chart. 1, 2');
+  assert.match(T.describeChart('Long', 'line', [], [{ label: 'a', data: Array(30).fill(1) }]), /and 18 more$/);
+});
+
+test('every built-in widget gets the accessibility layer, and its script compiles', () => {
+  for (const [name, build] of Object.entries(DOCS)) {
+    const html = T.addA11y(build(), (doc, extra) => extra + doc);
+    assert.equal(html.split('id="giu-a11y"').length, 2, name);
+    assert.ok(html.indexOf('id="giu-a11y"') < html.search(/<\/head>/i), name);
+    for (const code of inlineScripts(html)) new vm.Script(code);
+  }
 });
 
 test('template table: text and ISO dates still sort as text', () => {

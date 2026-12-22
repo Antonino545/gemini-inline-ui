@@ -304,6 +304,13 @@ test('parseMetricsSpec: validates KPI cards + progress bars and classifies metri
   assert.equal(valid.spec.kpis[0].value, '228');
   assert.equal(valid.spec.bars[0].value, 0.985);
 
+  const withUnit = parseMetricsSpec(JSON.stringify({ bars: [{ label: 'Match', value: 51, max: 100, unit: '%' }] }));
+  assert.equal(withUnit.spec.bars[0].unit, '%');
+  const kc = parseMetricsSpec(JSON.stringify({ kpis: [{ label: 'T', value: 267, unit: 'min', color: 'green' }] }));
+  assert.equal(kc.spec.kpis[0].unit, 'min');
+  assert.equal(kc.spec.kpis[0].color, 'green');
+  assert.equal(parseMetricsSpec(JSON.stringify({ bars: [{ label: 'A', value: 1 }] })).spec.bars[0].unit, '');
+
   assert.equal(parseMetricsSpec(JSON.stringify({})).ok, false);
 });
 
@@ -635,4 +642,11 @@ test('parseFlowSpec keeps bold labels and sub-points of items', () => {
   const res = parseFlowSpec(JSON.stringify({ steps: [{ title: 'A', items: [{ text: 'rest', lead: 'Start:', sub: ['one', ' ', 'two'] }, 'plain'] }] }));
   assert.equal(res.ok, true);
   assert.deepEqual(res.spec.steps[0].items, [{ text: 'rest', lead: 'Start:', sub: ['one', 'two'] }, 'plain']);
+});
+
+test('the Auto-UI mention is about how to show the answer, not what to answer', () => {
+  assert.match(protocol.SKILL_MENTION, /^@inline-ui only for how to show the answer/);
+  assert.match(protocol.SKILL_MENTION, /personal context/);
+  // A question about the user or the extension still gets the mention, which now says what it is for.
+  assert.equal(resolveAutoPromptDirective("Cosa sai di me? Fai uno schema con i pezzi mancanti, usa l'estensione solo per il grafico", DEFAULT_SETTINGS), protocol.SKILL_MENTION);
 });

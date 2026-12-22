@@ -696,6 +696,9 @@
           if (textWidth(text) * 0.6 + 16 <= size) make('span', '', el, text);
           else el.style.padding = '0';
         }
+        const about = ganttInfo(task, new Date());
+        el.setAttribute('role', 'img');
+        el.setAttribute('aria-label', [task.task, about.when, about.status].filter(Boolean).join(', '));
         el.addEventListener('click', open);
         hover(el, function () {
           const info = ganttInfo(task, new Date());
