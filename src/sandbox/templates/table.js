@@ -179,9 +179,18 @@
     border-bottom: 1px solid #2b2638; cursor: pointer; user-select: none; min-width: 90px;
   }
   th:hover { background: #1b1b2b; }
+  th button {
+    all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; border-radius: 4px;
+  }
+  th .arrow { font-size: 9px; opacity: 0; }
+  th:hover .arrow, th button:focus-visible .arrow { opacity: 0.5; }
+  th[aria-sort="ascending"] .arrow, th[aria-sort="descending"] .arrow { opacity: 1; }
+  th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  th.num button { flex-direction: row-reverse; }
+  .tbl-empty { text-align: center; color: #8b8ca3; padding: 22px 12px; max-width: none; }
   td { padding: 8px 12px; border-bottom: 1px solid #222033; color: #e2e2ee; overflow-wrap: break-word; min-width: 90px; max-width: 300px; }
   th:first-child, td:first-child { position: sticky; left: 0; z-index: 1; max-width: min(300px, 40vw); }
-  td:first-child { background: #161622; }
+  td:first-child { background: #0d0d12; }
   td code { background: #1e1e2e; border-radius: 4px; padding: 1px 4px; font: 11.5px ui-monospace, monospace; overflow-wrap: anywhere; }
   tr:last-child td { border-bottom: 0; }
   tr:hover td { background: rgba(139, 92, 246, 0.08); }
@@ -206,12 +215,13 @@ ${KATEX_HEAD}
       </div>
       <div class="oi-tools" id="tbl-tools">
         <div id="view-switch" style="display:flex;gap:4px;"></div>
-        <select id="pie-col-select" class="oi-select" style="display:none;"></select>
-        <input id="tbl-search" class="oi-search" type="search" placeholder="Filter rows..." />
+        <select id="pie-col-select" class="oi-select" aria-label="Column to chart" style="display:none;"></select>
+        <input id="tbl-search" class="oi-search" type="search" placeholder="Filter rows..." aria-label="Filter rows" />
+        <span id="tbl-count" class="oi-sub" style="margin:0;display:none;"></span>
       </div>
     </div>
     <div class="tbl-outer" id="tbl-outer">
-    <div class="tbl-wrap" id="tbl-wrap">
+    <div class="tbl-wrap" id="tbl-wrap" tabindex="0" role="region" aria-label="Table">
       <table>
         <thead id="tbl-head"></thead>
         <tbody id="tbl-body"></tbody>
@@ -229,6 +239,7 @@ ${KATEX_HEAD}
     (function () {
       var spec = ${serialized};
       var PALETTE = ['#8b5cf6', '#22d3ee', '#34d399', '#fbbf24', '#f472b6', '#60a5fa'];
+      var countEl = document.getElementById('tbl-count');
       var sortCol = -1;
       var sortAsc = true;
       var query = '';
@@ -468,13 +479,29 @@ ${KATEX_HEAD}
         });
       }
 
+      // Columns of numbers line up on the right; the first column names the row.
+      var numberCols = spec.columns.map(function (_, i) { return i > 0 && !tableIsMath(spec) && sortsAsNumbers(i); });
+
       function render() {
         headEl.textContent = '';
         var trHead = document.createElement('tr');
         spec.columns.forEach(function (col, idx) {
           var th = document.createElement('th');
-          var arrow = sortCol === idx ? (sortAsc ? ' ▲' : ' ▼') : '';
-          fillCell(th, col + arrow);
+          th.scope = 'col';
+          if (numberCols[idx]) th.className = 'num';
+          if (sortCol === idx) th.setAttribute('aria-sort', sortAsc ? 'ascending' : 'descending');
+          var sortBtn = document.createElement('button');
+          sortBtn.type = 'button';
+          sortBtn.title = 'Sort by ' + col;
+          var name = document.createElement('span');
+          fillCell(name, col);
+          sortBtn.appendChild(name);
+          var arrow = document.createElement('span');
+          arrow.className = 'arrow';
+          arrow.setAttribute('aria-hidden', 'true');
+          arrow.textContent = sortCol === idx && !sortAsc ? '▼' : '▲';
+          sortBtn.appendChild(arrow);
+          th.appendChild(sortBtn);
           th.addEventListener('click', function () {
             if (sortCol === idx) { sortAsc = !sortAsc; } else { sortCol = idx; sortAsc = true; }
             render();
@@ -493,6 +520,9 @@ ${KATEX_HEAD}
           var compare = sortsAsNumbers(sortCol) ? compareNumbers : compareText;
           filtered.sort(function (a, b) { return compare(a, b, sortCol); });
         }
+
+        countEl.style.display = query ? 'inline' : 'none';
+        countEl.textContent = query ? filtered.length + ' of ' + spec.rows.length : '';
 
         if (currentView === 'cards') {
           sheetEl.textContent = '';
@@ -528,11 +558,19 @@ ${KATEX_HEAD}
           return;
         }
         bodyEl.textContent = '';
+        if (!filtered.length) {
+          var none = document.createElement('td');
+          none.className = 'tbl-empty';
+          none.colSpan = spec.columns.length;
+          none.textContent = 'No rows match “' + query + '”';
+          bodyEl.appendChild(document.createElement('tr')).appendChild(none);
+        }
         filtered.forEach(function (rowIdx) {
           var row = spec.rows[rowIdx];
           var tr = document.createElement('tr');
           spec.columns.forEach(function (_, idx) {
             var td = document.createElement('td');
+            if (numberCols[idx]) td.className = 'num';
             fillCell(td, row[idx] !== undefined ? row[idx] : '');
             tr.appendChild(td);
           });

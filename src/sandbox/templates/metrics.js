@@ -56,8 +56,23 @@ ${KATEX_HEAD}
         red: '#ef4444',
         purple: '#8b5cf6',
         cyan: '#22d3ee',
-        blue: '#38bdf8'
+        blue: '#38bdf8',
+        yellow: '#facc15',
+        pink: '#f472b6',
+        teal: '#2dd4bf',
+        gray: '#9ca3af',
+        grey: '#9ca3af'
       };
+      // Named colours or #hex / rgb() only; anything else falls back to the default.
+      function pickColor(c) {
+        c = String(c || '').trim();
+        var named = COLOR_MAP[c.toLowerCase()];
+        if (named) return named;
+        return /^(#[0-9a-f]{3,8}|rgba?\\([\\d\\s.,%]+\\))$/i.test(c) ? c : '';
+      }
+      function withUnit(text, unit) {
+        return unit ? text + (unit === '%' ? '%' : ' ' + unit) : text;
+      }
 
       if (spec.title) {
         var h = document.createElement('h2');
@@ -77,7 +92,12 @@ ${KATEX_HEAD}
           lbl.textContent = k.label;
           var val = document.createElement('div');
           val.className = 'kpi-val';
-          val.textContent = k.value;
+          val.textContent = withUnit(k.value, k.unit);
+          var kc = pickColor(k.color);
+          if (kc) {
+            val.style.color = kc;
+            card.style.borderTop = '3px solid ' + kc;
+          }
           card.appendChild(lbl);
           card.appendChild(val);
           if (k.sub) {
@@ -96,7 +116,7 @@ ${KATEX_HEAD}
         barsCard.className = 'bars-card';
         spec.bars.forEach(function (b) {
           var pct = Math.max(0, Math.min(100, (b.value / b.max) * 100));
-          var fillCol = COLOR_MAP[(b.color || '').toLowerCase()] || b.color || (pct >= 70 ? '#10b981' : '#f59e0b');
+          var fillCol = pickColor(b.color) || (pct >= 70 ? '#10b981' : '#f59e0b');
           var row = document.createElement('div');
           row.className = 'bar-row';
           var meta = document.createElement('div');
@@ -107,9 +127,10 @@ ${KATEX_HEAD}
           val.className = 'bar-val';
           // Over the goal: the bar is the value and a mark shows where the goal was.
           var over = b.value > b.max;
-          var shown = b.display === String(b.value) ? b.value.toLocaleString() : b.display;
+          var unit = withUnit('', b.unit);
+          var shown = b.display === String(b.value) ? b.value.toLocaleString() + unit : b.display;
           val.textContent = over
-            ? shown + ' (' + (Math.round((b.value / b.max) * 1000) / 10).toLocaleString() + '% of ' + b.max.toLocaleString() + ')'
+            ? shown + ' (' + (Math.round((b.value / b.max) * 1000) / 10).toLocaleString() + '% of ' + b.max.toLocaleString() + unit + ')'
             : shown;
           meta.appendChild(lbl);
           meta.appendChild(val);

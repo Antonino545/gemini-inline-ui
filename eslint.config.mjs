@@ -11,7 +11,7 @@ const NO_HTML_SINKS = [
 ];
 
 export default [
-  { ignores: ['node_modules/**', 'dist/**'] },
+  { ignores: ['node_modules/**', 'dist/**', 'src/vendor/**'] },
   js.configs.recommended,
   {
     files: ['src/**/*.js', 'dev-extension/**/*.js'],

@@ -5,8 +5,9 @@
   const templates = globalThis.GeminiInlineTemplates;
   const runtimeShim = globalThis.GeminiInlineRuntimeShim;
   const theme = globalThis.GeminiInlineTheme;
+  const vendor = globalThis.GeminiInlineVendor;
 
-  if (!protocol || !templates || !runtimeShim || !theme) {
+  if (!protocol || !templates || !runtimeShim || !theme || !vendor) {
     return;
   }
 
@@ -35,6 +36,9 @@
     return;
   }
 
+  // Libraries come from the extension itself, so widgets work offline and call no CDN.
+  const vendorBase = new URL('../vendor/', window.location.href).href;
+
   let currentInnerFrame = null;
   let lastPayload = null;
   let lastStandaloneHtml = null;
@@ -46,7 +50,7 @@
   }
 
   function injectShimIntoHtml(rawHtml, id, savedState) {
-    const shim = runtimeShim.getShimScript(id, savedState);
+    const shim = runtimeShim.getShimScript(id, savedState, vendorBase);
     const trimmed = String(rawHtml || '').trim();
     const isFullDoc = /<!doctype\s+html|<html[\s>]/i.test(trimmed);
 
@@ -140,13 +144,13 @@
           palette: payload.palette,
           font: payload.font
         });
-        return { ok: true, html: injectShimIntoHtml(kitDoc, instanceId, payload.savedState), standalone: kitDoc };
+        return { ok: true, html: vendor.localize(injectShimIntoHtml(kitDoc, instanceId, payload.savedState), vendorBase), standalone: kitDoc };
       }
       const page = templates.addTidy(templates.addHtmlMath(code, runtimeShim.insertIntoFullDocument), runtimeShim.insertIntoFullDocument);
       const withShim = injectShimIntoHtml(page, instanceId, payload.savedState);
       return {
         ok: true,
-        html: theme.applyFont(withShim, payload.font),
+        html: vendor.localize(theme.applyFont(withShim, payload.font), vendorBase),
         standalone: theme.applyFont(page, payload.font)
       };
     }
@@ -159,15 +163,16 @@
     if (['schema', 'trace', 'travel', 'recipe'].indexOf(payload.format) !== -1 && templates.htmlHasTex(code)) {
       built.html = templates.addTemplateMath(built.html, runtimeShim.insertIntoFullDocument);
     }
+    if (payload.format !== 'svg') built.html = templates.addA11y(built.html, runtimeShim.insertIntoFullDocument);
     const themed = theme.applyTheme(built.html, {
       theme: payload.theme,
       palette: payload.palette,
       font: payload.font
     });
-    const withShim = injectShimIntoHtml(themed, instanceId, payload.savedState);
+    const withShim = vendor.localize(injectShimIntoHtml(themed, instanceId, payload.savedState), vendorBase);
     // `standalone` is what "Download .html" saves: the rendered widget without the shim,
-    // which only makes sense inside the extension.
-    return { ok: true, html: runtimeShim.applyStrictPolicy(withShim, newNonce()), standalone: themed };
+    // which only makes sense inside the extension. It keeps the CDN tags for the same reason.
+    return { ok: true, html: runtimeShim.applyStrictPolicy(withShim, newNonce(), vendorBase), standalone: themed };
   }
 
   function mountPayload(payload) {

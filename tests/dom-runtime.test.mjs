@@ -285,6 +285,9 @@ function createMockDom() {
     documentElement: new MockNode(1, 'html'),
     body: null,
     listeners: new Map(),
+    createElementNS(ns, tag) {
+      return new MockNode(1, tag);
+    },
     createElement(tag) {
       const el = new MockNode(1, tag);
       if (tag.toLowerCase() === 'iframe') {
@@ -320,6 +323,9 @@ function createMockDom() {
     addEventListener(type, fn) {
       if (!doc.listeners.has(type)) doc.listeners.set(type, []);
       doc.listeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      doc.listeners.set(type, (doc.listeners.get(type) || []).filter((f) => f !== fn));
     }
   };
   doc.body = doc.createElement('body');
@@ -582,13 +588,19 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
       rec.iframe.contentWindow
     );
 
-    // Toolbar layout: Collapse, Fullscreen, Export, and ⋯ menu (Code, Edit, Copy, Reload)
+    // Toolbar layout: Fullscreen, Export, ⋯ menu (Code, Edit, Copy, Reload) and Collapse.
+    // Icons only, so each needs a name.
     const btns = rec.wrapper.querySelectorAll('.giu-toolbar-right .giu-btn');
-    assert.deepEqual(btns.map((b) => b.textContent), ['▾', 'Fullscreen', 'Export ▾', '⋯']);
-    const [collapseBtn, fullscreenBtn, , moreBtn] = btns;
+    assert.deepEqual(btns.map((b) => b.getAttribute('aria-label')), ['Fullscreen', 'Export', 'More actions', 'Collapse widget']);
+    const [fullscreenBtn, , moreBtn, collapseBtn] = btns;
+    assert.equal(rec.wrapper.dataset.giuState, 'ok');
+    assert.equal(rec.wrapper.querySelector('.giu-status-text').textContent, '', 'quiet while all is well');
+    assert.equal(M.widgetStats().ok, 1);
+    assert.equal(moreBtn.getAttribute('aria-expanded'), 'false');
     moreBtn.click();
+    assert.equal(moreBtn.getAttribute('aria-expanded'), 'true');
     const menuItems = doc.body.querySelectorAll('.giu-menu:not(.giu-hidden) .giu-menu-item');
-    assert.deepEqual(menuItems.map((b) => b.textContent), ['Code', 'Edit', 'Copy', 'Reload']);
+    assert.deepEqual(menuItems.map((b) => b.textContent), ['Show code', 'Edit code', 'Copy code', 'Reload']);
     const [toggleBtn, editBtn, , reloadBtn] = menuItems;
 
     // Edit -> Apply & Re-render sends updated payload
@@ -606,6 +618,7 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
     // Fullscreen modal open & Escape close
     collapseBtn.click();
     assert.equal(rec.wrapper.classList.contains('giu-collapsed'), true);
+    assert.equal(collapseBtn.getAttribute('aria-label'), 'Expand widget');
     toggleBtn.click();
     assert.equal(blockRoot.classList.contains('giu-hidden-code'), false);
     fullscreenBtn.click();
@@ -1157,6 +1170,9 @@ test('prompt-chips.js: rebuilding the chips bar leaves no stale menus or extra l
     holder.appendChild(composer);
     doc.body.appendChild(holder);
 
+    // The menus are opened by ui-mount.js, which also closes them on an outside click.
+    delete require.cache[require.resolve('../src/content/ui-mount.js')];
+    require('../src/content/ui-mount.js');
     delete require.cache[require.resolve('../src/content/prompt-chips.js')];
     require('../src/content/prompt-chips.js');
     const C = globalThis.GeminiInlineUIChips;

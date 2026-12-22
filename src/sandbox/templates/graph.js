@@ -315,6 +315,7 @@
     cursor: grab;
   }
   #graph-svg:active { cursor: grabbing; }
+  #graph-svg [data-node]:focus-visible rect { stroke-width: 4px; }
   .oi-info {
     margin-top: 10px;
     padding: 9px 12px;
@@ -556,7 +557,9 @@
         .attr('stroke', '#5b5b78')
         .attr('stroke-width', 1.6)
         .attr('marker-end', 'url(#arrow)');
-      var node = nodeLayer.selectAll('g').data(nodes).join('g').style('cursor', 'pointer');
+      var node = nodeLayer.selectAll('g').data(nodes).join('g').style('cursor', 'pointer')
+        .attr('data-node', function (d) { return d.id; })
+        .attr('aria-label', function (d) { return d.label + (d.info ? ': ' + d.info : ''); });
       node.append('rect')
         .attr('x', function (d) { return -d.w / 2; })
         .attr('y', function (d) { return -d.h / 2; })

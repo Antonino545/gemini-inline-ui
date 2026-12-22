@@ -36,22 +36,21 @@
 .giu-widget {
   margin: 12px 0;
   border: 1px solid #2b2638;
-  border-radius: 12px;
+  border-radius: 14px;
   background: #0d0d12;
   overflow: hidden;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
 }
 
 .giu-toolbar {
-  height: 36px;
-  padding: 0 10px;
+  height: 40px;
+  padding: 0 6px 0 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: rgba(22, 22, 34, 0.92);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid #262235;
+  background: #0d0d12;
+  border-bottom: 1px solid #242032;
   font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
   font-size: 12px;
   color: #e2e2ee;
@@ -63,6 +62,10 @@
   align-items: center;
   gap: 6px;
   white-space: nowrap;
+}
+
+.giu-toolbar-right {
+  gap: 2px;
 }
 
 /* In narrow chats the labels give way to the buttons. */
@@ -117,12 +120,8 @@
 
 .giu-badge {
   font-weight: 600;
-  color: var(--giu-accent-muted, #ddd6fe);
-  background: rgba(var(--giu-accent-rgb, 139, 92, 246), 0.16);
-  border: 1px solid rgba(var(--giu-accent-rgb, 139, 92, 246), 0.35);
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 11px;
+  color: #d7d7e6;
+  font-size: 12.5px;
 }
 
 .giu-status-text {
@@ -146,6 +145,59 @@
 .giu-btn:hover {
   background: #27273b;
   border-color: #4b4566;
+}
+
+/* The toolbar's icon buttons: no box until pointed at, so the widget itself stands out. */
+.giu-toolbar .giu-btn.giu-icon-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border-color: transparent;
+  border-radius: 8px;
+  color: #a3a3b8;
+}
+
+.giu-toolbar .giu-btn.giu-icon-btn:hover,
+.giu-toolbar .giu-btn.giu-icon-btn[aria-expanded="true"][aria-haspopup] {
+  background: #27273b;
+  border-color: transparent;
+  color: #f4f4f8;
+}
+
+.giu-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.giu-icon-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 150ms ease;
+}
+
+.giu-icon-more svg {
+  stroke-width: 2.4;
+}
+
+.giu-collapsed .giu-icon-collapse svg {
+  transform: rotate(-90deg);
+}
+
+.giu-btn:focus-visible,
+.giu-chip:focus-visible,
+.giu-menu-item:focus-visible,
+.giu-manual-render-btn:focus-visible {
+  outline: 2px solid var(--giu-accent-soft, #a78bfa) !important;
+  outline-offset: 1px;
 }
 
 .giu-btn-danger {
@@ -325,6 +377,7 @@
 @media (prefers-reduced-motion: reduce) {
   .giu-skel::after { animation: none; display: none; }
   .giu-dot-pulse { animation: none; }
+  .giu-btn, .giu-chip, .giu-icon-btn svg, .giu-iframe { transition: none; }
 }
 
 .giu-manual-bar {
@@ -341,8 +394,8 @@
   background: rgba(var(--giu-accent-rgb, 139, 92, 246), 0.16);
   color: var(--giu-accent-muted, #ddd6fe);
   border: 1px solid rgba(var(--giu-accent-rgb, 139, 92, 246), 0.4);
-  border-radius: 6px;
-  padding: 3px 9px;
+  border-radius: 999px;
+  padding: 5px 12px;
   font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
   letter-spacing: var(--giu-letter-spacing, normal);
   word-spacing: var(--giu-word-spacing, normal);
@@ -398,10 +451,12 @@
 .giu-modal-body {
   flex: 1;
   overflow: auto;
-  padding: 12px;
+  padding: 0;
 }
 
 .giu-in-modal {
+  border: 0;
+  border-radius: 0;
   margin: 0;
   height: 100%;
   display: flex;
@@ -437,9 +492,9 @@
   color: #d4d4e8;
   border: 1px solid #2b2638;
   border-radius: 999px;
-  padding: 4px 10px;
+  padding: 6px 12px;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;
@@ -486,9 +541,9 @@
   color: #d4d4e8;
   border: 0;
   border-radius: 7px;
-  padding: 6px 10px;
+  padding: 8px 10px;
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -557,12 +612,12 @@ html.giu-wider-chat [class*="conversation"] {
 html.giu-theme-light .giu-widget {
   border: 1px solid #d7d3e1;
   background: #f9f9fb;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.09);
 }
 
 html.giu-theme-light .giu-toolbar {
-  background: rgba(233, 233, 241, 0.92);
-  border-bottom: 1px solid #d9d6e5;
+  background: #f9f9fb;
+  border-bottom: 1px solid #dcd9e7;
   color: #151523;
 }
 
@@ -583,7 +638,7 @@ html.giu-theme-light .giu-dot-pulse {
 }
 
 html.giu-theme-light .giu-badge {
-  color: var(--giu-accent-muted, #3419b3);
+  color: #1d1d2e;
 }
 
 html.giu-theme-light .giu-status-text {
@@ -599,6 +654,23 @@ html.giu-theme-light .giu-btn {
 html.giu-theme-light .giu-btn:hover {
   background: #d0d0e0;
   border-color: #a59fbe;
+}
+
+html.giu-theme-light .giu-toolbar .giu-btn.giu-icon-btn {
+  color: #4b4b62;
+}
+
+html.giu-theme-light .giu-toolbar .giu-btn.giu-icon-btn:hover,
+html.giu-theme-light .giu-toolbar .giu-btn.giu-icon-btn[aria-expanded="true"][aria-haspopup] {
+  background: #d0d0e0;
+  color: #0b0b11;
+}
+
+html.giu-theme-light .giu-btn:focus-visible,
+html.giu-theme-light .giu-chip:focus-visible,
+html.giu-theme-light .giu-menu-item:focus-visible,
+html.giu-theme-light .giu-manual-render-btn:focus-visible {
+  outline: 2px solid var(--giu-accent-soft, #4019b3) !important;
 }
 
 html.giu-theme-light .giu-btn-danger {

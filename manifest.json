@@ -52,6 +52,8 @@
         "src/sandbox/sandbox.js",
         "src/sandbox/runtime-shim.js",
         "src/sandbox/theme.js",
+        "src/sandbox/vendor.js",
+        "src/vendor/*",
         "src/shared/protocol.js",
         "src/shared/dyslexic-font.js",
         "src/fonts/*.woff2",

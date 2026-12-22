@@ -286,6 +286,7 @@ ${KATEX_HEAD}
           var input = document.createElement('input');
           input.className = 'q-input';
           input.type = 'text';
+          input.setAttribute('aria-label', item.hint ? 'Your answer. Hint: ' + item.hint : 'Your answer');
           input.placeholder = item.hint ? ('Hint: ' + item.hint) : 'Type your answer...';
           var submitBtn = document.createElement('button');
           submitBtn.className = 'q-btn primary';
