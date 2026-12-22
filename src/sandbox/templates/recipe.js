@@ -18,9 +18,9 @@
   ${BASE_DARK_CSS}
   body { padding: 14px; }
   .rc-shell {
-    background: #141418;
-    border: 1px solid #262630;
-    border-radius: 14px;
+    background: #1b1c1d;
+    border: 1px solid #37393b;
+    border-radius: 12px;
     padding: 16px;
     width: 100%;
     display: flex;
@@ -28,25 +28,21 @@
     gap: 12px;
   }
   .rc-header {
-    background: #161622;
-    border: 1px solid #2b2638;
-    border-radius: 12px;
-    padding: 14px 16px;
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     gap: 10px;
   }
-  .rc-title { font-size: 16px; font-weight: 700; color: #f4f4f8; margin: 0; overflow-wrap: anywhere; }
-  .rc-sub { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+  .rc-title { font-size: 16px; font-weight: 700; color: #e3e3e3; margin: 0; overflow-wrap: anywhere; }
+  .rc-sub { font-size: 12px; color: #9aa0a6; margin-top: 2px; }
   .rc-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .rc-pill {
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
-    color: #d4d4e8;
-    background: #1c1c28;
-    border: 1px solid #2f2f45;
+    color: #c4c7c5;
+    background: #282a2c;
+    border: 1px solid #37393b;
     border-radius: 999px;
     padding: 3px 9px;
   }
@@ -54,16 +50,16 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    background: #1c1c28;
-    border: 1px solid #302c44;
-    border-radius: 9px;
+    background: #282a2c;
+    border: 1px solid #37393b;
+    border-radius: 8px;
     padding: 3px 6px;
   }
   .rc-scale-btn {
-    background: #26263b;
+    background: #37393b;
     color: #ede9fe;
-    border: 1px solid #3c3658;
-    border-radius: 6px;
+    border: 1px solid #4a4d50;
+    border-radius: 8px;
     width: 24px;
     height: 24px;
     font-size: 14px;
@@ -78,23 +74,19 @@
   .rc-grid { display: grid; grid-template-columns: minmax(220px, 0.9fr) minmax(280px, 1.3fr); gap: 12px; }
   @media (max-width: 640px) { .rc-grid { grid-template-columns: 1fr; } }
   .rc-card {
-    background: #161622;
-    border: 1px solid #2b2638;
-    border-radius: 12px;
-    padding: 13px 14px;
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
   .rc-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .rc-card-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #9ca3af; }
+  .rc-card-title { font-size: 12px; font-weight: 700; color: #9aa0a6; }
   .rc-mini-btn {
-    background: #1a1a28;
-    color: #d4d4e8;
-    border: 1px solid #2f2f45;
-    border-radius: 6px;
+    background: #282a2c;
+    color: #c4c7c5;
+    border: 1px solid #37393b;
+    border-radius: 8px;
     padding: 3px 8px;
-    font-size: 11px;
+    font-size: 12px;
     cursor: pointer;
   }
   .rc-mini-btn:hover { border-color: #8b5cf6; }
@@ -103,39 +95,37 @@
     display: flex;
     align-items: flex-start;
     gap: 9px;
-    background: #11111a;
-    border: 1px solid #232033;
-    border-radius: 8px;
-    padding: 7px 10px;
-    font-size: 12.5px;
-    color: #e5e7eb;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid #282a2c;
+    padding: 7px 2px;
+    font-size: 13px;
+    color: #e3e3e3;
     cursor: pointer;
     text-align: left;
     width: 100%;
   }
-  .rc-ing:hover { border-color: #8b5cf6; }
-  .rc-ing.done { opacity: 0.58; text-decoration: line-through; color: #9ca3af; }
+  .rc-ing:hover { background: #1b1c1d; }
+  .rc-ing.done { opacity: 0.58; text-decoration: line-through; color: #9aa0a6; }
   .rc-box {
     width: 15px;
     height: 15px;
     margin-top: 2px;
     border-radius: 4px;
-    border: 1.5px solid #4c4669;
+    border: 1.5px solid #4a4d50;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 10px;
+    font-size: 12px;
     color: #34d399;
     flex-shrink: 0;
   }
   .rc-ing.done .rc-box, .rc-step.done .rc-box { border-color: #34d399; background: rgba(16, 185, 129, 0.18); }
   .rc-amt { color: #c4b5fd; font-weight: 600; margin-right: 4px; }
-  .rc-note { color: #9ca3af; font-size: 11.5px; }
+  .rc-note { color: #9aa0a6; font-size: 12px; }
   .rc-step {
-    background: #11111a;
-    border: 1px solid #232033;
-    border-radius: 10px;
-    padding: 10px 12px;
+    border-bottom: 1px solid #282a2c;
+    padding: 8px 2px 12px;
     display: flex;
     flex-direction: column;
     gap: 7px;
@@ -148,7 +138,7 @@
     border-radius: 999px;
     background: rgba(139, 92, 246, 0.18);
     color: #c4b5fd;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     display: inline-flex;
     align-items: center;
@@ -157,16 +147,16 @@
     margin-top: 1px;
   }
   .rc-step.done .rc-step-num { background: rgba(16, 185, 129, 0.2); color: #34d399; }
-  .rc-step-body { flex: 1; font-size: 13px; color: #ececf1; line-height: 1.48; overflow-wrap: anywhere; }
-  .rc-step-title { font-weight: 700; color: #f4f4f8; margin-bottom: 2px; }
+  .rc-step-body { flex: 1; font-size: 13px; color: #e3e3e3; line-height: 1.48; overflow-wrap: anywhere; }
+  .rc-step-title { font-weight: 700; color: #e3e3e3; margin-bottom: 2px; }
   .rc-timer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 29px; }
   .rc-timer-btn {
     background: rgba(34, 211, 238, 0.14);
     color: #22d3ee;
     border: 1px solid rgba(34, 211, 238, 0.35);
-    border-radius: 7px;
+    border-radius: 8px;
     padding: 3px 9px;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
     font-family: ui-monospace, monospace;
     cursor: pointer;
@@ -174,12 +164,12 @@
   .rc-timer-btn.running { background: rgba(251, 191, 36, 0.16); color: #fbbf24; border-color: rgba(251, 191, 36, 0.4); }
   .rc-timer-btn.finished { background: rgba(52, 211, 153, 0.18); color: #34d399; border-color: rgba(52, 211, 153, 0.45); }
   .rc-tips {
-    background: #161622;
-    border: 1px solid #2b2638;
-    border-radius: 10px;
+    background: #1b1c1d;
+    border: 1px solid #37393b;
+    border-radius: 12px;
     padding: 10px 14px;
     font-size: 12px;
-    color: #cbd5e1;
+    color: #c4c7c5;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -187,7 +177,7 @@
   ${PHOTO_BANNER_CSS}
 </style>
 </head>
-<body>
+<body data-giu-fit>
   <div class="rc-shell" id="recipe-root"></div>
   ${PHOTO_BANNER_JS}
   <script>

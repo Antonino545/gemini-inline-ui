@@ -16,90 +16,102 @@
 
   const KIT_CSS = `
   /* Plain elements look right without CSS; :where() lets any rule of the page win. */
-  :where(button) { background: #1e1e2e; color: #ececf1; border: 1px solid #3a3552; border-radius: 8px; padding: 7px 12px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  :where(button) { background: #282a2c; color: #e3e3e3; border: 1px solid #4a4d50; border-radius: 8px; padding: 7px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
   :where(button:hover:not(:disabled)) { border-color: #8b5cf6; }
   :where(button:disabled) { opacity: 0.4; cursor: default; }
   :where(button.main) { background: #8b5cf6; border-color: #8b5cf6; color: #ffffff; }
   :where(input[type='range']) { width: 100%; accent-color: #8b5cf6; }
-  :where(input[type='number'], input[type='text'], select, textarea) { background: #161622; color: #ececf1; border: 1px solid #2f2f45; border-radius: 8px; padding: 6px 8px; font: inherit; }
-  :where(h1, h2, h3) { font-size: 16px; font-weight: 600; color: #f4f4f8; margin: 0 0 8px; }
-  :where(p) { margin: 0 0 8px; font-size: 13.5px; line-height: 1.5; color: #d4d4e8; }
+  .giu-embedded .giu-app-title { display: none; }
+  .giu-embedded .giu-app > div:has(> .giu-app-title:only-child) { display: none; }
+  :where(input[type='number'], input[type='text'], select, textarea) { background: #1b1c1d; color: #e3e3e3; border: 1px solid #37393b; border-radius: 8px; padding: 6px 8px; font: inherit; }
+  :where(h1, h2, h3) { font-size: 16px; font-weight: 600; color: #e3e3e3; margin: 0 0 8px; }
+  :where(p) { margin: 0 0 8px; font-size: 13px; line-height: 1.5; color: #c4c7c5; }
   .giu-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .giu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
   .giu-stack { display: flex; flex-direction: column; gap: 12px; }
-  .giu-muted { font-size: 12px; color: #8b8ca3; }
+  .giu-muted { font-size: 12px; color: #9aa0a6; }
   .giu-pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #251e3e; color: #c4b5fd; }
   .giu-pill.good { background: #143d30; color: #34d399; }
   .giu-pill.bad { background: #4a1f28; color: #f87171; }
   .giu-pill.warn { background: #4a3812; color: #fbbf24; }
   .giu-pill.info { background: #1f3350; color: #60a5fa; }
-  .giu-meter { margin-bottom: 8px; font-size: 12px; color: #9ca3af; }
+  .giu-meter { margin-bottom: 8px; font-size: 12px; color: #9aa0a6; }
   .giu-meter > div { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
-  .giu-meter > div b { color: #f4f4f8; font-variant-numeric: tabular-nums; }
-  .giu-meter > span { display: block; height: 8px; border-radius: 99px; background: #262338; overflow: hidden; }
-  .giu-meter i { display: block; height: 100%; border-radius: 99px; background: #8b5cf6; }
-  .giu-svg { display: block; width: 100%; height: auto; background: #11111a; border: 1px solid #262338; border-radius: 12px; }
+  .giu-meter > div b { color: #e3e3e3; font-variant-numeric: tabular-nums; }
+  .giu-meter > span { display: block; height: 8px; border-radius: 999px; background: #37393b; overflow: hidden; }
+  .giu-meter i { display: block; height: 100%; border-radius: 999px; background: #8b5cf6; }
+  .giu-svg { display: block; width: 100%; height: auto; background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px; }
   /* Only what the author left open: a CSS rule would beat fill="..." and font-size="...". */
   .giu-svg:not([font-size]) { font-size: 12px; }
-  .giu-svg text:not([fill], [fill] *) { fill: #ececf1; }
+  .giu-svg text:not([fill], [fill] *) { fill: #e3e3e3; }
   .giu-flow:not([fill]) { fill: none; }
   .giu-flow:not([stroke-dasharray]) { stroke-dasharray: 8 8; }
   .giu-flow { animation: giu-flow var(--speed, 0.8s) linear infinite; }
   @keyframes giu-flow { to { stroke-dashoffset: -16; } }
   @media (prefers-reduced-motion: reduce) { .giu-flow { animation: none; } }
   .giu-app { display: flex; flex-direction: column; gap: 18px; }
-  .giu-title { font-size: 16px; font-weight: 600; color: #f4f4f8; margin: 0; }
-  .giu-sub, .giu-note { font-size: 12px; color: #8b8ca3; margin: 3px 0 0; }
+  .giu-title { font-size: 16px; font-weight: 600; color: #e3e3e3; margin: 0; }
+  .giu-sub, .giu-note { font-size: 12px; color: #9aa0a6; margin: 3px 0 0; }
   .giu-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-  .giu-card { background: #161622; border: 1px solid #2b2638; border-radius: 12px; padding: 12px 14px; min-width: 0; }
-  .giu-kpi { background: #161622; border-radius: 10px; padding: 10px 14px; min-width: 0; }
-  .giu-inputs { border-top: 1px solid #262338; padding-top: 16px; }
-  .giu-kpi-label { font-size: 11.5px; color: #8b8ca3; }
-  .giu-kpi-value { font-size: 20px; font-weight: 700; color: #f4f4f8; margin-top: 2px; overflow-wrap: anywhere; }
-  .giu-kpi-sub { font-size: 11.5px; color: #8b8ca3; margin-top: 2px; }
+  .giu-card { background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px; padding: 12px 14px; min-width: 0; }
+  .giu-kpi { background: #1b1c1d; border-radius: 12px; padding: 10px 14px; min-width: 0; }
+  .giu-inputs { border-top: 1px solid #37393b; padding-top: 16px; }
+  .giu-kpi-label { font-size: 12px; color: #9aa0a6; }
+  .giu-kpi-value { font-size: 20px; font-weight: 700; color: #e3e3e3; margin-top: 2px; overflow-wrap: anywhere; }
+  .giu-kpi-sub { font-size: 12px; color: #9aa0a6; margin-top: 2px; }
   .giu-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 18px; }
-  .giu-slider { display: block; font-size: 12.5px; color: #d4d4e8; }
+  .giu-slider { display: block; font-size: 13px; color: #c4c7c5; }
   .giu-slider-top { display: flex; justify-content: space-between; gap: 8px; }
   .giu-slider-value { font-weight: 600; color: #ddd6fe; font-variant-numeric: tabular-nums; }
   .giu-slider input { width: 100%; margin: 6px 0 0; accent-color: #8b5cf6; }
-  .giu-slider select { width: 100%; margin-top: 6px; background: #161622; color: #ececf1; border: 1px solid #2f2f45; border-radius: 8px; padding: 6px 8px; font: inherit; }
-  .giu-toggle { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #d4d4e8; cursor: pointer; }
+  .giu-slider select { width: 100%; margin-top: 6px; background: #1b1c1d; color: #e3e3e3; border: 1px solid #37393b; border-radius: 8px; padding: 6px 8px; font: inherit; }
+  .giu-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #c4c7c5; cursor: pointer; }
   .giu-toggle input { accent-color: #8b5cf6; margin: 0; }
-  .giu-btn { background: #1e1e2e; color: #ececf1; border: 1px solid #3a3552; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .giu-btn { background: #282a2c; color: #e3e3e3; border: 1px solid #4a4d50; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
   .giu-btn:hover:not(:disabled) { border-color: #8b5cf6; }
   .giu-btn:disabled { opacity: 0.4; cursor: default; }
   .giu-btn.main { background: #8b5cf6; border-color: #8b5cf6; color: #ffffff; }
   .giu-play { display: flex; align-items: center; gap: 8px; }
   .giu-play input { flex: 1; min-width: 60px; accent-color: #8b5cf6; }
-  .giu-play span { font-size: 12.5px; color: #ddd6fe; font-variant-numeric: tabular-nums; min-width: 60px; text-align: right; }
+  .giu-play span { font-size: 13px; color: #ddd6fe; font-variant-numeric: tabular-nums; min-width: 60px; text-align: right; }
   .giu-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
   .giu-cards .giu-card { border-left: 3px solid #8b5cf6; border-radius: 8px; }
-  .giu-card-title { font-size: 11.5px; color: #8b8ca3; margin-bottom: 3px; }
-  .giu-text { font-size: 13.5px; line-height: 1.5; color: #d4d4e8; overflow-wrap: anywhere; }
+  .giu-card-title { font-size: 12px; color: #9aa0a6; margin-bottom: 3px; }
+  .giu-text { font-size: 13px; line-height: 1.5; color: #c4c7c5; overflow-wrap: anywhere; }
   .giu-text p { margin: 0 0 8px; }
   .giu-text p:last-child { margin-bottom: 0; }
   .giu-text ul { margin: 0 0 8px; padding-left: 18px; }
   .giu-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
-  .giu-tab { display: flex; flex-direction: column; justify-content: flex-start; background: #11111a; border: 1px solid #262338; border-radius: 8px; padding: 7px 9px; text-align: left; cursor: pointer; font: inherit; min-width: 0; color: #9ca3af; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
-  .giu-tab b { display: block; font-size: 11px; color: #c4b5fd; }
-  .giu-tab.on { background: #251e3e; border-color: #8b5cf6; color: #f4f4f8; }
+  .giu-tab { display: flex; flex-direction: column; justify-content: flex-start; background: #1b1c1d; border: 1px solid #37393b; border-radius: 8px; padding: 7px 9px; text-align: left; cursor: pointer; font: inherit; min-width: 0; color: #9aa0a6; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+  .giu-tab b { display: block; font-size: 12px; color: #c4b5fd; }
+  .giu-tab.on { background: #251e3e; border-color: #8b5cf6; color: #e3e3e3; }
   .giu-steps { display: flex; flex-direction: column; gap: 12px; }
   .giu-steps-nav { display: flex; justify-content: space-between; gap: 8px; }
   @media (max-width: 520px) { .giu-tab span { display: none; } .giu-tab { text-align: center; } }
   .giu-charts { display: flex; flex-direction: column; gap: 14px; }
-  .giu-chart-title { font-size: 13px; font-weight: 600; color: #f4f4f8; margin: 0 0 8px; }
+  .giu-chart-title { font-size: 13px; font-weight: 600; color: #e3e3e3; margin: 0 0 8px; }
   .giu-chart-box { position: relative; width: 100%; min-width: 0; height: 280px; }
   .giu-chart-box.split { height: 190px; }
-  .giu-table-wrap { overflow-x: auto; border: 1px solid #262338; border-radius: 10px; }
-  .giu-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  .giu-table th { background: #12121c; color: #c4b5fd; text-align: left; padding: 8px 12px; border-bottom: 1px solid #2b2638; }
-  .giu-table td { padding: 7px 12px; border-bottom: 1px solid #222033; color: #e2e2ee; }
+  .giu-table-wrap { overflow-x: auto; border: 1px solid #37393b; border-radius: 12px; }
+  .giu-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .giu-table th { background: #1b1c1d; color: #c4b5fd; text-align: left; padding: 8px 12px; border-bottom: 1px solid #37393b; }
+  .giu-table td { padding: 7px 12px; border-bottom: 1px solid #282a2c; color: #e3e3e3; }
   .giu-table tr:last-child td { border-bottom: 0; }`;
 
   // Runs inside the widget: embedded as source, so it uses only its arguments and globals.
   function giuKit(window, document, unitOfLabel, groupByUnit, hoverLine, hoverMode, draw) {
     const PALETTE = ['#8b5cf6', '#22d3ee', '#34d399', '#fbbf24', '#f472b6', '#60a5fa'];
-    const COLORS = { green: '#34d399', red: '#f87171', amber: '#fbbf24', yellow: '#fbbf24', blue: '#60a5fa', purple: '#8b5cf6', violet: '#8b5cf6', cyan: '#22d3ee', pink: '#f472b6', orange: '#fb923c', teal: '#2dd4bf', gray: '#9ca3af', grey: '#9ca3af', white: '#f4f4f8' };
+    // Colours the used part of a slider (--giu-fill, see RANGE_CSS in a11y.js), the page's own too.
+    function fillRange(el) {
+      const min = Number(el.min || 0);
+      const max = Number(el.max || 100);
+      if (el.style.setProperty) el.style.setProperty('--giu-fill', (max > min ? ((el.value - min) / (max - min)) * 100 : 0) + '%');
+    }
+    if (document.addEventListener) {
+      document.addEventListener('input', function (e) { if (e.target.type === 'range') fillRange(e.target); }, true);
+      document.addEventListener('DOMContentLoaded', function () { Array.prototype.forEach.call(document.querySelectorAll('input[type="range"]'), fillRange); });
+    }
+    const COLORS = { green: '#34d399', red: '#f87171', amber: '#fbbf24', yellow: '#fbbf24', blue: '#60a5fa', purple: '#8b5cf6', violet: '#8b5cf6', cyan: '#22d3ee', pink: '#f472b6', orange: '#fb923c', teal: '#2dd4bf', gray: '#9aa0a6', grey: '#9aa0a6', white: '#e3e3e3' };
     const charts = new WeakMap();
 
     function node(tag, className, text) {
@@ -428,6 +440,7 @@
         input.step = step;
         input.value = values[i.id];
         const print = function () {
+          fillRange(input);
           const unit = i.unit || '';
           const before = /^[€$£¥]$/.test(unit);
           out.textContent = (before ? unit : '') + show(values[i.id]) + (before || !unit ? '' : (unit === '%' ? '' : ' ') + unit);
@@ -511,7 +524,7 @@
         return {
           label: draw && draw.text ? draw.text(d.label) : d.label,
           data: d.data,
-          borderColor: round ? '#161622' : c,
+          borderColor: round ? '#1b1c1d' : c,
           borderWidth: 2,
           backgroundColor: round
             ? d.data.map(function (_, k) { return PALETTE[k % PALETTE.length]; })
@@ -540,7 +553,7 @@
       box.textContent = '';
       const title = node('div', 'giu-chart-title', draw && draw.text ? draw.text(spec.title) : spec.title);
       box.appendChild(title);
-      const axis = { grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#9ca3af', font: { size: 11 } } };
+      const axis = { grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#9aa0a6', font: { size: 11 } } };
       const list = groups.map(function (group) {
         const holder = node('div', 'giu-chart-box' + (groups.length > 1 ? ' split' : ''));
         const canvas = node('canvas');
@@ -555,11 +568,11 @@
             animation: false,
             interaction: hoverMode(jsType),
             plugins: {
-              legend: { labels: { color: '#e2e2ee', boxWidth: 12, font: { size: 12 } } },
-              tooltip: { backgroundColor: '#1b1b29', borderColor: '#8b5cf6', borderWidth: 1, titleColor: '#f4f4f8', bodyColor: '#d4d4e8' }
+              legend: { labels: { color: '#e3e3e3', boxWidth: 12, font: { size: 12 } } },
+              tooltip: { backgroundColor: '#282a2c', borderColor: '#8b5cf6', borderWidth: 1, titleColor: '#e3e3e3', bodyColor: '#c4c7c5' }
             },
             scales: round ? {} : jsType === 'radar'
-              ? { r: { grid: { color: 'rgba(255,255,255,0.12)' }, angleLines: { color: 'rgba(255,255,255,0.12)' }, pointLabels: { color: '#d4d4e8' }, ticks: { color: '#9ca3af', showLabelBackdrop: false } } }
+              ? { r: { grid: { color: 'rgba(255,255,255,0.12)' }, angleLines: { color: 'rgba(255,255,255,0.12)' }, pointLabels: { color: '#c4c7c5' }, ticks: { color: '#9aa0a6', showLabelBackdrop: false } } }
               : { x: axis, y: Object.assign({ beginAtZero: jsType === 'bar' }, axis) }
           },
           plugins: [markerPlugin, hoverLine()]
@@ -694,6 +707,7 @@
       range.step = (to - from) / 400;
       const tell = function () {
         range.value = t;
+        fillRange(range);
         toggle.textContent = running ? '❚❚' : '▶';
         out.textContent = (Math.round(t * 100) / 100).toFixed(2) + (spec.unit ? ' ' + spec.unit : '');
         onTime(t, running);
@@ -752,7 +766,7 @@
       const wrap = node('div', 'giu-app');
       if (options.title) {
         const head = node('div');
-        head.appendChild(node('h2', 'giu-title', options.title));
+        head.appendChild(node('h2', 'giu-title giu-app-title', options.title));
         if (options.subtitle) head.appendChild(node('p', 'giu-sub', options.subtitle));
         wrap.appendChild(head);
       }
@@ -829,7 +843,7 @@
   }
 
   function kitHead() {
-    return `<style>${T.BASE_DARK_CSS} body { padding: 14px; } ${KIT_CSS} ${T.SCENE_CSS}</style>
+    return `<style>${T.BASE_DARK_CSS} body { padding: 14px; } ${KIT_CSS} ${T.RANGE_CSS} ${T.SCENE_CSS}</style>
 ${CHART_JS}
 <script>
 (function () {

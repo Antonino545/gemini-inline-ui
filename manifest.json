@@ -30,6 +30,7 @@
       "css": ["src/content/content.css"],
       "js": [
         "src/shared/lenient-json.js",
+        "src/shared/prompt-intent.js",
         "src/shared/protocol.js",
         "src/content/selectors.js",
         "src/content/detector.js",

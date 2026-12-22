@@ -21,6 +21,8 @@
     CODE_IN_BLOCK: 'pre code, code',
     // Gemini's own Mermaid card. It draws the diagram and keeps a hidden copy of the source.
     NATIVE_MERMAID: 'mermaid-code-block',
+    // Code here isn't part of a reply: the user's own message, the message box, our widgets.
+    NOT_REPLY: 'user-query, rich-textarea, .giu-widget, .giu-loading-card, .giu-modal-overlay',
     // Generic fallback for code blocks rendered without <code-block>.
     PRE_CODE: 'pre > code',
     // Tried in order to read a block's language label.
@@ -39,8 +41,14 @@
       'div[contenteditable="true"][role="textbox"]',
       'textarea'
     ]),
+    // An @mention in the composer ("@inline-ui" becomes a chip whose text has no "@").
+    COMPOSER_MENTION: '[data-chip-raw-text]',
     COMPOSER_EXCLUDE: '.giu-widget, .giu-modal-overlay, user-query, model-response',
     COMPOSER_ANCHOR: 'rich-textarea',
+    // The Gemini tool picked in the "+" menu (Canvas, Deep Research...). Its icon name is the same
+    // in every language; prompt-intent.js lists them.
+    SELECTED_TOOL: 'input-area-v2 .selected-item-gem-button',
+    TOOL_ICON: 'mat-icon[fonticon]',
     // One per file attached to the message being written.
     ATTACHMENT_CHIP: 'uploader-file-preview'
   });

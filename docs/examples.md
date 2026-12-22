@@ -1,6 +1,6 @@
 # Example Prompts (`@inline-ui`)
 
-Ready-to-paste prompts for [https://gemini.google.com](https://gemini.google.com) with **Auto-UI: ON** (automatically activates the `@inline-ui` skill).
+Ready-to-paste prompts for [https://gemini.google.com](https://gemini.google.com) with **Auto-UI on** (automatically activates the `@inline-ui` skill).
 
 ---
 
@@ -38,7 +38,7 @@ Ready-to-paste prompts for [https://gemini.google.com](https://gemini.google.com
 
 ## Planning, Workflows & Systems
 
-### 7. Project Roadmap (`mermaid` Gantt + `flow`)
+### 7. Project Roadmap (`diagram` Gantt + `flow`)
 > Prepara la roadmap di lancio di una nuova app mobile in 6 settimane: fasi di design, sviluppo, beta testing e marketing con una timeline visiva e i passi operativi.
 
 ### 8. Operational Workflow (`flow`)
@@ -47,7 +47,7 @@ Ready-to-paste prompts for [https://gemini.google.com](https://gemini.google.com
 ### 9. Mind Map (`markmap`)
 > Crea una mappa mentale per organizzare il trasloco di casa (documenti, utenze, imballaggio, mobili, pulizie, cambio residenza).
 
-### 10. System Architecture (`mermaid` + `graph`)
+### 10. System Architecture (`diagram` + `graph`)
 > Mostrami con uno schema visivo l'architettura di un e-commerce moderno (frontend, API gateway, autenticazione, pagamenti, database e coda ordini) e come comunicano i componenti.
 
 ### 11. Service Dependencies (`graph` DAG)
@@ -56,7 +56,7 @@ Ready-to-paste prompts for [https://gemini.google.com](https://gemini.google.com
 ### 12. Relational Data Model (`schema`)
 > Progetta lo schema relazionale con PK e FK di un'app per prenotazioni mediche (pazienti, medici, ambulatori, appuntamenti, referti, pagamenti) e mostralo visivamente.
 
-### 13. API Sequence Diagram (`mermaid` sequence)
+### 13. API Sequence Diagram (`diagram` sequence)
 > Disegna un sequence diagram del flusso di pagamento con carta 3D Secure tra Browser, Backend, Stripe e Banca emittente.
 
 ---

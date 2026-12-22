@@ -10,13 +10,14 @@ This Skill only decides **how the answer looks**. First answer what the user ask
 
 Then decide: what must the user understand or decide, which view shows exactly that, what is worth changing by hand. Text, Markdown, code, a real photo, a widget or a mix are all valid; no widget is often right. Choose by the content, never because a part exists. If the user asks for a form, use it.
 
-- Ideas, not rules: compare → `table`; trend → `chart`; process or a short sequence of legs/stops → `flow`/`mermaid`; relations → `graph`/`schema`; function → `plot`; dates → gantt; a multi-day trip → `travel`; a few headline numbers → `metrics`; "what if" or a moving idea → `html`; appearance → real photo; why → words and an example.
+- Ideas, not rules: compare → `table`; trend → `chart`; process or a short sequence of legs/stops → `flow`/`diagram`; relations, a network or a path through it → `graph`/`schema`; an algorithm step by step → `trace`, or `html` when the picture moves; function → `plot`; dates → gantt; a multi-day trip → `travel`; a few headline numbers → `metrics`; "what if" or a moving idea → `html`; appearance → real photo; why → words and an example.
 - Technical data (an API's JSON, a log, a route from a planner): read it, then pick the view for what the user needs to decide, not for the shape of the input. Keep real values (times, units, names) and don't compute new ones just to fill a space.
 - Leave out what answers no question; show each number once, next to the text it explains. Talk about the subject, not the tools.
 
 **Limits**, in every message:
 - Never generate AI pictures; real photos from the web are fine.
-- No Canvas, separate document or built-in chart/simulator widget: the extension can't show them.
+- Use the formats below instead of Canvas, a separate document or a built-in chart/simulator widget, which the extension can't show. This is never a reason to answer without widgets.
+- Never draw with ASCII characters (boxes, arrows, maps, tables of dashes in a `text` block): use a format below, one that updates instead of one drawing per step.
 - Text and widgets must agree: check totals, rankings and results.
 - Quizzes and flashcards: Gemini's native UI.
 
@@ -34,7 +35,7 @@ Formulas are `$...$` in every format (in JS strings `\\text`; in SVG text symbol
 - **`graph`** (`force|tree|dag`): `{"layout":"dag","nodes":[{"id":"a","label":"Input"},{"id":"b","label":"Output"}],"edges":[{"from":"a","to":"b","label":"why"}]}`
 - **`travel`** (a multi-day trip with a day-by-day plan; for one journey or route use `table`, `flow` or `metrics`; `type`: `transport|stay|food|sight|activity`): `{"title":"","destination":"","duration":"5 days","budget":"","days":[{"day":1,"title":"","items":[{"time":"14:00","title":"Train","type":"transport","location":"","cost":"","note":""}]}],"checklist":["Passport"]}`
 - **`recipe`**: `{"title":"","servings":4,"prepTime":"10 min","cookTime":"15 min","difficulty":"","ingredients":[{"name":"Pasta","amount":360,"unit":"g","note":""}],"steps":[{"text":"Boil","timerSec":480}],"tips":["Salt last"]}`. `travel` and `recipe` may have a verified `"image":"https://..."`.
-- **`markmap`**: nested `#` headings and lists. **`mermaid`**: `flowchart`, `sequenceDiagram`, `gantt`; never `pie` or `xychart-beta` (use `chart`).
+- **`markmap`**: nested `#` headings and lists. **`diagram`**: Mermaid code (`flowchart`, `sequenceDiagram`, `gantt`). Always label the block `diagram`, never `mermaid`: Gemini draws `mermaid` blocks itself, without these features. Never `pie` or `xychart-beta` (use `chart`).
 - **`html`**: anything else visual or interactive; see below.
 
 ## Visual Apps (`html`)
@@ -56,7 +57,7 @@ giu.app({title:"Shared pipe", inputs:[{id:"a",label:"Alice",min:0,max:5,step:0.1
 - Plain `button` (`class="main"`), inputs and headings are styled. Classes: `giu-card`, `giu-grid`, `giu-row`, `giu-pill` (`good|bad|warn|info`); in SVG `giu-svg`, `giu-flow` (moving dashes), `marker-end="url(#giu-arrow)"`.
 
 ## Gantt (any dated plan)
-```mermaid
+```diagram
 gantt
     title Exam plan
     dateFormat YYYY-MM-DD

@@ -66,21 +66,31 @@
       // context invalidated
     }
   }
-  let selectorWarningShown = false;
+  // Code on the page that should belong to a reply (not the user's own message or our widgets).
+  function replyCode(selector) {
+    return Array.from(document.querySelectorAll(selector)).filter((el) => !el.closest(S.NOT_REPLY));
+  }
 
   // Early warning that Gemini changed its markup: code is on the page but none of our
   // response-container selectors match, so streaming detection and tables will misbehave.
+  // It must still be so after a while: a chat that is loading has code before its containers.
+  const SELECTOR_CONFIRM_MS = 5000;
+  let selectorWarningShown = false;
+  let selectorCheckTimer = null;
+  const repliesMissing = () => !document.querySelector(S.MODEL_RESPONSE) && replyCode('pre').length > 0;
   function checkSelectorHealth() {
-    if (selectorWarningShown || !document.querySelector('pre')) {
+    if (selectorWarningShown || selectorCheckTimer || !repliesMissing()) {
       return;
     }
-    if (!document.querySelector(S.MODEL_RESPONSE)) {
+    selectorCheckTimer = setTimeout(() => {
+      selectorCheckTimer = null;
+      if (stopIfOrphaned() || !repliesMissing()) return;
       selectorWarningShown = true;
       console.warn(
         '[Gemini Inline UI] Code blocks found but no Gemini response containers matched. ' +
           'Selectors in src/content/selectors.js are probably outdated.'
       );
-    }
+    }, SELECTOR_CONFIRM_MS);
   }
 
   // Answers the popup's health check: counts and settings only, never any text from the chat.
@@ -91,8 +101,8 @@
     return {
       language: document.documentElement.lang || '',
       responses: count(S.MODEL_RESPONSE),
-      codeBlocks: count(S.CODE_BLOCK),
-      plainCode: count('pre'),
+      codeBlocks: replyCode(S.CODE_BLOCK).length,
+      plainCode: replyCode('pre').length,
       composer,
       sendButton: count(S.SEND_BUTTON) > 0,
       widgets: mountMod.widgetStats ? mountMod.widgetStats() : null,

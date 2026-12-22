@@ -9,11 +9,9 @@
   <body>
     <main class="popup-shell">
       <header class="popup-header">
-        <img class="popup-logo" src="../icons/icon48.png" alt="" width="32" height="32" />
-        <div>
-          <h1>Gemini Inline UI</h1>
-          <p class="subtitle" id="version-line"></p>
-        </div>
+        <img class="popup-logo" src="../icons/icon48.png" alt="" width="24" height="24" />
+        <h1>Gemini Inline UI</h1>
+        <p class="subtitle" id="version-line"></p>
       </header>
 
       <section id="health" class="health" data-level="idle" hidden>
@@ -28,29 +26,27 @@
       <div id="update-banner" class="update-banner" role="status" hidden>
         <div class="update-text">
           <strong id="update-title">New version available</strong>
-          <span>Download the zip, replace the extension folder, then click reload in <code>chrome://extensions</code>. Installed from git? Run <code>git pull</code> instead.</span>
+          <span>Replace the extension folder (or run <code>git pull</code>), then reload it in <code>chrome://extensions</code>.</span>
         </div>
         <a id="update-link" class="update-link" target="_blank" rel="noopener noreferrer">Download</a>
       </div>
 
-      <section class="group" aria-labelledby="group-widgets">
-        <h2 id="group-widgets">Widgets</h2>
+      <section class="group" aria-label="Widgets">
         <label class="row">
-          <span class="row-text">Show widgets automatically<small>Charts, diagrams, tables and more</small></span>
+          <span class="row-text">Show widgets automatically</span>
           <input type="checkbox" class="switch" id="opt-autoRender" />
         </label>
         <label class="row">
-          <span class="row-text">Convert everything<small>Also plain tables and any SVG or HTML</small></span>
+          <span class="row-text">Also convert plain tables, SVG and HTML</span>
           <input type="checkbox" class="switch" id="opt-autoConvertAll" />
         </label>
         <label class="row">
-          <span class="row-text">Buttons above the message box<small>Auto-UI, Insert UI and Notebook</small></span>
+          <span class="row-text">Buttons above the message box</span>
           <input type="checkbox" class="switch" id="opt-showPromptChips" />
         </label>
       </section>
 
-      <section class="group" aria-labelledby="group-look">
-        <h2 id="group-look">Look</h2>
+      <section class="group" aria-label="Look">
         <label class="row">
           <span class="row-text">Theme</span>
           <select id="opt-theme">
@@ -81,14 +77,14 @@
           </div>
         </div>
         <label class="row">
-          <span class="row-text">Wider chat<small>Up to 1080px</small></span>
+          <span class="row-text">Wider chat</span>
           <input type="checkbox" class="switch" id="opt-widerChat" />
         </label>
       </section>
 
       <section class="group" aria-label="Updates">
         <label class="row">
-          <span class="row-text">Check for new versions<small>Asks GitHub once a day</small></span>
+          <span class="row-text">Check GitHub daily for updates</span>
           <input type="checkbox" class="switch" id="opt-checkUpdates" />
         </label>
       </section>

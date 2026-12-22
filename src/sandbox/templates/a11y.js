@@ -121,30 +121,46 @@
   }
 
   // One surface instead of a card inside the widget's own frame.
-  const SHELLS = ['.oi-card', '.pl-card', '.tr-shell', '.sc-shell', '.q-shell', '.flow-shell'];
-  const A11Y_CSS = `
-  html { color-scheme: dark; }
-  ${SHELLS.map((s) => `body > ${s}`).join(', ')} { background: transparent; border: 0; box-shadow: none; padding: 2px; border-radius: 0; }
-  ${SHELLS.map((s) => `html:has(> body > ${s}), body:has(> ${s})`).join(', ')} { background: #0d0d12; }
-  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible {
-    outline: 2px solid #a78bfa !important; outline-offset: 2px;
-  }
-  /* The browser's own dark slider has a white track. --giu-fill is set by the script below. */
+  const SHELLS = ['.oi-card', '.pl-card', '.tr-shell', '.sc-shell', '.q-shell', '.flow-shell', '.tv-shell', '.rc-shell'];
+  // Inside the extension the toolbar shows the title (sandbox.js adds the class); a downloaded page
+  // and a saved picture keep it.
+  const TITLES = ['.oi-title', '.pl-title', '.tr-title', '.sc-title', '.q-title', '.flow-title', '.tv-title', '.rc-title', '.m-title', '.gantt-title'];
+  // Kit pages use it too (kit.js).
+  const RANGE_CSS = `
   input[type="range"] {
     appearance: none; -webkit-appearance: none; height: 18px; background: transparent; cursor: pointer;
   }
   input[type="range"]::-webkit-slider-runnable-track {
-    height: 5px; border-radius: 999px;
-    background: linear-gradient(to right, #8b5cf6 var(--giu-fill, 0%), #302c44 var(--giu-fill, 0%));
+    height: 4px; border-radius: 999px;
+    background: linear-gradient(to right, #8b5cf6 var(--giu-fill, 0%), #37393b var(--giu-fill, 0%));
   }
   input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none; width: 15px; height: 15px; margin-top: -5px; border-radius: 50%; background: #8b5cf6; border: 0;
+    -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: #8b5cf6; border: 0;
+  }`;
+  const A11Y_CSS = `
+  html { color-scheme: dark; }
+  ${SHELLS.map((s) => `body > ${s}`).join(', ')} { background: transparent; border: 0; box-shadow: none; padding: 2px; border-radius: 0; }
+  ${SHELLS.map((s) => `html:has(> body > ${s}), body:has(> ${s})`).join(', ')} { background: #131314; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+    outline: 2px solid #a78bfa !important; outline-offset: 2px;
   }
+  .giu-embedded :is(${TITLES.join(', ')}) { display: none; }
+  .giu-embedded .flow-head-row:has(> .flow-title:only-child) { display: none; }
+  /* The browser's own dark slider has a white track. --giu-fill is set by the script below. */
+  ${RANGE_CSS}
+  [hidden] { display: none !important; }
+  .giu-more {
+    background: #282a2c; color: #c4c7c5; border: 1px solid #37393b; border-radius: 8px; padding: 4px 8px;
+    font: inherit; font-size: 12px; cursor: pointer; max-width: 110px;
+  }
+  .giu-more.active { background: rgba(139, 92, 246, 0.24); border-color: #8b5cf6; color: #ede9fe; }
   [role="button"] { cursor: pointer; }
   button { transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   }`;
+
+  T.RANGE_CSS = RANGE_CSS;
 
   function addA11y(html, insert) {
     const args = [CLICKABLE, TOGGLES, LIVE].map((s) => JSON.stringify(s)).join(', ');

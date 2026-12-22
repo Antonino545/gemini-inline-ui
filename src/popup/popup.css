@@ -27,12 +27,12 @@ body * {
 
 :root {
   color-scheme: dark;
-  --bg: #0f0f16;
-  --surface: #181824;
-  --line: #272438;
-  --text: #ececf1;
-  --muted: #9a9bb2;
-  --off: #3a3850;
+  --bg: #131314;
+  --surface: #1b1c1d;
+  --line: #37393b;
+  --text: #e3e3e3;
+  --muted: #9aa0a6;
+  --off: #4a4d50;
   --ok: #34d399;
   --warn: #fbbf24;
   --error: #f87171;
@@ -41,12 +41,12 @@ body * {
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
-    --bg: #f5f5f9;
+    --bg: #f4f5f6;
     --surface: #ffffff;
-    --line: #e2dfec;
-    --text: #1c1b26;
-    --muted: #63627a;
-    --off: #c4c2d2;
+    --line: #dcdee0;
+    --text: #1f1f1f;
+    --muted: #5f6368;
+    --off: #bdc1c6;
     --ok: #059669;
     --warn: #b45309;
     --error: #dc2626;
@@ -63,28 +63,29 @@ body {
 }
 
 .popup-shell {
-  padding: 14px;
+  padding: 12px 14px 8px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .popup-header {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .popup-logo {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   flex-shrink: 0;
 }
 
 .popup-header h1 {
+  flex: 1;
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -96,10 +97,11 @@ body {
 
 .health {
   display: flex;
+  flex-wrap: wrap; /* wide fonts: the button drops below the text */
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
+  padding: 7px 10px;
+  border-radius: 8px;
   background: var(--surface);
   border: 1px solid var(--line);
 }
@@ -118,7 +120,7 @@ body {
 .health[data-level="error"] { --level: var(--error); }
 
 .health-text {
-  flex: 1;
+  flex: 1 1 140px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -141,18 +143,11 @@ body {
 
 .small-btn:hover { border-color: var(--giu-accent, #8b5cf6); }
 
-.group {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 4px 12px;
-}
-
-.group h2 {
-  margin: 8px 0 2px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--muted);
+/* One flat list with a line between groups: Chrome cuts a popup off at 600px. */
+.group + .group {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  margin-top: -4px;
 }
 
 .row {
@@ -160,30 +155,19 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 40px;
-  padding: 6px 0;
+  min-height: 32px;
+  padding: 2px 0;
   cursor: pointer;
 }
 
-.row + .row { border-top: 1px solid var(--line); }
 .row-static { cursor: default; }
 
-.row-text {
-  display: flex;
-  flex-direction: column;
-}
-
-.row-text small {
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
 .row select {
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text);
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 5px 8px;
+  padding: 3px 6px;
   font-size: 12px;
 }
 
@@ -191,8 +175,8 @@ body {
 .switch {
   appearance: none;
   flex-shrink: 0;
-  width: 34px;
-  height: 20px;
+  width: 30px;
+  height: 18px;
   margin: 0;
   border-radius: 999px;
   background: var(--off);
@@ -206,15 +190,15 @@ body {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: #ffffff;
   transition: transform 140ms ease;
 }
 
 .switch:checked { background: var(--giu-accent, #8b5cf6); }
-.switch:checked::after { transform: translateX(14px); }
+.switch:checked::after { transform: translateX(12px); }
 
 :focus-visible {
   outline: 2px solid var(--giu-accent, #8b5cf6);
@@ -228,15 +212,15 @@ body {
 }
 
 .swatch-btn {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   border: 0;
   padding: 0;
   cursor: pointer;
 }
 
-.swatch-btn.active { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--giu-accent, #8b5cf6); }
+.swatch-btn.active { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--giu-accent, #8b5cf6); }
 
 .swatch-violet { background: linear-gradient(135deg, #8b5cf6, #22d3ee); }
 .swatch-ocean { background: linear-gradient(135deg, #3b82f6, #2dd4bf); }
@@ -247,10 +231,11 @@ body {
 
 .update-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
+  gap: 8px 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
   border: 1px solid var(--giu-accent, #8b5cf6);
   background: var(--surface);
   font-size: 12px;
@@ -259,6 +244,8 @@ body {
 .update-banner[hidden] { display: none; }
 
 .update-text {
+  flex: 1 1 170px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -266,8 +253,8 @@ body {
 
 .update-link {
   flex-shrink: 0;
-  padding: 6px 12px;
-  border-radius: 999px;
+  padding: 4px 10px;
+  border-radius: 8px;
   background: var(--giu-accent, #8b5cf6);
   color: #ffffff;
   font-weight: 600;

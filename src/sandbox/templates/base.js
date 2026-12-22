@@ -8,8 +8,8 @@
     html, body {
       margin: 0;
       padding: 0;
-      background: #0d0d12;
-      color: #ececf1;
+      background: #131314;
+      color: #e3e3e3;
       font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       overflow-x: hidden;
       line-height: 1.5;
@@ -308,10 +308,10 @@
 
   const PHOTO_BANNER_CSS = `
     .giu-photo-box {
-      border-radius: 10px;
+      border-radius: 12px;
       overflow: hidden;
-      border: 1px solid #2b2638;
-      background: #11111a;
+      border: 1px solid #37393b;
+      background: #1b1c1d;
     }
     .giu-photo-img { width: 100%; max-height: 220px; object-fit: cover; display: block; }
     .giu-photo-gate {
@@ -321,21 +321,21 @@
       gap: 10px;
       padding: 10px 12px;
       font-size: 12px;
-      color: #9ca3af;
+      color: #9aa0a6;
     }
     .giu-photo-gate-label { overflow-wrap: anywhere; }
     .giu-photo-btn {
-      background: #26263b;
+      background: #37393b;
       color: #ede9fe;
-      border: 1px solid #3c3658;
-      border-radius: 7px;
+      border: 1px solid #4a4d50;
+      border-radius: 8px;
       padding: 5px 10px;
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       flex-shrink: 0;
     }
-    .giu-photo-btn:hover { background: #31314d; border-color: #8b5cf6; }
+    .giu-photo-btn:hover { background: #4a4d50; border-color: #8b5cf6; }
   `;
 
   // Renders inline data:image/ URLs immediately; gates https:// URLs behind a user click
@@ -386,6 +386,33 @@
   // Zoomable widgets share one rule: a plain scroll wheel scrolls the Gemini page, and only
   // Ctrl/Cmd + wheel (a trackpad pinch sends ctrlKey) zooms. A plain scroll over the diagram
   // shows a short hint instead, so the page never zooms a widget by accident.
+  // Keeps the views named in `keep` as buttons and puts the others in one "More" list. The buttons
+  // stay in the page, so the list only clicks them.
+  const MORE_VIEWS_JS = `<script>
+    window.giuMoreViews = function (buttons, keep, before) {
+      var rest = buttons.filter(function (b) { return keep.indexOf(b) === -1 && b.style.display !== 'none'; });
+      if (rest.length < 2) return;
+      var list = document.createElement('select');
+      list.className = 'giu-more';
+      list.setAttribute('aria-label', 'More views');
+      list.appendChild(new Option('More', ''));
+      rest.forEach(function (b, i) {
+        b.style.display = 'none';
+        list.appendChild(new Option(b.textContent, String(i)));
+      });
+      list.options[0].hidden = true;
+      function sync() {
+        var at = rest.findIndex(function (b) { return b.classList.contains('active'); });
+        list.value = at === -1 ? '' : String(at);
+        list.classList.toggle('active', at !== -1);
+      }
+      list.addEventListener('change', function () { if (list.value !== '') rest[Number(list.value)].click(); });
+      new MutationObserver(sync).observe(rest[0].parentNode, { subtree: true, attributes: true, attributeFilter: ['class'] });
+      rest[0].parentNode.insertBefore(list, before || rest[rest.length - 1].nextSibling);
+      sync();
+    };
+  </script>`;
+
   const WHEEL_ZOOM_JS = `<script>
     (function () {
       var hintEl = null, hintTimer = null;
@@ -397,7 +424,7 @@
           hintEl.className = 'giu-zoom-hint';
           hintEl.textContent = (isMac ? '⌘' : 'Ctrl') + ' + scroll to zoom';
           hintEl.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);' +
-            'padding:8px 14px;border-radius:999px;background:rgba(13,13,18,0.88);color:#f3f4f6;' +
+            'padding:8px 14px;border-radius:999px;background:rgba(13,13,18,0.88);color:#e3e3e3;' +
             'font:500 12px/1.2 var(--giu-font, system-ui, sans-serif);pointer-events:none;z-index:9999;' +
             'opacity:0;transition:opacity 160ms ease;';
           document.body.appendChild(hintEl);
@@ -433,6 +460,7 @@
   </script>`;
 
   root.GeminiInlineTemplates = {
+    MORE_VIEWS_JS,
     WHEEL_ZOOM_JS,
     BASE_DARK_CSS,
     KATEX_HEAD,

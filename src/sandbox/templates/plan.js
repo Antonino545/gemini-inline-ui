@@ -14,107 +14,107 @@
   const PLAN_CSS = `
   .plan-tabs { display: none; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
   .plan-tabs button, .plan-nav button {
-    background: #1a1a28; color: #d4d4e8; border: 1px solid #2f2f45; border-radius: 7px;
+    background: #282a2c; color: #c4c7c5; border: 1px solid #37393b; border-radius: 8px;
     padding: 5px 12px; font: inherit; font-size: 12px; cursor: pointer;
   }
   .plan-tabs button.active { background: #251e3e; border-color: #8b5cf6; color: #ede9fe; }
-  .plan-view { position: relative; display: none; background: #11111a; border: 1px solid #26263a; border-radius: 10px; padding: 12px; }
-  .plan-axis { position: relative; height: 22px; font-size: 12px; color: #9ca3af; }
+  .plan-view { position: relative; display: none; background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px; padding: 12px; }
+  .plan-axis { position: relative; height: 22px; font-size: 12px; color: #9aa0a6; }
   .plan-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   .plan-body { position: relative; }
   .plan-layer { position: absolute; top: 0; bottom: 0; right: 0; pointer-events: none; overflow: hidden; }
   .plan-band { position: absolute; top: 0; bottom: 0; background: rgba(156, 163, 175, 0.13); border-radius: 4px; }
-  .plan-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: #1b1b29; }
-  .plan-rest { position: relative; height: 20px; font-size: 11px; color: #9ca3af; }
+  .plan-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: #282a2c; }
+  .plan-rest { position: relative; height: 20px; font-size: 12px; color: #9aa0a6; }
   .plan-rest span { position: absolute; top: 2px; padding: 0 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
   .plan-track { position: absolute; height: 2px; opacity: 0.35; border-radius: 2px; }
-  .plan-left { font-size: 12px; color: #9ca3af; align-self: center; }
+  .plan-left { font-size: 12px; color: #9aa0a6; align-self: center; }
   .plan-today { position: absolute; top: 0; bottom: 0; width: 2px; background: #f87171; }
-  .plan-row { position: relative; display: flex; border-top: 1px solid #26263a; }
+  .plan-row { position: relative; display: flex; border-top: 1px solid #37393b; }
   .plan-row.stacked { display: block; }
-  .plan-name { flex: none; padding: 3px 10px 3px 0; font-size: 13px; color: #f4f4f8; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .plan-name { flex: none; padding: 3px 10px 3px 0; font-size: 13px; color: #e3e3e3; display: flex; align-items: center; gap: 8px; min-width: 0; }
   .plan-row.stacked .plan-name { padding: 6px 0 0; }
   .plan-name i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
   .plan-name span { overflow-wrap: anywhere; }
-  .plan-name em { font-style: normal; font-size: 11px; color: #9ca3af; }
+  .plan-name em { font-style: normal; font-size: 12px; color: #9aa0a6; }
   .plan-lanes { position: relative; flex: 1; min-width: 0; }
   .plan-bar {
-    position: absolute; border: 2px solid; border-radius: 5px; color: #ececf1; font-size: 12px; padding: 0 6px;
+    position: absolute; border: 2px solid; border-radius: 8px; color: #e3e3e3; font-size: 12px; padding: 0 6px;
     overflow: hidden; display: flex; align-items: center; cursor: default;
   }
   .plan-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .plan-bar.done { opacity: 0.55; }
-  .plan-mark { position: absolute; display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 12px; color: #f4f4f8; cursor: default; }
-  .plan-mark span { background: #11111a; padding: 0 4px; margin-left: -4px; border-radius: 4px; }
+  .plan-mark { position: absolute; display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 12px; color: #e3e3e3; cursor: default; }
+  .plan-mark span { background: #1b1c1d; padding: 0 4px; margin-left: -4px; border-radius: 4px; }
   .plan-mark i { flex: none; width: 13px; height: 13px; border: 2px solid; border-radius: 3px; transform: rotate(45deg); }
   .plan-tip {
     position: absolute; display: none; z-index: 3; pointer-events: none; max-width: 260px;
-    background: #1b1b29; color: #d4d4e8; border: 1px solid #8b5cf6; border-radius: 8px; padding: 8px 10px; font-size: 12px;
+    background: #282a2c; color: #c4c7c5; border: 1px solid #8b5cf6; border-radius: 8px; padding: 8px 10px; font-size: 12px;
   }
-  .plan-tip b { color: #f4f4f8; display: block; }
+  .plan-tip b { color: #e3e3e3; display: block; }
   .plan-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-  .plan-nav strong { font-size: 14px; color: #f4f4f8; min-width: 130px; text-align: center; }
+  .plan-nav strong { font-size: 14px; color: #e3e3e3; min-width: 130px; text-align: center; }
   .plan-nav button:disabled { opacity: 0.4; cursor: default; }
-  .plan-wmeta { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9ca3af; }
-  .plan-wprog { width: 64px; height: 6px; background: #26263a; border-radius: 99px; overflow: hidden; }
-  .plan-wprog i { display: block; height: 100%; background: #8b5cf6; border-radius: 99px; transition: width 0.15s; }
+  .plan-wmeta { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9aa0a6; }
+  .plan-wprog { width: 64px; height: 6px; background: #37393b; border-radius: 999px; overflow: hidden; }
+  .plan-wprog i { display: block; height: 100%; background: #8b5cf6; border-radius: 999px; transition: width 0.15s; }
   .plan-week-stack { display: flex; flex-direction: column; gap: 14px; }
   .plan-week-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
-  .plan-week-head strong { font-size: 13px; color: #f4f4f8; }
+  .plan-week-head strong { font-size: 13px; color: #e3e3e3; }
   .plan-week { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .plan-week.wide { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .plan-week:not(.wide) .plan-day:last-child { grid-column: 1 / -1; min-height: 0; }
   .plan-day {
     display: flex; flex-direction: column; gap: 6px; padding: 8px;
-    background: #161622; border: 1px solid #26263a; border-radius: 8px; min-height: 104px;
+    background: #1b1c1d; border: 1px solid #37393b; border-radius: 8px; min-height: 104px;
   }
   .plan-day.today { border-color: #8b5cf6; background: rgba(139, 92, 246, 0.1); }
-  .plan-day.muted { background: #11111a; opacity: 0.65; }
-  .plan-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; padding-bottom: 4px; border-bottom: 1px solid #26263a; }
-  .plan-date { font-size: 12px; color: #d4d4e8; font-weight: 600; }
-  .plan-date em { font-style: normal; font-weight: 400; color: #9ca3af; margin-left: 4px; }
+  .plan-day.muted { background: #1b1c1d; opacity: 0.65; }
+  .plan-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; padding-bottom: 4px; border-bottom: 1px solid #37393b; }
+  .plan-date { font-size: 12px; color: #c4c7c5; font-weight: 600; }
+  .plan-date em { font-style: normal; font-weight: 400; color: #9aa0a6; margin-left: 4px; }
   .plan-day.today .plan-date, .plan-day.today .plan-date em { color: #c4b5fd; }
-  .plan-badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 99px; background: #251e3e; color: #c4b5fd; }
-  .plan-badge.off { background: #1b1b29; color: #8b8ca3; font-weight: 600; }
+  .plan-badge { font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: #251e3e; color: #c4b5fd; }
+  .plan-badge.off { background: #282a2c; color: #9aa0a6; font-weight: 600; }
   .plan-items { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .plan-item {
-    display: flex; align-items: flex-start; gap: 7px; background: #11111a; border: 1px solid #26263a;
-    border-left: 3px solid; border-radius: 6px; padding: 6px 7px; font-size: 12px; color: #ececf1;
+    display: flex; align-items: flex-start; gap: 7px; background: #1b1c1d; border: 1px solid #37393b;
+    border-left: 3px solid; border-radius: 8px; padding: 6px 7px; font-size: 12px; color: #e3e3e3;
     overflow-wrap: anywhere; cursor: pointer;
   }
   .plan-item input { flex: none; margin: 2px 0 0; accent-color: #8b5cf6; }
   .plan-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .plan-tag { font-size: 10px; font-weight: 700; letter-spacing: 0.02em; }
+  .plan-tag { font-size: 12px; font-weight: 700; }
   .plan-item.checked { opacity: 0.65; }
-  .plan-item.checked .plan-task { text-decoration: line-through; color: #8b8ca3; }
-  .plan-item small { font-size: 11px; color: #9ca3af; }
+  .plan-item.checked .plan-task { text-decoration: line-through; color: #9aa0a6; }
+  .plan-item small { font-size: 12px; color: #9aa0a6; }
   .plan-item.exam { font-weight: 700; cursor: default; }
-  .plan-item ul { margin: 3px 0 0; padding-left: 14px; color: #d4d4e8; font-size: 11.5px; }
+  .plan-item ul { margin: 3px 0 0; padding-left: 14px; color: #c4c7c5; font-size: 12px; }
   button.plan-name { background: none; border: 0; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
   button.plan-name:hover span { text-decoration: underline; }
-  button.plan-name b { margin-left: auto; color: #9ca3af; font-weight: 400; }
+  button.plan-name b { margin-left: auto; color: #9aa0a6; font-weight: 400; }
   .plan-row.stacked button.plan-name { width: 100%; }
   .plan-caret { flex: none; width: 24px; align-self: center; background: none; border: 0; color: #c4b5fd; font: inherit; font-size: 20px; line-height: 1; padding: 2px 0; cursor: pointer; text-align: left; }
   .plan-caret.none { visibility: hidden; }
   .plan-side { flex: none; display: flex; align-items: center; min-width: 0; }
-  .plan-row.stacked .plan-caret { position: relative; z-index: 1; background: #11111a; width: 22px; margin-right: 2px; } /* over the Today line */
-  .plan-row.part { border-top-color: #1b1b29; background: rgba(139, 92, 246, 0.04); }
-  .plan-row.part .plan-side > span { padding: 3px 8px 3px 32px; font-size: 12px; color: #d4d4e8; align-self: center; overflow-wrap: anywhere; }
+  .plan-row.stacked .plan-caret { position: relative; z-index: 1; background: #1b1c1d; width: 22px; margin-right: 2px; } /* over the Today line */
+  .plan-row.part { border-top-color: #282a2c; background: rgba(139, 92, 246, 0.04); }
+  .plan-row.part .plan-side > span { padding: 3px 8px 3px 32px; font-size: 12px; color: #c4c7c5; align-self: center; overflow-wrap: anywhere; }
   .plan-row.part.stacked .plan-side > span { padding: 4px 0 0 24px; }
-  .plan-head { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font-size: 13px; color: #f4f4f8; }
-  .plan-head em { font-style: normal; font-size: 12px; color: #9ca3af; }
+  .plan-head { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font-size: 13px; color: #e3e3e3; }
+  .plan-head em { font-style: normal; font-size: 12px; color: #9aa0a6; }
   .plan-head button { margin-left: auto; background: none; border: 0; color: #c4b5fd; font: inherit; font-size: 12px; cursor: pointer; padding: 4px; }
   .plan-expand { display: block; margin: 0 0 8px auto; background: none; border: 0; color: #c4b5fd; font: inherit; font-size: 12px; cursor: pointer; }
   .plan-bar, .plan-mark { cursor: pointer; }
   .plan-cards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
-  .plan-card { background: #161622; border: 1px solid #26263a; border-left: 3px solid; border-radius: 8px; padding: 9px 11px; font-size: 13px; color: #ececf1; }
+  .plan-card { background: #1b1c1d; border: 1px solid #37393b; border-left: 3px solid; border-radius: 8px; padding: 9px 11px; font-size: 13px; color: #e3e3e3; }
   .plan-card label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; overflow-wrap: anywhere; }
-  .plan-card label.checked { color: #8b8ca3; text-decoration: line-through; }
+  .plan-card label.checked { color: #9aa0a6; text-decoration: line-through; }
   .plan-card input { flex: none; margin: 3px 0 0; accent-color: #8b5cf6; }
-  .plan-card small { display: block; color: #9ca3af; font-size: 11.5px; margin: 3px 0 0 21px; }
-  .plan-card .plan-topics { margin: 8px 0 0 21px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
+  .plan-card small { display: block; color: #9aa0a6; font-size: 12px; margin: 3px 0 0 21px; }
+  .plan-card .plan-topics { margin: 8px 0 0 21px; display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
   .plan-ask { margin-left: auto; }
-  .plan-free { margin: auto 0; text-align: center; font-size: 12px; color: #8b8ca3; padding: 8px 2px; }`;
+  .plan-free { margin: auto 0; text-align: center; font-size: 12px; color: #9aa0a6; padding: 8px 2px; }`;
 
   function planDay(date, plus) {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate() + (plus || 0));
@@ -156,7 +156,7 @@
     };
     rows.forEach(function (row) { row.name = planTitle(row); });
     rows.sort(function (a, b) { return deadline(a) - deadline(b); });
-    if (other.length) rows.push({ id: '', name: 'Other', colour: ['#262338', '#8b8ca3'], tint: false, items: other });
+    if (other.length) rows.push({ id: '', name: 'Other', colour: ['#37393b', '#9aa0a6'], tint: false, items: other });
     const start = planDay(new Date(Math.min.apply(null, tasks.map(function (t) { return t.startTime.getTime(); }))));
     const end = planDay(new Date(Math.max.apply(null, tasks.map(function (t) { return planLast(t).getTime(); }))), 1);
     return { rows: rows, rest: rest, start: start, end: end };
@@ -604,7 +604,7 @@
         label.style.left = pct(r.from) + '%';
         label.style.width = Math.max(8, size) + 'px';
         label.style.height = '16px';
-        hover(label, function () { return r.names.concat(short(r.from) + ' – ' + short(planDay(r.to, -1))); }, '#9ca3af');
+        hover(label, function () { return r.names.concat(short(r.from) + ' – ' + short(planDay(r.to, -1))); }, '#9aa0a6');
       });
     }
     const now = new Date();
@@ -674,7 +674,7 @@
           el.style.height = '22px';
           const mark = make('i', '', el);
           mark.style.background = row.colour[1];
-          mark.style.borderColor = '#f4f4f8';
+          mark.style.borderColor = '#e3e3e3';
           const room = next - x - 24;
           const date = short(task.startTime);
           if (room > textWidth(date)) make('span', '', el, date);
@@ -687,7 +687,7 @@
           el.style.height = barH + 'px';
           el.style.left = pct(task.startTime) + '%';
           el.style.width = 'max(8px, ' + (pct(end) - pct(task.startTime)) + '%)';
-          el.style.background = '#11111a';
+          el.style.background = '#1b1c1d';
           const fill = row.tint ? row.colour[0] + '4d' : row.colour[0];
           el.style.backgroundImage = 'linear-gradient(' + fill + ', ' + fill + ')';
           el.style.borderColor = row.colour[1];

@@ -69,9 +69,19 @@
     '.giu-frozen-img { width: 100%; display: block; object-fit: cover; object-position: top left; border: 0; background: #0d0d12; }',
     '.giu-frozen-img.giu-frozen-overlay { position: absolute; inset: 0; height: 100%; z-index: 1; pointer-events: none; }',
     ':host-context(html.giu-theme-light) iframe, :host-context(html.giu-theme-light) .giu-frozen-img { background: #f9f9fb; }',
+    '.giu-away { box-sizing: border-box; min-height: 160px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; font: 13px/1.5 var(--giu-font, system-ui, sans-serif); color: #c4c7c5; }',
+    '.giu-away p { margin: 0; max-width: 44ch; }',
+    '.giu-away button { font: inherit; color: #e3e3e3; background: #282a2c; border: 1px solid #37393b; border-radius: 8px; padding: 6px 12px; cursor: pointer; }',
+    ':host-context(html.giu-theme-light) .giu-away { color: #444746; }',
+    ':host-context(html.giu-theme-light) .giu-away button { color: #1f1f1f; background: #ffffff; border-color: #c4c7c5; }',
+    ':host-context(.giu-in-modal) .giu-away { flex: 1; }',
     ':host-context(.giu-in-modal) { flex: 1; min-height: 0; display: flex; flex-direction: column; }',
     ':host-context(.giu-in-modal) iframe { flex: 1; height: 100% !important; min-height: 100%; }'
   ].join('\n');
+
+  // Waits before putting a removed frame back, and how long it must last to count as calm again.
+  const AWAY_DELAYS_MS = [1500, 4000, 10000, 20000];
+  const AWAY_CALM_MS = 30000;
 
   let instanceCounter = 0;
   const activeWidgets = new Map();
@@ -676,7 +686,16 @@
     wrapper.className = 'giu-widget';
     wrapper.setAttribute('data-giu-instance', instanceId);
     wrapper.setAttribute('role', 'group');
-    wrapper.setAttribute('aria-label', FORMAT_LABELS[format] || 'Interactive UI');
+
+    // The toolbar names the content ("Pasta alla carbonara"), or the kind of widget without a title.
+    let title = '';
+    function showTitle(source) {
+      const P = root.GeminiInlineUIProtocol;
+      title = (P && P.widgetTitle && P.widgetTitle(format, source).text) || FORMAT_LABELS[format] || 'Interactive UI';
+      badge.textContent = title;
+      badge.title = title;
+      wrapper.setAttribute('aria-label', title);
+    }
 
     const toolbar = document.createElement('div');
     toolbar.className = 'giu-toolbar';
@@ -689,7 +708,7 @@
 
     const badge = document.createElement('span');
     badge.className = 'giu-badge';
-    badge.textContent = FORMAT_LABELS[format] || 'Interactive UI';
+    showTitle(code);
 
     const statusText = document.createElement('span');
     statusText.className = 'giu-status-text';
@@ -851,6 +870,7 @@
     let bridgeReady = false;
     let renderedOnce = false;
     let lastHeight = iframeHeight(format);
+    let awayTimer = null; // waiting to put back a frame the page removed
     let isOffscreen = false;
     let frozen = false;
     let freezePending = false;
@@ -1150,6 +1170,7 @@
     cancelEditBtn.addEventListener('click', () => setShowingEditor(false));
     applyEditBtn.addEventListener('click', () => {
       currentCode = editorInput.value;
+      showTitle(currentCode);
       setShowingEditor(false);
       setShowingCode(false);
       if (frozen) {
@@ -1207,7 +1228,7 @@
       if (frozen) {
         unfreezeWidget();
       }
-      openFullscreenModal(wrapper, FORMAT_LABELS[format] || 'Interactive UI');
+      openFullscreenModal(wrapper, title);
     });
 
     attachMenu(exportBtn, exportMenu, 'Export', placeUnder(exportMenu));
@@ -1300,6 +1321,7 @@
       },
       dispose() {
         clearFreezeTimer();
+        if (awayTimer) clearTimeout(awayTimer);
         clearFrozenVisual();
         const obs = getVisibilityObserver();
         if (obs) {
@@ -1410,41 +1432,67 @@
       }
     };
 
-    // Something on gemini.google.com (Gemini's own re-rendering or another extension)
-    // can strip the iframe out of an otherwise intact widget. Put it back, with a budget
-    // so we never fight a remover in a tight loop.
-    const healTimes = [];
-    const HEAL_LIMIT = 3;
-    const HEAL_WINDOW_MS = 60000;
-    function canHeal() {
-      const now = Date.now();
-      while (healTimes.length && now - healTimes[0] > HEAL_WINDOW_MS) healTimes.shift();
-      return healTimes.length < HEAL_LIMIT;
-    }
-    // Removals while the tab was hidden shouldn't use up the budget for when the user is looking.
-    widgetRecord.resetHealBudget = function resetHealBudget() {
-      healTimes.length = 0;
-    };
-    widgetRecord.heal = function heal() {
-      if (!wrapper.isConnected || iframe.isConnected || frozen) {
-        return;
-      }
-      if (!canHeal()) {
-        statusDot.className = 'giu-dot giu-dot-error';
-        statusText.textContent = 'Removed by the page';
-        setLoading(false);
-        return;
-      }
-      healTimes.push(Date.now());
-      bridgeReady = false;
-      statusDot.className = 'giu-dot giu-dot-loading';
-      statusText.textContent = 'Reconnecting…';
+    // The frame can be stripped out of an otherwise intact widget: by Gemini's re-rendering, or by
+    // an extension that controls the tab (Claude in Chrome can't work beside another extension's
+    // frame). Say so in its place, and put it back after a wait that grows while it keeps being
+    // removed, so we never fight the remover but always come back once it has gone.
+    let awayBox = null;
+    let awayTries = 0;
+    function putFrameBack() {
+      if (awayTimer) clearTimeout(awayTimer);
+      awayTimer = null;
+      if (iframe.isConnected || frozen || !wrapper.isConnected) return;
+      if (awayBox) awayBox.remove();
+      awayBox = null;
+      setStatus('loading', 'Reconnecting…');
+      lastPutBack = Date.now();
       frameRoot.appendChild(iframe); // re-inserting reloads the bridge, which re-sends BRIDGE_READY
+    }
+    let lastPutBack = 0;
+    function frameGone() {
+      if (!wrapper.isConnected || iframe.isConnected || frozen || awayTimer) return;
+      bridgeReady = false;
+      freezePending = false;
+      if (loadTimeout) {
+        clearTimeout(loadTimeout);
+        loadTimeout = null;
+      }
+      if (Date.now() - lastPutBack > AWAY_CALM_MS) awayTries = 0;
+      awayTimer = setTimeout(putFrameBack, AWAY_DELAYS_MS[Math.min(awayTries, AWAY_DELAYS_MS.length - 1)]);
+      awayTries += 1;
+      setLoading(false);
+      setStatus('loading', 'Paused');
+      if (awayBox) return;
+      awayBox = document.createElement('div');
+      awayBox.className = 'giu-away';
+      awayBox.style.height = `${lastHeight}px`;
+      const text = document.createElement('p');
+      text.textContent = 'This widget is paused because its frame was removed, usually by another extension controlling the tab. It comes back by itself.';
+      const again = document.createElement('button');
+      again.type = 'button';
+      again.textContent = 'Show it now';
+      again.addEventListener('click', putFrameBack);
+      awayBox.appendChild(text);
+      awayBox.appendChild(again);
+      frameRoot.appendChild(awayBox);
+    }
+    // Page-wide observers can't see into the closed shadow root.
+    if (typeof MutationObserver !== 'undefined') {
+      new MutationObserver(frameGone).observe(frameRoot, { childList: true });
+    }
+    // now: the tab was just shown, so don't make the user wait.
+    widgetRecord.heal = function heal(now) {
+      if (now) {
+        awayTries = 0;
+        putFrameBack();
+      } else {
+        frameGone();
+      }
     };
 
     pruneDetachedWidgets();
     activeWidgets.set(instanceId, widgetRecord);
-    attachedUi.set(blockRoot, { node: wrapper, iframe, canHeal: () => frozen || canHeal() });
+    attachedUi.set(blockRoot, { node: wrapper, iframe, canHeal: () => true });
 
     const obs = getVisibilityObserver();
     if (obs) {
@@ -1559,11 +1607,10 @@
   }
 
   // Restores iframes stripped out of widgets that are still on the page.
-  // resetBudget: the tab just became visible, so give every widget a fresh set of retries.
-  function healWidgets(resetBudget) {
+  // now: the tab just became visible, so put them back at once.
+  function healWidgets(now) {
     activeWidgets.forEach((widget) => {
-      if (resetBudget && widget.resetHealBudget) widget.resetHealBudget();
-      if (widget.heal) widget.heal();
+      if (widget.heal) widget.heal(now);
     });
   }
 
