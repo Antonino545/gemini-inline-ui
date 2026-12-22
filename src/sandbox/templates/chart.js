@@ -50,7 +50,7 @@
         const ctx = chart.ctx;
         const x = active[0].element.x;
         ctx.save();
-        ctx.strokeStyle = '#9ca3af';
+        ctx.strokeStyle = '#9aa0a6';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(x, chart.chartArea.top);
@@ -77,9 +77,9 @@
   ${BASE_DARK_CSS}
   body { padding: 14px; }
   .oi-card {
-    background: #161622;
-    border: 1px solid #2b2638;
-    border-radius: 14px;
+    background: #1b1c1d;
+    border: 1px solid #37393b;
+    border-radius: 12px;
     padding: 16px;
     max-width: 100%;
     overflow: hidden;
@@ -94,32 +94,33 @@
     flex-wrap: wrap;
   }
   .oi-head > div { min-width: 0; max-width: 100%; }
-  .oi-title { font-size: 15px; font-weight: 600; color: #f4f4f8; margin: 0; overflow-wrap: anywhere; }
-  .oi-sub { font-size: 12px; color: #8b8ca3; margin: 3px 0 0; overflow-wrap: anywhere; }
+  .oi-title { font-size: 16px; font-weight: 600; color: #e3e3e3; margin: 0; overflow-wrap: anywhere; }
+  .oi-sub { font-size: 12px; color: #9aa0a6; margin: 3px 0 0; overflow-wrap: anywhere; }
   .oi-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .oi-btn {
-    background: #1e1e2e; color: #d4d4e8; border: 1px solid #302c44;
-    border-radius: 7px; padding: 4px 9px; font-size: 11px; font-weight: 500;
+    background: #282a2c; color: #c4c7c5; border: 1px solid #37393b;
+    border-radius: 8px; padding: 4px 9px; font-size: 12px; font-weight: 500;
     cursor: pointer; transition: background 120ms ease, border-color 120ms ease;
   }
-  .oi-btn:hover { background: #29293e; border-color: #4f46e5; }
+  .oi-btn:hover { background: #37393b; border-color: #4f46e5; }
   .oi-btn.active { background: rgba(139, 92, 246, 0.24); border-color: #8b5cf6; color: #ede9fe; }
   .oi-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
   .oi-kpi { padding-left: 10px; border-left: 2px solid #8b5cf6; }
-  .oi-kpi-lbl { font-size: 11px; color: #8b8ca3; }
-  .oi-kpi-val { font-size: 15px; font-weight: 700; color: #f4f4f8; margin-top: 2px; }
-  .oi-footer-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #262338; }
+  .oi-kpi-lbl { font-size: 12px; color: #9aa0a6; }
+  .oi-kpi-val { font-size: 16px; font-weight: 700; color: #e3e3e3; margin-top: 2px; }
+  .oi-footer-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #37393b; }
   .oi-fk-val { font-size: 16px; font-weight: 700; color: #34d399; margin-top: 2px; }
   .oi-canvas-wrap { position: relative; width: 100%; min-width: 0; height: 340px; }
   .oi-canvas-wrap.split { height: auto; display: grid; gap: 14px; }
   .oi-panel { position: relative; width: 100%; min-width: 0; height: 100%; }
   .oi-canvas-wrap.split .oi-panel { height: 200px; }
-  .oi-tbl-wrap { overflow-x: auto; border: 1px solid #262338; border-radius: 10px; }
-  .oi-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  .oi-tbl th { background: #12121c; color: #c4b5fd; text-align: left; padding: 8px 12px; border-bottom: 1px solid #2b2638; }
-  .oi-tbl td { padding: 7px 12px; border-bottom: 1px solid #222033; color: #e2e2ee; }
+  .oi-tbl-wrap { overflow-x: auto; border: 1px solid #37393b; border-radius: 12px; }
+  .oi-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .oi-tbl th { background: #1b1c1d; color: #9aa0a6; text-align: left; padding: 8px 12px; border-bottom: 1px solid #37393b; }
+  .oi-tbl td { padding: 7px 12px; border-bottom: 1px solid #282a2c; color: #e3e3e3; }
   .oi-tbl tr:last-child td { border-bottom: 0; }
 </style>
+${T.MORE_VIEWS_JS}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
 </head>
 <body data-giu-fit>
@@ -206,6 +207,13 @@
         });
       }
 
+      // Years, months, dates or numbers in order: a line makes sense.
+      function isSequence(labels) {
+        return (labels || []).length > 2 && labels.every(function (l) {
+          return /\\d/.test(String(l)) || /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|gen|mag|giu|lug|ago|set|ott|dic|lun|gio|ven|sab|dom)/i.test(String(l));
+        });
+      }
+
       var switchTypes = currentType === 'scatter'
         ? ['scatter']
         : ['bar', 'line', 'area', 'pie', 'doughnut', 'radar'];
@@ -284,6 +292,13 @@
           controlsEl.insertBefore(btn, tblBtn);
         });
       }
+
+      // The two or three views that suit the data stay in sight; "More" has the others.
+      var typeBtns = Array.prototype.slice.call(controlsEl.querySelectorAll('[data-chart-type]'));
+      var second = isSequence(spec.labels) ? 'line' : fitsPie && (spec.labels || []).length <= 6 ? 'pie' : 'line';
+      if (window.giuMoreViews) window.giuMoreViews(typeBtns, typeBtns.filter(function (b) {
+        return b.dataset.chartType === currentType || b.dataset.chartType === 'bar' || b.dataset.chartType === second;
+      }), tblBtn);
 
       // Show normalize button immediately if starting on radar
       if (currentType === 'radar') { ensureNormBtn(); }
@@ -387,7 +402,7 @@
             label: ds.label,
             data: ds.data,
             backgroundColor: bg,
-            borderColor: (chartJsType === 'pie' || chartJsType === 'doughnut') ? '#161622' : baseColor,
+            borderColor: (chartJsType === 'pie' || chartJsType === 'doughnut') ? '#1b1c1d' : baseColor,
             borderWidth: (chartJsType === 'pie' || chartJsType === 'doughnut') ? 2 : 2.2,
             borderRadius: chartJsType === 'bar' ? 6 : 0,
             tension: 0.32,
@@ -405,10 +420,10 @@
                 max: radarMax,
                 grid: { color: 'rgba(255,255,255,0.12)' },
                 angleLines: { color: 'rgba(255,255,255,0.12)' },
-                pointLabels: { color: '#d4d4e8', font: { size: 11.5 } },
+                pointLabels: { color: '#c4c7c5', font: { size: 11.5 } },
                 ticks: {
                   showLabelBackdrop: false,
-                  color: '#9ca3af',
+                  color: '#9aa0a6',
                   font: { size: 10.5 },
                   callback: isPercent ? function (v) { return v + '%'; } : undefined
                 }
@@ -419,12 +434,12 @@
             : {
                 x: {
                   grid: { color: 'rgba(255,255,255,0.06)' },
-                  ticks: { color: '#9ca3af', font: { size: 11 } }
+                  ticks: { color: '#9aa0a6', font: { size: 11 } }
                 },
                 y: {
                   beginAtZero: true,
                   grid: { color: 'rgba(255,255,255,0.06)' },
-                  ticks: { color: '#9ca3af', font: { size: 11 } }
+                  ticks: { color: '#9aa0a6', font: { size: 11 } }
                 }
               };
 
@@ -440,14 +455,14 @@
             interaction: hoverMode(chartJsType),
             plugins: {
               legend: {
-                labels: { color: '#e2e2ee', boxWidth: 12, padding: 14, font: { size: 12 } }
+                labels: { color: '#e3e3e3', boxWidth: 12, padding: 14, font: { size: 12 } }
               },
               tooltip: {
-                backgroundColor: '#1b1b29',
+                backgroundColor: '#282a2c',
                 borderColor: '#8b5cf6',
                 borderWidth: 1,
-                titleColor: '#f4f4f8',
-                bodyColor: '#d4d4e8',
+                titleColor: '#e3e3e3',
+                bodyColor: '#c4c7c5',
                 padding: 10,
                 callbacks: isPercent && !radarNormalized
                   ? { label: function (ctx) { return ctx.dataset.label + ': ' + ctx.parsed.r + '%'; } }

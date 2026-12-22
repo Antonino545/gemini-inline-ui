@@ -7,6 +7,16 @@
   }
   const { BASE_DARK_CSS } = T;
 
+  // Path from one table edge to another along a lane at height "lane", with rounded corners.
+  function schemaDetour(x1, y1, x2, y2, lane) {
+    var dir = x2 >= x1 ? 1 : -1, gap = 13 * dir, r = 6, k = r * dir;
+    var a = x1 + gap, b = x2 - gap;
+    return 'M ' + x1 + ' ' + y1 + ' H ' + (a - k) + ' Q ' + a + ' ' + y1 + ' ' + a + ' ' + (y1 + r) +
+      ' V ' + (lane - r) + ' Q ' + a + ' ' + lane + ' ' + (a + k) + ' ' + lane +
+      ' H ' + (b - k) + ' Q ' + b + ' ' + lane + ' ' + b + ' ' + (lane - r) +
+      ' V ' + (y2 + r) + ' Q ' + b + ' ' + y2 + ' ' + (b + k) + ' ' + y2 + ' H ' + x2;
+  }
+
   function buildSchemaHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
     return `<!DOCTYPE html>
@@ -18,81 +28,81 @@
   ${BASE_DARK_CSS}
   body { padding: 14px; }
   .sc-shell {
-    background: #14141d; border: 1px solid #2b2638; border-radius: 14px;
+    background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px;
     padding: 16px; width: 100%; max-width: 100%; overflow: hidden;
     display: flex; flex-direction: column; gap: 12px;
   }
   .sc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-  .sc-title { font-size: 15.5px; font-weight: 700; color: #f4f4f8; margin: 0; }
-  .sc-sub { font-size: 12px; color: #94a3b8; margin: 3px 0 0; }
-  .sc-legend { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 11px; color: #cbd5e1; }
-  .sc-badge { padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; font-family: ui-monospace, monospace; }
+  .sc-title { font-size: 16px; font-weight: 700; color: #e3e3e3; margin: 0; }
+  .sc-sub { font-size: 12px; color: #9aa0a6; margin: 3px 0 0; }
+  .sc-legend { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: #c4c7c5; }
+  .sc-badge { padding: 1px 6px; border-radius: 4px; font-size: 12px; font-weight: 700; font-family: ui-monospace, monospace; }
   .sc-pk { background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.35); }
   .sc-fk { background: rgba(56,189,248,0.18); color: #38bdf8; border: 1px solid rgba(56,189,248,0.35); }
   .sc-req { background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
-  .sc-opt { background: rgba(148,163,184,0.14); color: #94a3b8; border: 1px solid rgba(148,163,184,0.28); }
+  .sc-opt { background: rgba(148,163,184,0.14); color: #9aa0a6; border: 1px solid rgba(148,163,184,0.28); }
   .sc-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .sc-search {
-    flex: 1; min-width: 160px; background: #0d0d14; color: #ececf1;
-    border: 1px solid #2f2f45; border-radius: 7px; padding: 6px 10px; font-size: 12px; outline: none;
+    flex: 1; min-width: 160px; background: #131314; color: #e3e3e3;
+    border: 1px solid #37393b; border-radius: 8px; padding: 6px 10px; font-size: 12px; outline: none;
   }
   .sc-search:focus { border-color: #8b5cf6; }
   .sc-btn {
-    background: #1e1e2e; color: #d4d4e8; border: 1px solid #302c44;
-    border-radius: 7px; padding: 6px 11px; font-size: 11.5px; font-weight: 500; cursor: pointer;
+    background: #282a2c; color: #c4c7c5; border: 1px solid #37393b;
+    border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 500; cursor: pointer;
   }
-  .sc-btn:hover { background: #29293e; border-color: #8b5cf6; }
+  .sc-btn:hover { background: #37393b; border-color: #8b5cf6; }
   .sc-btn.active { background: rgba(139,92,246,0.24); border-color: #8b5cf6; color: #ede9fe; }
   .sc-focus-bar {
-    padding: 8px 11px; border-radius: 9px; background: #10121c; border: 1px solid #282c42;
-    font-size: 11.5px; color: #cbd5e1; line-height: 1.45; max-height: 82px; overflow-y: auto;
+    padding: 8px 11px; border-radius: 8px; background: #1b1c1d; border: 1px solid #37393b;
+    font-size: 12px; color: #c4c7c5; line-height: 1.45; max-height: 82px; overflow-y: auto;
     display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
   }
   .sc-link-pill {
-    padding: 2px 7px; border-radius: 5px; background: #181b2a; border: 1px solid #2d324c;
-    font-family: ui-monospace, monospace; font-size: 11px; color: #e2e8f0; white-space: nowrap;
+    padding: 2px 7px; border-radius: 8px; background: #282a2c; border: 1px solid #37393b;
+    font-family: ui-monospace, monospace; font-size: 12px; color: #e3e3e3; white-space: nowrap;
   }
   .sc-stage {
-    position: relative; width: 100%; min-height: 380px; overflow: hidden;
+    position: relative; width: 100%; overflow: hidden;
     background: radial-gradient(circle, rgba(255,255,255,0.06) 1px, transparent 1px);
     background-size: 18px 18px;
-    border: 1px solid #252236; border-radius: 12px; padding: 14px;
+    border: 1px solid #37393b; border-radius: 12px; padding: 14px;
     cursor: grab;
   }
   .sc-stage:active { cursor: grabbing; }
   .sc-world {
-    position: relative; width: 100%; transform-origin: 0 0;
+    position: relative; width: 100%; transform-origin: 0 0; padding-bottom: 22px;
   }
   .sc-svg {
-    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1;
+    position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1;
   }
   .sc-grid {
     position: relative; z-index: 2;
     display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 18px 34px; align-items: start;
   }
   .sc-card {
-    background: #161622; border: 1px solid #2b2638; border-radius: 10px;
+    background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px;
     overflow: hidden; transition: opacity 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
   }
   .sc-card.dim { opacity: 0.35; }
   .sc-card.focused { border-color: #8b5cf6; box-shadow: 0 0 0 1px rgba(139,92,246,0.4); }
   .sc-card-head {
-    padding: 7px 10px; background: #1c1c2c; border-bottom: 1px solid #2b2638;
+    padding: 7px 10px; background: #282a2c; border-bottom: 1px solid #37393b;
     display: flex; justify-content: space-between; align-items: center; gap: 6px; cursor: pointer;
   }
-  .sc-card-name { font-size: 12px; font-weight: 700; color: #f4f4f8; font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+  .sc-card-name { font-size: 12px; font-weight: 700; color: #e3e3e3; font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
   .sc-fields { display: flex; flex-direction: column; }
   .sc-field {
-    padding: 4px 10px; border-bottom: 1px solid #211f30; font-size: 11.5px;
+    padding: 4px 10px; border-bottom: 1px solid #282a2c; font-size: 12px;
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    cursor: pointer; font-family: ui-monospace, monospace; color: #cbd5e1;
+    cursor: pointer; font-family: ui-monospace, monospace; color: #c4c7c5;
   }
   .sc-field:last-child { border-bottom: 0; }
   .sc-field:hover { background: rgba(139,92,246,0.12); }
   .sc-field.active { background: rgba(139,92,246,0.22); color: #fff; }
 </style>
 </head>
-<body>
+<body data-giu-fit>
   <div class="sc-shell">
     <div class="sc-head">
       <div>
@@ -108,15 +118,15 @@
     </div>
 
     <div class="sc-tools">
-      <input id="sc-search" class="sc-search" type="search" placeholder="Filter tables or IDs (e.g. trip_id, stops)..." />
+      <input id="sc-search" class="sc-search" type="search" placeholder="Find a table or field" />
       <button id="sc-zout" class="sc-btn" type="button" title="Zoom out">−</button>
       <button id="sc-zreset" class="sc-btn" type="button" title="Reset zoom">100%</button>
       <button id="sc-zin" class="sc-btn" type="button" title="Zoom in">+</button>
-      <button id="sc-all-btn" class="sc-btn active" type="button">Show All Links</button>
+      <button id="sc-all-btn" class="sc-btn active" type="button">All links</button>
     </div>
 
     <div class="sc-focus-bar" id="sc-focus">
-      Click any table header or key field to trace its PK ↔ FK connections.
+      Click a table or a key to see its links.
     </div>
 
     <div class="sc-stage" id="sc-stage">
@@ -260,6 +270,8 @@
         });
       }
 
+      ${schemaDetour.toString()}
+
       function linkMatchesSelection(link) {
         if (!selectedTarget) return true;
         var f = splitRef(link.from);
@@ -383,6 +395,18 @@
 
           var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
           var d = 'M ' + x1 + ' ' + y1 + ' C ' + c1x + ' ' + (y1 + cyOffset) + ', ' + c2x + ' ' + (y2 + cyOffset) + ', ' + x2 + ' ' + y2;
+          // A table in between would look connected: go under it instead of behind it.
+          var under = 0;
+          Object.keys(tableEls).forEach(function (id) {
+            if (id === splitRef(l.from).table || id === splitRef(l.to).table) return;
+            var r = tableEls[id].getBoundingClientRect();
+            var left = (r.left - worldRect.left) * inv, right = (r.right - worldRect.left) * inv;
+            var top = (r.top - worldRect.top) * inv, bottom = (r.bottom - worldRect.top) * inv;
+            if (left < Math.max(x1, x2) && right > Math.min(x1, x2) && top < Math.max(y1, y2) && bottom > Math.min(y1, y2)) {
+              under = Math.max(under, bottom);
+            }
+          });
+          if (under) d = schemaDetour(x1, y1, x2, y2, under + 9 + (li % 3) * 4);
           var colorIdx = li % PALETTE.length;
           path.setAttribute('d', d);
           path.setAttribute('fill', 'none');
@@ -423,5 +447,6 @@
 </html>`;
   }
 
+  T.schemaDetour = schemaDetour;
   T.buildSchemaHtml = buildSchemaHtml;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

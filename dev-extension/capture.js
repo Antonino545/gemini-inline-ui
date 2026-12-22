@@ -7,6 +7,7 @@
   const SCHEMA = 1;
   // Wording used by earlier versions, so older chats are still matched.
   const OLD_SUFFIXES = [
+    '@inline-ui only for how to show the answer: answer my question as usual, with my personal context and your tools, and in the best form. Do not generate an image, open Canvas or use a built-in chart or simulator widget.',
     '@inline-ui Use whatever form explains this best. Do not generate an image, open Canvas or use a built-in chart or simulator widget.',
     '@inline-ui Use whatever form explains this best. Do not open Canvas or use a built-in chart or simulator widget.',
     '@inline-ui Do NOT generate an image, open Canvas or use a built-in chart or simulator widget.',

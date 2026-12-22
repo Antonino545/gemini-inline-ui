@@ -126,6 +126,14 @@
     svg: (code) => ({ ok: true, html: templates.buildSvgHtml(code.replace(/<script\b/gi, '<script data-giu-untrusted')) })
   };
 
+  // The toolbar already shows the title (ui-mount.js), so the widget hides its own.
+  function embedded(html, payload) {
+    if (!protocol.widgetTitle(payload.format, payload.code).ownTitle) return html;
+    return /<html\s[^>]*\bclass=["']/i.test(html)
+      ? html.replace(/(<html\s[^>]*\bclass=["'])/i, '$1giu-embedded ')
+      : html.replace(/<html(?=[\s>])/i, '<html class="giu-embedded"');
+  }
+
   function buildDocumentForPayload(payload) {
     const code = payload.code || '';
     const builder = BUILDERS[payload.format];
@@ -144,7 +152,7 @@
           palette: payload.palette,
           font: payload.font
         });
-        return { ok: true, html: vendor.localize(injectShimIntoHtml(kitDoc, instanceId, payload.savedState), vendorBase), standalone: kitDoc };
+        return { ok: true, html: vendor.localize(injectShimIntoHtml(embedded(kitDoc, payload), instanceId, payload.savedState), vendorBase), standalone: kitDoc };
       }
       const page = templates.addTidy(templates.addHtmlMath(code, runtimeShim.insertIntoFullDocument), runtimeShim.insertIntoFullDocument);
       const withShim = injectShimIntoHtml(page, instanceId, payload.savedState);
@@ -169,7 +177,7 @@
       palette: payload.palette,
       font: payload.font
     });
-    const withShim = vendor.localize(injectShimIntoHtml(themed, instanceId, payload.savedState), vendorBase);
+    const withShim = vendor.localize(injectShimIntoHtml(embedded(themed, payload), instanceId, payload.savedState), vendorBase);
     // `standalone` is what "Download .html" saves: the rendered widget without the shim,
     // which only makes sense inside the extension. It keeps the CDN tags for the same reason.
     return { ok: true, html: runtimeShim.applyStrictPolicy(withShim, newNonce(), vendorBase), standalone: themed };

@@ -138,7 +138,7 @@
   ${BASE_DARK_CSS}
   body { padding: 14px; }
   .oi-card {
-    background: #161622; border: 1px solid #2b2638; border-radius: 14px;
+    background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px;
     padding: 14px; max-width: 100%; overflow: hidden; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
   }
   .oi-head {
@@ -146,65 +146,66 @@
     gap: 10px; margin-bottom: 10px; flex-wrap: wrap;
   }
   .oi-head > div { min-width: 0; max-width: 100%; }
-  .oi-title { font-size: 15px; font-weight: 600; color: #f4f4f8; margin: 0; overflow-wrap: anywhere; }
-  .oi-sub { font-size: 12px; color: #8b8ca3; margin: 2px 0 0; overflow-wrap: anywhere; }
+  .oi-title { font-size: 16px; font-weight: 600; color: #e3e3e3; margin: 0; overflow-wrap: anywhere; }
+  .oi-sub { font-size: 12px; color: #9aa0a6; margin: 2px 0 0; overflow-wrap: anywhere; }
   .oi-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; max-width: 100%; }
   .oi-search {
-    background: #0f0f17; color: #ececf1; border: 1px solid #302c44;
-    border-radius: 7px; padding: 5px 10px; font-size: 12px; outline: none; min-width: 120px; max-width: 100%;
+    background: #131314; color: #e3e3e3; border: 1px solid #37393b;
+    border-radius: 8px; padding: 5px 10px; font-size: 12px; outline: none; min-width: 120px; max-width: 100%;
   }
   .oi-search:focus { border-color: #8b5cf6; }
   .oi-btn {
-    background: #1e1e2e; color: #d4d4e8; border: 1px solid #302c44;
-    border-radius: 7px; padding: 5px 9px; font-size: 11px; cursor: pointer;
+    background: #282a2c; color: #c4c7c5; border: 1px solid #37393b;
+    border-radius: 8px; padding: 5px 9px; font-size: 12px; cursor: pointer;
   }
-  .oi-btn:hover { background: #29293e; border-color: #4f46e5; }
+  .oi-btn:hover { background: #37393b; border-color: #4f46e5; }
   .oi-btn.active { background: rgba(139, 92, 246, 0.24); border-color: #8b5cf6; color: #ede9fe; }
   .oi-select {
-    background: #0f0f17; color: #ececf1; border: 1px solid #302c44;
-    border-radius: 7px; padding: 4px 8px; font-size: 11px; outline: none;
+    background: #131314; color: #e3e3e3; border: 1px solid #37393b;
+    border-radius: 8px; padding: 4px 8px; font-size: 12px; outline: none;
   }
   .oi-chart-wrap { position: relative; width: 100%; min-width: 0; height: 290px; display: none; }
-  .tbl-outer { position: relative; max-width: 100%; border: 1px solid #262338; border-radius: 10px; overflow: hidden; }
+  .tbl-outer { position: relative; max-width: 100%; border: 1px solid #37393b; border-radius: 12px; overflow: hidden; }
   .tbl-wrap { overflow-x: auto; max-width: 100%; }
   /* Shown while columns are hidden on the right. */
   .tbl-fade {
     position: absolute; top: 0; right: 0; bottom: 0; width: 36px; pointer-events: none; display: none;
-    background: linear-gradient(to right, transparent, #0d0d12);
+    background: linear-gradient(to right, transparent, #131314);
   }
   .tbl-outer.more .tbl-fade { display: block; }
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th {
-    background: #12121c; color: #c4b5fd; text-align: left; padding: 9px 12px;
-    border-bottom: 1px solid #2b2638; cursor: pointer; user-select: none; min-width: 90px;
+    background: #1b1c1d; color: #9aa0a6; text-align: left; padding: 9px 12px;
+    border-bottom: 1px solid #37393b; cursor: pointer; user-select: none; min-width: 90px;
   }
-  th:hover { background: #1b1b2b; }
+  th:hover { background: #282a2c; }
   th button {
     all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; border-radius: 4px;
   }
-  th .arrow { font-size: 9px; opacity: 0; }
+  th .arrow { font-size: 12px; opacity: 0; }
   th:hover .arrow, th button:focus-visible .arrow { opacity: 0.5; }
   th[aria-sort="ascending"] .arrow, th[aria-sort="descending"] .arrow { opacity: 1; }
   th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
   th.num button { flex-direction: row-reverse; }
-  .tbl-empty { text-align: center; color: #8b8ca3; padding: 22px 12px; max-width: none; }
-  td { padding: 8px 12px; border-bottom: 1px solid #222033; color: #e2e2ee; overflow-wrap: break-word; min-width: 90px; max-width: 300px; }
+  .tbl-empty { text-align: center; color: #9aa0a6; padding: 22px 12px; max-width: none; }
+  td { padding: 8px 12px; border-bottom: 1px solid #282a2c; color: #e3e3e3; overflow-wrap: break-word; min-width: 90px; max-width: 300px; }
   th:first-child, td:first-child { position: sticky; left: 0; z-index: 1; max-width: min(300px, 40vw); }
-  td:first-child { background: #0d0d12; }
-  td code { background: #1e1e2e; border-radius: 4px; padding: 1px 4px; font: 11.5px ui-monospace, monospace; overflow-wrap: anywhere; }
+  td:first-child { background: #131314; }
+  td code { background: #282a2c; border-radius: 4px; padding: 1px 4px; font: 11.5px ui-monospace, monospace; overflow-wrap: anywhere; }
   tr:last-child td { border-bottom: 0; }
   tr:hover td { background: rgba(139, 92, 246, 0.08); }
-  tr:hover td:first-child { background: #1e1e2e; }
+  tr:hover td:first-child { background: #282a2c; }
   .sheet { display: none; flex-direction: column; gap: 10px; }
-  .sheet-card { background: #11111a; border: 1px solid #262338; border-radius: 10px; padding: 12px 14px; }
-  .sheet-title { font-size: 14px; font-weight: 600; color: #f4f4f8; margin-bottom: 8px; }
+  .sheet-card { background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px; padding: 12px 14px; }
+  .sheet-title { font-size: 14px; font-weight: 600; color: #e3e3e3; margin-bottom: 8px; }
   .sheet-field + .sheet-field { margin-top: 8px; }
-  .sheet-label { font-size: 11px; color: #8b8ca3; text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 2px; }
-  .sheet-value { font-size: 14px; line-height: 1.55; color: #e2e2ee; overflow-wrap: anywhere; }
+  .sheet-label { font-size: 12px; color: #9aa0a6; margin-bottom: 2px; }
+  .sheet-value { font-size: 14px; line-height: 1.55; color: #e3e3e3; overflow-wrap: anywhere; }
   .sheet-value .katex-display { margin: 4px 0; overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
 </style>
 ${KATEX_HEAD}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
+${T.MORE_VIEWS_JS}
 </head>
 <body data-giu-fit>
   <div class="oi-card">
@@ -329,7 +330,7 @@ ${KATEX_HEAD}
             label: spec.columns[selectedPieCol] || 'Value',
             data: columnData(selectedPieCol),
             backgroundColor: spec.rows.map(function (_, i) { return PALETTE[i % PALETTE.length]; }),
-            borderColor: '#161622',
+            borderColor: '#1b1c1d',
             borderWidth: 2
           }];
         } else {
@@ -356,7 +357,7 @@ ${KATEX_HEAD}
             maintainAspectRatio: false,
             interaction: hoverMode(chartType),
             plugins: {
-              legend: { labels: { color: '#e2e2ee', font: { size: 12 } } }
+              legend: { labels: { color: '#e3e3e3', font: { size: 12 } } }
             },
             scales: chartType === 'radar'
               ? {
@@ -364,15 +365,15 @@ ${KATEX_HEAD}
                     beginAtZero: true,
                     grid: { color: 'rgba(255,255,255,0.12)' },
                     angleLines: { color: 'rgba(255,255,255,0.12)' },
-                    pointLabels: { color: '#d4d4e8', font: { size: 11.5 } },
-                    ticks: { showLabelBackdrop: false, color: '#9ca3af', font: { size: 10.5 } }
+                    pointLabels: { color: '#c4c7c5', font: { size: 11.5 } },
+                    ticks: { showLabelBackdrop: false, color: '#9aa0a6', font: { size: 10.5 } }
                   }
                 }
               : isRadial
                 ? {}
                 : {
-                    x: { grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#9ca3af' } },
-                    y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#9ca3af' } }
+                    x: { grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#9aa0a6' } },
+                    y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#9aa0a6' } }
                   }
           },
           plugins: [hoverLine()]
@@ -439,6 +440,8 @@ ${KATEX_HEAD}
           });
           viewSwitch.appendChild(btn);
         });
+        var viewBtns = Array.prototype.slice.call(viewSwitch.querySelectorAll('button'));
+        if (window.giuMoreViews) window.giuMoreViews(viewBtns, viewBtns.slice(0, 3));
       }
 
       // A column sorts by number when nearly all its filled cells start with one and they

@@ -59,12 +59,35 @@
     return '#' + [r, g, b].map((v) => Math.round(clamp01(v) * 255).toString(16).padStart(2, '0')).join('');
   }
 
+  // Greens, yellows and cyans look much lighter than purple at the same lightness: darken an accent
+  // until it has the wanted contrast on white.
+  function readable(h, s, l, contrast) {
+    let hex = hslToHex(h, s, l);
+    while (l > 0.2 && 1.05 / (luminance(hex) + 0.05) < contrast) {
+      l -= 0.01;
+      hex = hslToHex(h, s, l);
+    }
+    return hex;
+  }
+
+  function luminance(hex) {
+    const [r, g, b] = hexToRgb(hex).map((v) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
   // Maps one dark-theme colour to its light-theme counterpart.
   function lightColor(hex) {
     const [h, s, l] = rgbToHsl(...hexToRgb(hex));
     if (l >= 0.98 || l <= 0.02) {
       // Pure white/black are text-on-accent and shadows; they work in both themes.
       return hex;
+    }
+    if (s < 0.1 && l <= 0.34) {
+      // Neutral surfaces: the page is white, panels and borders step down from it.
+      return l <= 0.08 ? '#ffffff' : hslToHex(h, s, 1.075 - l);
     }
     if (l <= 0.32) {
       // Page, card, border and track colours: flip lightness, keep the hint of hue.
@@ -76,10 +99,10 @@
     }
     if (l >= 0.7 || (l >= 0.62 && s < 0.8)) {
       // Pastel accent (badge text, highlights): deepen so it reads on white.
-      return hslToHex(h, Math.min(s, 0.75), 0.4);
+      return readable(h, Math.min(s, 0.75), 0.4, 4.5);
     }
     // Saturated accent (purple, green, cyan...): slightly darker for contrast.
-    return hslToHex(h, s, Math.max(0.3, l - 0.12));
+    return readable(h, s, Math.max(0.3, l - 0.12), 4);
   }
 
   const HEX_RE = /#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g;

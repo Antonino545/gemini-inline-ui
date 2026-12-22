@@ -348,7 +348,14 @@
   function exportPng() {
     withHtmlToImage(
       function () {
-        snapshot()
+        // A saved picture has no toolbar, so it gets the title back.
+        var root = document.documentElement;
+        var hidTitle = root.classList.contains('giu-embedded');
+        root.classList.remove('giu-embedded');
+        var done = function () { if (hidTitle) root.classList.add('giu-embedded'); };
+        var shot = snapshot();
+        shot.then(done, done);
+        shot
           .then(function (dataUrl) { post({ type: 'EXPORT_RESULT', dataUrl: dataUrl }); })
           .catch(function (err) { post({ type: 'EXPORT_RESULT', error: String((err && err.message) || err || 'Export failed') }); });
       },
