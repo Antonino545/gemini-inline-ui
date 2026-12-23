@@ -27,7 +27,7 @@ A Chrome extension that turns parts of Gemini's answers into **interactive widge
 ## Features
 
 - **Token-Saving Compact Formats** (auto-detected even when Gemini labels blocks as `Code snippet` or `JSON`):
-  - **`flow`**: Vertical step-by-step pipelines with `↓` connectors, grouped bullet cards, and nested loop timelines (e.g. `"Repeated 8x"`), plus a `"Visualize as Flow"` button on replies written as numbered steps (never converted by itself).
+  - **`flow`**: Vertical step-by-step pipelines with `↓` connectors, grouped bullet cards, and nested loop timelines (e.g. `"Repeated 8x"`), plus a `"Show as flow"` button on replies written as numbered steps (never converted by itself).
   - **`travel`**: Day-by-day trip itinerary planner with summary KPIs, day filter tabs, categorized timeline cards (`transport`, `stay`, `food`, `sight`, `activity`), and a persistent packing checklist.
   - **`recipe`**: Interactive recipe card with live servings scaler (`−`/`+`), checkable ingredients, step completion, and inline step countdown timers with optional audio chime.
   - **`metrics`**: Side-by-side KPI stat cards + color-coded horizontal progress/score bars.
@@ -40,14 +40,14 @@ A Chrome extension that turns parts of Gemini's answers into **interactive widge
   - **`flashcards`**: Keyboard-navigable (`←`, `→`, `Space`) 3D flip-card study deck with **Still to learn** filter, **Shuffle**, **Anki `.csv`** export (toolbar's Export button), and progress persistence.
   - **`markmap`**: Interactive, collapsible, zoomable radial/tree mind maps.
   - **`diagram` (Mermaid Diagrams & Study Plans)**: Dark/light diagrams (flowcharts, Gantt, sequence, ...) with pan, zoom, **Fit**, and a **Sketch** (hand-drawn) toggle. Gantt charts also get milestone countdowns, a **Today** marker, and day-count hover tooltips; when coloured by subject (`%% colors: Maths=blue, Rest=gray`), they unlock an interactive **Study Plan** with **Study days left** chips, a **`Subjects`** timeline (one row per subject with progress %), a **`Week`** calendar agenda (2 stacked `Mon–Sun` weeks in fullscreen, checkable daily tasks with saved progress), and the **`Detail`** Gantt view. Click a subject for its tasks and topics as a checklist, and **Go deeper** to write a request for a more detailed plan in the message box.
-  - **`html` / `svg`**: Self-contained interactive HTML/JS simulators (auto-rendered when starting with `<!-- gemini-ui -->` or `<!DOCTYPE html>`, or via a non-intrusive `"Render UI"` button).
+  - **`html` / `svg`**: Self-contained interactive HTML/JS simulators (auto-rendered when starting with `<!-- gemini-ui -->` or `<!DOCTYPE html>`, or via a non-intrusive `"Show widget"` button).
 - **KaTeX Math Rendering**: Inline `$...$` and display `$$...$$` LaTeX formulas render cleanly inside `flashcards`, `flow`, `table`, `metrics`, and `quiz`.
 - **Same toolbar on every widget**: fullscreen (`Esc` to close), export (`Save as PNG`, `Download .html`, plus `Download .csv` for tables, charts and flashcards), a `⋯` menu (`Show code`, `Edit code → Apply & Re-render`, `Copy code`, `Reload`) and collapse.
 - **Works offline**: the chart, diagram and formula libraries are included, so built-in widgets load nothing from a CDN. Custom HTML apps may still load other libraries Gemini chose.
 - **Keyboard and screen readers**: widgets can be used without a mouse, charts have a text description, and animations respect your system's reduced-motion setting.
 - **Status in the popup**: it tells you if the extension works in the open Gemini tab, or if Gemini changed its page, and copies diagnostics (no chat text) for a bug report.
 - **Zoom only when you mean it**: diagrams, graphs and mind maps zoom with **Ctrl/⌘ + scroll** or a trackpad pinch. A plain scroll keeps scrolling the chat.
-- **Compact Prompt Bar**: three small buttons above Gemini's message box: `Auto-UI on/off` (adds `@inline-ui` when you send), `Insert ▾` (*App*, *Chart*, *Dashboard*, *Diagram*, *Steps*, *Table*, *Trip*, *Recipe*, *Network*, *Plot*, *Algorithm*, *Flashcards*, *Formulas*; each writes a full request, for example *App* asks for a drawing you can control), and `Notebook ▾` (`.ipynb` converter with *Explain*, *Audit*, and *Quiz* modes).
+- **Compact Prompt Bar**: three small buttons above Gemini's message box: `Auto-UI on/off` (adds `@inline-ui` when you send), `Insert` (*App*, *Chart*, *Dashboard*, *Diagram*, *Steps*, *Table*, *Trip*, *Recipe*, *Network*, *Plot*, *Algorithm*, *Flashcards*, *Formulas*; each writes a full request, for example *App* asks for a drawing you can control), and `Notebook` (`.ipynb` converter with *Explain*, *Audit*, and *Quiz* modes).
 
   <img src="docs/images/prompt-bar.png" alt="The prompt bar with its Insert menu open" width="420">
 

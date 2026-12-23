@@ -116,6 +116,8 @@
   }
 
   window.addEventListener('error', function (event) {
+    // Chrome reports a skipped resize notification as an error; nothing is broken.
+    if (event && /^ResizeObserver loop/.test(event.message || '')) return;
     hasError = true;
     var msg = (event && event.message) ? event.message : 'Script runtime error';
     var line = (event && typeof event.lineno === 'number') ? event.lineno : null;
@@ -160,6 +162,17 @@
       });
     }
   }
+  // Moved to or from fullscreen: report the height again even if it is the last one sent.
+  var lastWidth = window.innerWidth;
+  window.addEventListener('resize', function () {
+    if (window.innerWidth === lastWidth) return;
+    lastWidth = window.innerWidth;
+    lastHeight = 0;
+    scheduleResize();
+  });
+  window.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && !event.defaultPrevented) post({ type: 'ESCAPE_PRESSED' });
+  });
   window.addEventListener('transitionend', scheduleResize);
   window.addEventListener('animationend', scheduleResize);
 
@@ -283,7 +296,7 @@
     var bg = target ? getComputedStyle(target).backgroundColor : '';
     if (!bg || bg === 'rgba(0, 0, 0, 0)') bg = body ? getComputedStyle(body).backgroundColor : '';
     if (!bg || bg === 'rgba(0, 0, 0, 0)') bg = document.documentElement ? getComputedStyle(document.documentElement).backgroundColor : '';
-    return bg && bg !== 'rgba(0, 0, 0, 0)' ? bg : '#0d0d12';
+    return bg && bg !== 'rgba(0, 0, 0, 0)' ? bg : '#131314';
   }
 
   function snapshot() {

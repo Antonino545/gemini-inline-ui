@@ -397,7 +397,8 @@
         return;
       }
       settingKeys.forEach((key) => {
-        currentSettings[key] = changes[key].newValue;
+        const { newValue } = changes[key];
+        currentSettings[key] = newValue === undefined ? DEFAULT_SETTINGS[key] : newValue; // undefined: removed
       });
       applySettingsToDom();
       detector.scan();

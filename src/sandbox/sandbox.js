@@ -185,6 +185,7 @@
 
   function mountPayload(payload) {
     lastPayload = payload;
+    document.documentElement.style.colorScheme = payload.theme === 'light' ? 'light' : 'dark';
     const built = buildDocumentForPayload(payload);
     lastStandaloneHtml = built.ok ? built.standalone : null;
 
@@ -266,6 +267,7 @@
         msg.type === MESSAGE_TYPES.RENDER_ERROR ||
         msg.type === MESSAGE_TYPES.STATE_SAVE ||
         msg.type === MESSAGE_TYPES.INSERT_PROMPT ||
+        msg.type === MESSAGE_TYPES.ESCAPE_PRESSED ||
         msg.type === MESSAGE_TYPES.EXPORT_RESULT ||
         msg.type === MESSAGE_TYPES.FREEZE_SNAPSHOT_RESULT
       ) {

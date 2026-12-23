@@ -510,6 +510,11 @@
       }
 
       document.getElementById('fit-btn').addEventListener('click', function () { if (mmInstance) mmInstance.fit(); });
+      var fitTimer = null;
+      window.addEventListener('resize', function () {
+        clearTimeout(fitTimer);
+        fitTimer = setTimeout(function () { if (mmInstance) mmInstance.fit(); }, 120);
+      });
       document.getElementById('expand-btn').addEventListener('click', function () {
         if (!mmInstance) return;
         toggleAll(root, false);
