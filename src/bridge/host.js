@@ -69,6 +69,9 @@
         return;
       }
 
+      if (msg.type === MESSAGE_TYPES.RENDER_PAYLOAD) {
+        document.documentElement.style.colorScheme = msg.theme === 'light' ? 'light' : 'dark';
+      }
       if (!sandboxReady || !sandboxFrame.contentWindow) {
         pendingMessages.push(msg);
       } else {
@@ -97,6 +100,7 @@
         msg.type === MESSAGE_TYPES.RENDER_ERROR ||
         msg.type === MESSAGE_TYPES.STATE_SAVE ||
         msg.type === MESSAGE_TYPES.INSERT_PROMPT ||
+        msg.type === MESSAGE_TYPES.ESCAPE_PRESSED ||
         msg.type === MESSAGE_TYPES.EXPORT_RESULT ||
         msg.type === MESSAGE_TYPES.EXPORT_HTML_RESULT ||
         msg.type === MESSAGE_TYPES.FREEZE_SNAPSHOT_RESULT

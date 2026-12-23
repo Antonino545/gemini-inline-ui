@@ -39,6 +39,8 @@
     STATE_SAVE: 'STATE_SAVE',
     // Widget -> page: write a "go deeper" request for a plan subject in the message box (never sent).
     INSERT_PROMPT: 'INSERT_PROMPT',
+    // Widget -> page: Escape was pressed inside the widget, where the page can't see keys.
+    ESCAPE_PRESSED: 'ESCAPE_PRESSED',
     // Page -> widget: render the current widget to a PNG; widget answers with EXPORT_RESULT.
     EXPORT_PNG: 'EXPORT_PNG',
     EXPORT_RESULT: 'EXPORT_RESULT',
@@ -310,6 +312,7 @@
     switch (data.type) {
       case MESSAGE_TYPES.BRIDGE_READY:
       case MESSAGE_TYPES.RELOAD:
+      case MESSAGE_TYPES.ESCAPE_PRESSED:
         return { ok: true, value: data };
 
       case MESSAGE_TYPES.RENDER_PAYLOAD:

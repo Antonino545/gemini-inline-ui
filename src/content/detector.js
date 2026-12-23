@@ -967,6 +967,29 @@
       }
     }
 
+    // Tables and text we attached a button or widget to, whose UI is gone (Gemini re-rendered around
+    // them): show them again and let the scans below treat them as new. A hidden table without its
+    // widget would otherwise be lost to the user.
+    const ENHANCED = '[data-giu-table-attached], [data-giu-flow-attached], table[data-giu-mounted], p[data-giu-mounted], .giu-table-group';
+    function releaseLost(containers) {
+      containers.forEach((container) => {
+        container.querySelectorAll(ENHANCED).forEach((el) => {
+          if (!(el.dataset.giuTableAttached || el.dataset.giuFlowAttached || el.dataset.giuMounted) || isUiAlive(el)) return;
+          delete el.dataset.giuTableAttached;
+          delete el.dataset.giuFlowAttached;
+          delete el.dataset.giuMounted;
+          el.classList.remove('giu-hidden-code');
+          trackedTables.delete(el);
+          trackedFlows.delete(el);
+          checkedFlows.delete(el);
+          checkedTableCounts.delete(container);
+          checkedBrokenTables.delete(el.parentElement);
+          // Our own box around the lines of a broken table: give the lines back.
+          if (el.classList.contains('giu-table-group')) el.replaceWith(...el.childNodes);
+        });
+      });
+    }
+
     function scanTables(containers, stopVisible) {
       if (!onTableReady) return;
       containers.forEach((container) => {
@@ -1078,6 +1101,7 @@
       }
       if (onTableReady || onFlowReady) {
         const containers = scopeList || document.querySelectorAll(S.MODEL_RESPONSE);
+        releaseLost(containers);
         scanTables(containers, stopVisible);
         scanStructuredFlows(containers, stopVisible);
       }

@@ -65,10 +65,12 @@
 
   const FRAME_SHADOW_CSS = [
     ':host { display: block; position: relative; }',
-    'iframe { width: 100%; min-height: 160px; height: var(--giu-frame-h, 320px); border: 0; display: block; background: #0d0d12; transition: height 150ms ease; }',
-    '.giu-frozen-img { width: 100%; display: block; object-fit: cover; object-position: top left; border: 0; background: #0d0d12; }',
+    'iframe { width: 100%; min-height: 160px; height: var(--giu-frame-h, 320px); border: 0; display: block; background: #131314; color-scheme: dark; transition: height 150ms ease; }',
+    '.giu-frozen-img { width: 100%; display: block; object-fit: cover; object-position: top left; border: 0; background: #131314; }',
     '.giu-frozen-img.giu-frozen-overlay { position: absolute; inset: 0; height: 100%; z-index: 1; pointer-events: none; }',
-    ':host-context(html.giu-theme-light) iframe, :host-context(html.giu-theme-light) .giu-frozen-img { background: #f9f9fb; }',
+    ':host-context(html.giu-theme-light) iframe, :host-context(html.giu-theme-light) .giu-frozen-img { background: #ffffff; }',
+    // Same scheme as the pages inside (host.js, sandbox.js), or Chrome paints an opaque canvas.
+    ':host-context(html.giu-theme-light) iframe { color-scheme: light; }',
     '.giu-away { box-sizing: border-box; min-height: 160px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; font: 13px/1.5 var(--giu-font, system-ui, sans-serif); color: #c4c7c5; }',
     '.giu-away p { margin: 0; max-width: 44ch; }',
     '.giu-away button { font: inherit; color: #e3e3e3; background: #282a2c; border: 1px solid #37393b; border-radius: 8px; padding: 6px 12px; cursor: pointer; }',
@@ -76,7 +78,8 @@
     ':host-context(html.giu-theme-light) .giu-away button { color: #1f1f1f; background: #ffffff; border-color: #c4c7c5; }',
     ':host-context(.giu-in-modal) .giu-away { flex: 1; }',
     ':host-context(.giu-in-modal) { flex: 1; min-height: 0; display: flex; flex-direction: column; }',
-    ':host-context(.giu-in-modal) iframe { flex: 1; height: 100% !important; min-height: 100%; }'
+    ':host-context(.giu-in-modal) iframe { flex: 1; height: 100% !important; min-height: 100%; transition: none; }',
+    '@media (prefers-reduced-motion: reduce) { iframe { transition: none; } }'
   ].join('\n');
 
   // Waits before putting a removed frame back, and how long it must last to count as calm again.
@@ -214,7 +217,8 @@
     collapse: ['M4 6l4 4 4-4'],
     fullscreen: ['M6 2.5H2.5V6', 'M10 2.5h3.5V6', 'M6 13.5H2.5V10', 'M10 13.5h3.5V10'],
     export: ['M8 2.5v7.5', 'M5 7.2l3 3 3-3', 'M3 13.5h10'],
-    more: ['M3.5 8h.01', 'M8 8h.01', 'M12.5 8h.01']
+    more: ['M3.5 8h.01', 'M8 8h.01', 'M12.5 8h.01'],
+    close: ['M4 4l8 8', 'M12 4l-8 8']
   };
   function iconButton(icon, label, title) {
     const NS = 'http://www.w3.org/2000/svg';
@@ -226,18 +230,29 @@
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', '0 0 16 16');
     svg.setAttribute('aria-hidden', 'true');
-    ICONS[icon].forEach((d) => {
-      const path = document.createElementNS(NS, 'path');
-      path.setAttribute('d', d);
-      svg.appendChild(path);
-    });
     btn.appendChild(svg);
+    drawIcon(btn, icon);
     return btn;
   }
 
+  function drawIcon(btn, icon) {
+    const svg = btn.querySelector('svg');
+    svg.textContent = '';
+    ICONS[icon].forEach((d) => {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', d);
+      svg.appendChild(path);
+    });
+  }
+
+  // The menu on screen, if any: { btn, menu, place }.
+  let openMenu = null;
+
   function closeMenus() {
-    document.querySelectorAll('.giu-menu').forEach((m) => m.classList.add('giu-hidden'));
-    document.querySelectorAll('[aria-haspopup="menu"][aria-expanded="true"]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+    if (!openMenu) return;
+    openMenu.menu.classList.add('giu-hidden');
+    openMenu.btn.setAttribute('aria-expanded', 'false');
+    openMenu = null;
   }
 
   // Makes `btn` open `menu` (appended to <body> on first use), with the usual menu keys.
@@ -261,6 +276,7 @@
       place(btn.getBoundingClientRect());
       menu.classList.remove('giu-hidden');
       btn.setAttribute('aria-expanded', 'true');
+      openMenu = { btn, menu, place };
       // Opened with the keyboard (no pointer click count): go straight to the first choice.
       if (e.detail === 0 && items()[0] && items()[0].focus) items()[0].focus();
     });
@@ -277,9 +293,8 @@
       if (to !== undefined) {
         e.preventDefault();
         list[to].focus();
-      } else if (e.key === 'Escape' || e.key === 'Tab') {
-        if (e.key === 'Escape') e.preventDefault();
-        e.stopPropagation(); // Escape closes the menu, not the fullscreen window behind it
+      } else if (e.key === 'Tab') {
+        e.stopPropagation();
         closeMenus();
         btn.focus();
       }
@@ -298,6 +313,29 @@
     if (menuCloserInstalled) return;
     menuCloserInstalled = true;
     document.addEventListener('click', closeMenus);
+    // A click inside a widget never reaches this page, but it takes the focus away from it.
+    window.addEventListener('blur', closeMenus);
+    window.addEventListener('resize', followButton);
+    document.addEventListener('scroll', (e) => {
+      if (openMenu && e.target !== openMenu.menu) followButton();
+    }, true);
+    // Escape works wherever the focus is, and closes only the menu (capture: before Gemini).
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !openMenu) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const { btn } = openMenu;
+      closeMenus();
+      btn.focus();
+    }, true);
+  }
+
+  // Menus are fixed to the window: keep an open one at its button while the chat scrolls.
+  function followButton() {
+    if (!openMenu) return;
+    const rect = openMenu.btn.getBoundingClientRect();
+    if (!openMenu.btn.isConnected || rect.bottom < 0 || rect.top > window.innerHeight) closeMenus();
+    else openMenu.place(rect);
   }
 
   // Drops records for widgets that have been off the page for a while, so switching chats
@@ -326,11 +364,11 @@
     if (!activeModal) {
       return;
     }
-    const { overlay, placeholder, wrapper, onKeyDown, onFocusIn, returnFocus } = activeModal;
-    window.removeEventListener('keydown', onKeyDown);
+    const { overlay, placeholder, wrapper, onKeyDown, onFocusIn, returnFocus, onToggle } = activeModal;
+    window.removeEventListener('keydown', onKeyDown, true);
     document.removeEventListener('focusin', onFocusIn);
     if (placeholder.parentNode) {
-      placeholder.parentNode.insertBefore(wrapper, placeholder);
+      moveNode(placeholder.parentNode, wrapper, placeholder);
       placeholder.parentNode.removeChild(placeholder);
     }
     wrapper.classList.remove('giu-in-modal');
@@ -338,10 +376,26 @@
       overlay.parentNode.removeChild(overlay);
     }
     activeModal = null;
+    onToggle(false);
     if (returnFocus && returnFocus.isConnected && returnFocus.focus) returnFocus.focus({ preventScroll: true });
   }
 
-  function openFullscreenModal(wrapper, titleText) {
+  // Moves a widget without reloading its frame, so what the user did in it survives. Browsers
+  // without moveBefore (Chrome before 133) reload the frame and lose unsaved widget state.
+  function moveNode(parent, node, before) {
+    if (parent.moveBefore && parent.isConnected && node.isConnected) {
+      try {
+        parent.moveBefore(node, before);
+        return;
+      } catch (_) {
+        // fall through to a normal move
+      }
+    }
+    parent.insertBefore(node, before);
+  }
+
+  // The widget's own toolbar is the window's header; its fullscreen button (`exitBtn`) closes it.
+  function openFullscreenModal(wrapper, titleText, exitBtn, onToggle) {
     if (activeModal) {
       closeFullscreenModal();
     }
@@ -356,36 +410,17 @@
     dialog.setAttribute('aria-modal', 'true');
     dialog.setAttribute('aria-label', `${titleText || 'Interactive UI'}, fullscreen`);
 
-    const header = document.createElement('div');
-    header.className = 'giu-modal-header';
-
-    const title = document.createElement('span');
-    title.className = 'giu-modal-title';
-    title.textContent = titleText || 'Interactive UI';
-
-    const closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.className = 'giu-btn';
-    closeBtn.textContent = 'Close (Esc)';
-    closeBtn.addEventListener('click', closeFullscreenModal);
-
-    header.appendChild(title);
-    header.appendChild(closeBtn);
-
-    const body = document.createElement('div');
-    body.className = 'giu-modal-body';
-
     const placeholder = document.createElement('div');
     placeholder.className = 'giu-modal-placeholder';
     if (wrapper.parentNode) {
+      placeholder.style.height = `${wrapper.offsetHeight || 0}px`; // the chat behind must not jump
       wrapper.parentNode.insertBefore(placeholder, wrapper);
     }
 
-    wrapper.classList.add('giu-in-modal');
-    body.appendChild(wrapper);
-    dialog.appendChild(header);
-    dialog.appendChild(body);
     overlay.appendChild(dialog);
+    document.body.appendChild(overlay); // on the page first: moveBefore needs both ends there
+    wrapper.classList.add('giu-in-modal');
+    moveNode(dialog, wrapper, null);
 
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) {
@@ -394,30 +429,31 @@
     });
 
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        closeFullscreenModal();
-      }
+      if (e.key !== 'Escape' || openMenu) return; // an open menu closes first
+      e.preventDefault();
+      e.stopPropagation(); // Gemini has its own uses for Escape
+      closeFullscreenModal();
     };
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     // Tabbing out of the window comes back to it instead of reaching the chat behind.
     const onFocusIn = (e) => {
       if (!overlay.isConnected || overlay.contains(e.target) || (e.target.closest && e.target.closest('.giu-menu'))) return;
-      closeBtn.focus();
+      exitBtn.focus();
     };
     document.addEventListener('focusin', onFocusIn);
 
-    document.body.appendChild(overlay);
-    activeModal = { overlay, placeholder, wrapper, onKeyDown, onFocusIn, returnFocus };
-    if (closeBtn.focus) closeBtn.focus({ preventScroll: true });
+    activeModal = { overlay, placeholder, wrapper, onKeyDown, onFocusIn, returnFocus, onToggle };
+    onToggle(true);
+    if (exitBtn.focus) exitBtn.focus({ preventScroll: true });
   }
 
   // Fallback when the sandbox can't supply the rendered document: saves the source.
   function downloadHtmlFile(format, code) {
     let content = code;
     if (format === 'svg') {
-      content = `<!DOCTYPE html><html><body style="margin:0;background:#0d0d12;display:flex;justify-content:center;padding:24px;">${code}</body></html>`;
+      content = `<!DOCTYPE html><html><body style="margin:0;background:#131314;display:flex;justify-content:center;padding:24px;">${code}</body></html>`;
     } else if (format !== 'html') {
-      content = `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#0d0d12;color:#ececf1;font-family:monospace;"><pre>${code.replace(/</g, '&lt;')}</pre></body></html>`;
+      content = `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#131314;color:#ececf1;font-family:monospace;"><pre>${code.replace(/</g, '&lt;')}</pre></body></html>`;
     }
     saveHtml(content, format);
   }
@@ -586,10 +622,10 @@
     const peekBtn = document.createElement('button');
     peekBtn.type = 'button';
     peekBtn.className = 'giu-btn';
-    peekBtn.textContent = 'Show Code';
+    peekBtn.textContent = 'Show code';
     peekBtn.addEventListener('click', () => {
       const hidden = blockRoot.classList.toggle('giu-hidden-code');
-      peekBtn.textContent = hidden ? 'Show Code' : 'Hide Code';
+      peekBtn.textContent = hidden ? 'Show code' : 'Hide code';
     });
     right.appendChild(peekBtn);
 
@@ -651,7 +687,7 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'giu-manual-render-btn';
-    btn.textContent = 'Render UI';
+    btn.textContent = 'Show widget';
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       btn.remove();
@@ -752,7 +788,9 @@
     const toggleBtn = document.createElement('button');
     toggleBtn.type = 'button';
     toggleBtn.className = 'giu-menu-item';
-    toggleBtn.textContent = 'Show code';
+    // A widget made from a table or a list has Gemini's own text behind it, not code.
+    const sourceLabel = blockRoot.matches && blockRoot.matches('table, ol, ul, p, .markdown, .markdown-main-panel, .giu-table-group') ? 'Show original' : 'Show code';
+    toggleBtn.textContent = sourceLabel;
 
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
@@ -797,7 +835,7 @@
     const applyEditBtn = document.createElement('button');
     applyEditBtn.type = 'button';
     applyEditBtn.className = 'giu-btn giu-btn-primary';
-    applyEditBtn.textContent = 'Apply & Re-render';
+    applyEditBtn.textContent = 'Apply';
     editorActions.appendChild(cancelEditBtn);
     editorActions.appendChild(applyEditBtn);
     editorBox.appendChild(editorInput);
@@ -810,11 +848,6 @@
     const errorMsgEl = document.createElement('span');
     errorMsgEl.className = 'giu-error-text';
 
-    const showRawBtn = document.createElement('button');
-    showRawBtn.type = 'button';
-    showRawBtn.className = 'giu-btn giu-btn-danger';
-    showRawBtn.textContent = 'Show Raw Code';
-
     const fixBtn = document.createElement('button');
     fixBtn.type = 'button';
     fixBtn.className = 'giu-btn';
@@ -823,7 +856,9 @@
 
     errorBanner.appendChild(errorMsgEl);
     errorBanner.appendChild(fixBtn);
-    errorBanner.appendChild(showRawBtn);
+    const dismissBtn = iconButton('close', 'Dismiss');
+    dismissBtn.addEventListener('click', () => errorBanner.classList.add('giu-hidden'));
+    errorBanner.appendChild(dismissBtn);
 
     const viewport = document.createElement('div');
     viewport.className = 'giu-viewport';
@@ -887,6 +922,7 @@
     let loading = true;
     // Set when a failed render revealed the original code on its own (see showError).
     let autoShowedCode = false;
+    let lastError = { message: '', late: false };
 
     function clearFreezeTimer() {
       if (freezeTimer) {
@@ -1006,8 +1042,8 @@
       iframe.style.height = `${lastHeight}px`;
       iframe.src = bridgeUrl;
       frameRoot.appendChild(iframe);
-      statusDot.className = 'giu-dot giu-dot-loading';
-      statusText.textContent = 'Reactivating…';
+      setStatus('loading');
+      statusDot.classList.add('giu-hidden'); // its picture is on screen: nothing to wait for
       setLoading(false);
     }
 
@@ -1050,14 +1086,16 @@
       collapseBtn.setAttribute('aria-label', action);
       collapseBtn.setAttribute('aria-expanded', String(!collapsed));
       viewport.classList.toggle('giu-hidden', collapsed || showingCode);
-      if (collapsed) editorBox.classList.add('giu-hidden');
+      // Collapsing hides whatever is open and expanding brings it back, unsaved edits included.
+      blockRoot.classList.toggle('giu-hidden-code', collapsed || !showingCode);
+      editorBox.classList.toggle('giu-hidden', collapsed || !showingEditor);
     }
 
     function setShowingEditor(show) {
       showingEditor = show;
       if (showingEditor) {
-        if (collapsed) setCollapsed(false);
         editorInput.value = currentCode;
+        if (collapsed) setCollapsed(false);
         editorBox.classList.remove('giu-hidden');
         if (editorInput.focus) editorInput.focus({ preventScroll: true });
         editBtn.textContent = 'Close editor';
@@ -1077,7 +1115,7 @@
       } else {
         if (!collapsed) viewport.classList.remove('giu-hidden');
         blockRoot.classList.add('giu-hidden-code');
-        toggleBtn.textContent = 'Show code';
+        toggleBtn.textContent = sourceLabel;
       }
       syncSkeleton();
     }
@@ -1089,14 +1127,25 @@
         loadTimeout = null;
       }
       setStatus('error', 'Could not render');
-      errorMsgEl.textContent = message || 'Failed to render interactive UI.';
+      lastError = { message: message || 'Failed to render interactive UI.', late: false };
+      errorMsgEl.textContent = lastError.message;
+      errorBanner.classList.remove('giu-error-soft');
       errorBanner.classList.remove('giu-hidden');
       // Never leave the user with an empty box: show what Gemini wrote under the banner.
       if (!showingCode) {
         autoShowedCode = true;
         setShowingCode(true);
       }
-      showRawBtn.classList.add('giu-hidden');
+    }
+
+    // A script error in a page that is already on screen (a failed request, a bug behind one
+    // button) says little about the rest of it: keep the widget and mention the error.
+    function showLateError(message) {
+      if (!errorBanner.classList.contains('giu-hidden')) return;
+      lastError = { message, late: true };
+      errorMsgEl.textContent = `Something in this widget failed: ${message}`;
+      errorBanner.classList.add('giu-error-soft');
+      errorBanner.classList.remove('giu-hidden');
     }
 
     function resetLoadTimeout() {
@@ -1118,7 +1167,8 @@
         return;
       }
       errorBanner.classList.add('giu-hidden');
-      setStatus('loading', 'Rendering…');
+      setStatus('loading', frozenImg ? '' : 'Rendering…');
+      if (frozenImg) statusDot.classList.add('giu-hidden');
       setLoading(true);
       resetLoadTimeout();
 
@@ -1160,6 +1210,7 @@
       e.stopPropagation();
       closeMenus();
       autoShowedCode = false; // the user chose what to see now
+      if (wrapper.classList.contains('giu-in-modal')) closeFullscreenModal(); // the code is in the chat
       setShowingCode(!showingCode);
     });
     editBtn.addEventListener('click', (e) => {
@@ -1189,9 +1240,8 @@
         notice('Could not copy');
       }
     });
-    showRawBtn.addEventListener('click', () => setShowingCode(true));
     fixBtn.addEventListener('click', async () => {
-      const request = buildFixRequest(format, currentCode, errorMsgEl.textContent);
+      const request = buildFixRequest(format, currentCode, lastError.message, lastError.late);
       const chips = root.GeminiInlineUIChips;
       if (chips && chips.insertIntoComposer && chips.insertIntoComposer(request)) {
         fixBtn.textContent = 'Added to message box';
@@ -1220,6 +1270,10 @@
       sendPayload();
     });
     fullscreenBtn.addEventListener('click', () => {
+      if (wrapper.classList.contains('giu-in-modal')) {
+        closeFullscreenModal();
+        return;
+      }
       if (collapsed) setCollapsed(false);
       if (showingCode) {
         setShowingCode(false);
@@ -1228,7 +1282,12 @@
       if (frozen) {
         unfreezeWidget();
       }
-      openFullscreenModal(wrapper, title);
+      openFullscreenModal(wrapper, title, fullscreenBtn, (open) => {
+        const label = open ? 'Exit fullscreen' : 'Fullscreen';
+        drawIcon(fullscreenBtn, open ? 'close' : 'fullscreen');
+        fullscreenBtn.title = open ? 'Exit fullscreen (Esc)' : label;
+        fullscreenBtn.setAttribute('aria-label', label);
+      });
     });
 
     attachMenu(exportBtn, exportMenu, 'Export', placeUnder(exportMenu));
@@ -1281,7 +1340,9 @@
       notice(label);
     }
     function triggerPngExport() {
-      if (!bridgeReady || !iframe.contentWindow || exportBtn.disabled) {
+      if (exportBtn.disabled) return;
+      if (!renderedOnce || !bridgeReady || !iframe.contentWindow) {
+        notice('Not ready yet');
         return;
       }
       if (collapsed) setCollapsed(false);
@@ -1383,6 +1444,8 @@
           return;
         }
         if (msg.type === MESSAGE_TYPES.RESIZE) {
+          // Fullscreen fills the window; the height for the chat is measured again on the way back.
+          if (wrapper.classList.contains('giu-in-modal')) return;
           lastHeight = msg.height;
           iframe.style.height = `${msg.height}px`;
           return;
@@ -1408,7 +1471,6 @@
           setLoading(false);
           // A slow render can succeed after the timeout already showed an error.
           errorBanner.classList.add('giu-hidden');
-          showRawBtn.classList.remove('giu-hidden');
           if (autoShowedCode) {
             autoShowedCode = false;
             setShowingCode(false);
@@ -1426,8 +1488,16 @@
           return;
         }
         if (msg.type === MESSAGE_TYPES.RENDER_ERROR) {
-          const lineSuffix = msg.line ? ` (line ${msg.line})` : '';
-          showError(`${msg.message}${lineSuffix}`);
+          // msg.line counts lines of the document we built around the code, so it is not shown.
+          const message = String(msg.message).replace(/^Uncaught (?:Error: )?/, '');
+          // Built-in formats draw themselves after loading, so their late errors are failed renders.
+          if (format === 'html' && wrapper.dataset.giuState === 'ok') showLateError(message);
+          else showError(message);
+          return;
+        }
+        if (msg.type === MESSAGE_TYPES.ESCAPE_PRESSED) {
+          if (openMenu) closeMenus();
+          else if (wrapper.classList.contains('giu-in-modal')) closeFullscreenModal();
         }
       }
     };
@@ -1582,25 +1652,26 @@
     if (targetEl.parentNode) {
       keepInColumn(bar, targetEl);
       targetEl.parentNode.insertBefore(bar, targetEl);
+      attachedUi.set(targetEl, { node: bar, iframe: null, canHeal: () => false });
     }
   }
 
   function attachTableEnhancer(tableEl, onTrigger) {
-    attachEnhancerButton(tableEl, 'giuTableAttached', 'Chart / Interactive Table', onTrigger);
+    attachEnhancerButton(tableEl, 'giuTableAttached', 'Open as interactive table', onTrigger);
   }
 
   function attachFlowEnhancer(targetEl, onTrigger) {
-    attachEnhancerButton(targetEl, 'giuFlowAttached', 'Visualize as Flow', onTrigger);
+    attachEnhancerButton(targetEl, 'giuFlowAttached', 'Show as flow', onTrigger);
   }
 
   // Text for the "Fix with Gemini" button. Quotes the start of the block so Gemini can tell
   // which of several widgets in the conversation is meant. Never sent automatically.
-  function buildFixRequest(format, code, errorText) {
+  function buildFixRequest(format, code, errorText, late) {
     const label = FORMAT_LABELS[format] || 'interactive UI';
     const firstLine = String(code || '').trim().split('\n').find((l) => l.trim()) || '';
     const snippet = firstLine.length > 80 ? `${firstLine.slice(0, 80)}…` : firstLine;
     return (
-      `The ${label} (\`${format}\` code block) you generated failed to render: ${errorText || 'unknown error'}.` +
+      `The ${label} (\`${format}\` code block) you generated ${late ? 'has a script error' : 'failed to render'}: ${errorText || 'unknown error'}.` +
       (snippet ? ` It starts with: ${snippet}` : '') +
       ` Please reply with only a corrected \`${format}\` code block that fixes this error.`
     );
@@ -1649,6 +1720,7 @@
 
   root.GeminiInlineUIMount = {
     attachMenu,
+    closeMenus,
     widgetStats,
     setAppearance,
     setTheme,

@@ -237,7 +237,7 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'giu-chip';
-    btn.textContent = `${label} ▾`;
+    btn.textContent = label;
     btn.title = title;
 
     const menu = document.createElement('div');
@@ -251,7 +251,7 @@
       opt.textContent = item.label;
       opt.addEventListener('click', (e) => {
         e.stopPropagation();
-        menu.classList.add('giu-hidden');
+        root.GeminiInlineUIMount.closeMenus();
         item.onSelect();
       });
       menu.appendChild(opt);
@@ -287,7 +287,7 @@
       if (!menuBtn) return;
       menuBtn.textContent = text;
       setTimeout(() => {
-        menuBtn.textContent = 'Notebook ▾';
+        menuBtn.textContent = 'Notebook';
       }, 3500);
     }
     const { wrap, btn } = createPillMenu(
