@@ -36,6 +36,9 @@ test('isBlockCompleteForEarlyRender: detects complete html, svg, and JSON widget
   assert.equal(isBlockCompleteForEarlyRender('html', '<!DOCTYPE html><html><body>hi'), false);
   assert.equal(isBlockCompleteForEarlyRender('html', '<!-- gemini-ui --><div>hi</div><script>x()</script>'), true);
   assert.equal(isBlockCompleteForEarlyRender('html', '<!-- gemini-ui --><div>hi</div><script>x()'), false);
+  // No </html> to wait for: a closed inner element is not the end.
+  assert.equal(isBlockCompleteForEarlyRender('html', '<div style="a"><div>one</div>'), false);
+  assert.equal(isBlockCompleteForEarlyRender('html', '<div style="a"><div>one</div></div>'), true);
   assert.equal(isBlockCompleteForEarlyRender('svg', '<svg><circle/></svg>'), true);
   assert.equal(isBlockCompleteForEarlyRender('svg', '<svg><circle/>'), false);
   assert.equal(isBlockCompleteForEarlyRender('chart', '{"type":"bar","labels":["a"],"datasets":[{"label":"s","data":[1]}]}'), true);

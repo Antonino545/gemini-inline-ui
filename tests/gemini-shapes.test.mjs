@@ -342,3 +342,16 @@ test('brackets Gemini forgot or added in a deep list are repaired', () => {
   assert.equal(L.isWholeJson(cut), false);
   assert.equal(L.isWholeJson(`${cut}]}`), true);
 });
+
+test('a styled piece of page without the gemini-ui line is still a widget', () => {
+  // Seen in a real reply: a profile preview, all inline styles, no <!-- gemini-ui --> and no doctype.
+  const code = '<div style="max-width: 800px; padding: 20px; background: #0d1117;">\n  <div style="display: flex;">\n    <span style="color: #58a6ff;">Preview</span>\n  </div>\n  <!-- Dark -->\n  <div style="display: grid;"><img src="id-1-image.jpg" alt="Avatar"></div>\n</div>';
+  for (const lang of ['html', 'Code snippet', 'Snippet di codice', 'Roboconf', '']) {
+    assert.deepEqual(P.classifyCodeBlock(lang, code, S), { format: 'html', mode: 'auto-render' }, lang);
+  }
+  assert.equal(P.classifyCodeBlock('html', code, { ...S, autoRender: false }).mode, 'manual-button');
+  // Code to copy stays code: another language, a template, a small example.
+  assert.equal(P.classifyCodeBlock('vue', code, S).mode, 'ignore');
+  assert.equal(P.classifyCodeBlock('html', code.replace('Preview', '{{ name }}'), S).mode, 'manual-button');
+  assert.equal(P.classifyCodeBlock('html', '<div style="color:red">hello</div>', S).mode, 'manual-button');
+});
