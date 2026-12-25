@@ -79,6 +79,9 @@
       const closeStyles = (trimmed.match(/<\/style>/gi) || []).length;
       // Markup for the giu kit does nothing until its script arrives.
       if (openScripts === 0 && !trimmed.replace(/<!--[\s\S]*?-->/g, '').trim()) return false;
+      // Without scripts, a page without </html> ends when its last <div> closes: any other ">" is
+      // just as far as Gemini got. (Scripts may hold unbalanced markup in their strings.)
+      if (openScripts === 0 && (trimmed.match(/<div\b/gi) || []).length > (trimmed.match(/<\/div>/gi) || []).length) return false;
       return openScripts === closeScripts && openStyles === closeStyles && />\s*$/.test(trimmed);
     }
     if (format === 'svg') {

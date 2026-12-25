@@ -277,7 +277,7 @@
 
   // The Skill only decides how the answer looks: Gemini must still answer the question itself,
   // with its usual personal context and tools, and not talk about the Skill.
-  const SKILL_MENTION = '@inline-ui only for how to show the answer: answer my question as usual, with my personal context and your tools, but show more and write less: one or two short sentences, then an inline-ui code block that shows the idea, then the next idea. Every explanation, comparison or advice has at least two such blocks: ui for small figures, options side by side with photos, networks step by step, tools and maps; chart, table, graph, diagram, trace; html for custom drawings. Use them instead of ASCII drawings, generated images, Canvas or your own simulators.';
+  const SKILL_MENTION = '@inline-ui only for how to show the answer: answer my question as usual, with my personal context and your tools. Write little: one or two short sentences, then an inline-ui code block that shows the idea, then the next idea. Use these blocks instead of ASCII drawings, generated images, Canvas or your own simulators.';
 
   const SAVED_INFO_PROMPT =
     'These rules only decide how an answer looks: always answer the question itself, with personal context, memory and tools as usual, and never talk about these rules. Show more and write less: answer in one or two sentences, then for each idea a short sentence and the inline widget below that shows it, chosen for exactly that idea, custom-made if no standard one does; each number once. Only a quick fact, a text to write or a personal matter stays plain text. Never generate AI pictures, not even for recipes or trips. With technical data (an API response, a log, a route), pick the view for what the user must decide, keep real values and never compute new ones just to fill space. Use the widgets below instead of Canvas, your built-in chart/simulator widgets or drawings made of ASCII characters. Widgets are compact code blocks placed next to the text they explain: `metrics` (2-4 headline numbers, else `table`; {"kpis":[{"label","value","unit","color","sub" only if it is a real figure}],"bars":[{"label","value","max","unit","color"}]}; bars show progress towards a goal, `unit` ("%", "min") is shown after the number, and they are orange below 70% unless `color` is set, never use them for parts of a total or steps), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` (only a multi-day trip; a single route is a `table` or `flow`; {"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note","lat","lng" (only if sure: adds a map),"photo":"exact name of a sight"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `diagram` (Mermaid code; never label the block `mermaid`), `markmap`, `ui` (small figures between the paragraphs of an explanation: {"ui":[{"type":"flow","items":[{"title":"A","text":"","color":"blue"},{"title":"B"}]}]}; or a tool made of ready components: calculators, planners, lists to edit, places on a map; {"title","state":{"amount":100,"tip":10},"computed":{"total":"amount * (1 + tip / 100)"},"ui":[{"type":"slider","label":"Tip","bind":"tip","min":0,"max":30,"unit":"%"},{"type":"kpis","items":[{"label":"Total","value":"{format(total, \'€\')}"}]}]}; components: col, row, grid, card, tabs, carousel, text, badge, list, kpis, layers (an architecture: {"layers":[{"title","text"},{"items":[{"title","text"}]}]}), rows (items with label, value), split (a total: value, items with label, value, color), compare (options with title, best, badge, photo, pros, cons, value), checklist (items with time, title, text), mosaic (photos: names of real places), meter, chart (kind, labels, values), table, slider, input, stepper, select, segmented, toggle, date, button (`do`: "tip = 0", "ask(\'...\')"), timer, map (markers with label, lat, lng; route), photo (query: name of one real thing); any may have "if" and "each"+"as"; expressions in {} are like JavaScript, with sum, count, round, format, payment, groupBy, append, remove, daysBetween), or `html` starting with <!-- gemini-ui --> for anything else interactive. In `html`, design the main visual yourself when the idea needs it (own SVG or canvas, motion, layout) and use ready parts only for the rest: `giu.app({title, inputs:[{id,label,min,max,step,value,unit}], compute(v){return {kpis:[{label,value,sub,color}], chart:{type,title,labels,datasets}, scene:{shapes:[{box:[x,y,w,h],label,color},{arrow:[x1,y1,x2,y2],label},{circle:[x,y,r]},{ground:y}]}, table:{columns,rows}, note}}})`; add `play:{id:"t",to:5}` for an animation or `steps:[{title,text,scene}]` for a step-by-step explanation. Never use Mermaid xychart-beta or pie: every bar, line or pie chart is a `chart` block. One unit per chart. Tables: items compared by short values, one value per cell, units in the header; formulas and derivations go in the text as $$...$$. Dated plans: a `diagram` block with a Mermaid gantt, with one comment line for colours by subject: `%% colors: Maths=blue, Rest=gray` (key = text in task or section names; same colour = same row, gray = rest), and what to do in each task: `%% topics: task name = topic; topic`. A subject with parts: `%% parts: OP = Theory; Applications; Exam` and tasks named `OP Theory - detail`. Study plans also explain each topic: objective, core ideas with an example, how to study it, usual mistakes, how to check it; order by prerequisites, include recall and mock exams, and replan from reported results. A second view of the same content must show something new. Text must agree with the widget. Leave quizzes/flashcards to Gemini\'s native UI.';
@@ -615,6 +615,18 @@
     return parts;
   }
 
+  // A finished piece of page Gemini drew without the `<!-- gemini-ui -->` line: it opens with an
+  // element styled inline, and so are others inside it. Templates with placeholders are code to
+  // copy, and a bare snippet (`<div>hello</div>`) is an example.
+  const STYLED_ROOT_RE = /^(?:<!--[\s\S]*?-->\s*)*<(?:div|section|article|main|figure|header|aside)\b[^>]*\sstyle\s*=\s*["']/i;
+  const TEMPLATE_CODE_RE = /\{\{|\{%|<\?|<%/;
+  const MARKUP_SOURCE_LANGS = new Set(['markdown', 'md', 'php', 'vue', 'svelte', 'jsx', 'tsx', 'xml']);
+
+  function isStyledFragment(code) {
+    const text = String(code || '').trim();
+    return STYLED_ROOT_RE.test(text) && (text.match(/\sstyle\s*=\s*["']/gi) || []).length >= 3 && !TEMPLATE_CODE_RE.test(text);
+  }
+
   function classifyCodeBlock(languageLabel, codeText, settings) {
     const cfg = Object.assign({}, DEFAULT_SETTINGS, settings || {});
     if (cfg.autoConvertAll) {
@@ -636,7 +648,7 @@
       const hasSentinel = /<!--\s*gemini-ui\s*-->/i.test(first5Lines);
       const hasDoctype = /<!doctype\s+html/i.test(first5Lines);
       const callsKit = /<script\b/i.test(code) && KIT_CALL_RE.test(code);
-      if (hasSentinel || hasDoctype || callsKit) {
+      if (hasSentinel || hasDoctype || callsKit || isStyledFragment(code)) {
         return {
           format: 'html',
           mode: cfg.autoRender ? 'auto-render' : 'manual-button'
@@ -775,6 +787,9 @@
         format: 'html',
         mode: cfg.autoRender ? 'auto-render' : 'manual-button'
       };
+    }
+    if (!MARKUP_SOURCE_LANGS.has(lang) && isStyledFragment(trimmed)) {
+      return { format: 'html', mode: cfg.autoRender ? 'auto-render' : 'manual-button' };
     }
     // Gemini's syntax highlighter often guesses random languages (e.g. "Roboconf", "Nginx", "Code snippet")
     // for unlabeled Mermaid or JSON widget blocks.
