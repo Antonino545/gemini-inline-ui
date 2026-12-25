@@ -1,6 +1,6 @@
 // The only place where widgets reach the network: photos (Wikipedia, Wikimedia Commons), map tiles
 // (OpenFreeMap, drawn by basemap.js), video titles (YouTube) and routes on foot or by car (OSRM). Widgets send a kind and a checked query
-// (protocol.validLookup), never an address, and only after the user pressed a load button.
+// (protocol.validLookup), never an address, by themselves with the `autoImages` setting or else after a click.
 (function (root) {
   'use strict';
 
