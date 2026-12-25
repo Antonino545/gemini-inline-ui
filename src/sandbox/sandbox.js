@@ -27,7 +27,9 @@
     parsePlotSpec,
     parseTraceSpec,
     parseTravelSpec,
-    parseRecipeSpec
+    parseRecipeSpec,
+    parseUiSpec,
+    LOOKUP_FORMATS
   } = protocol;
 
   const params = new URLSearchParams(window.location.search);
@@ -121,6 +123,7 @@
     trace: (code) => fromParsed(parseTraceSpec(code), 'spec', templates.buildTraceHtml),
     travel: (code) => fromParsed(parseTravelSpec(code), 'spec', templates.buildTravelHtml),
     recipe: (code) => fromParsed(parseRecipeSpec(code), 'spec', templates.buildRecipeHtml),
+    ui: (code, payload) => fromParsed(parseUiSpec(code), 'spec', (spec) => templates.buildUiHtml(spec, { streaming: Boolean(payload && payload.streaming) })),
     // Raw LLM SVG is embedded as markup: mark its scripts so the strict policy's nonce never
     // reaches them (only bare <script> tags, i.e. ours, get the nonce).
     svg: (code) => ({ ok: true, html: templates.buildSvgHtml(code.replace(/<script\b/gi, '<script data-giu-untrusted')) })
@@ -128,10 +131,17 @@
 
   // The toolbar already shows the title (ui-mount.js), so the widget hides its own.
   function embedded(html, payload) {
-    if (!protocol.widgetTitle(payload.format, payload.code).ownTitle) return html;
-    return /<html\s[^>]*\bclass=["']/i.test(html)
-      ? html.replace(/(<html\s[^>]*\bclass=["'])/i, '$1giu-embedded ')
-      : html.replace(/<html(?=[\s>])/i, '<html class="giu-embedded"');
+    // giu-bare: no page background, so Gemini's own shows through. The scheme must match the frames
+    // around it, or Chrome paints an opaque page. Saved pages and pictures keep the background.
+    // A page that paints its own background needs it: its text colours are chosen for it.
+    const own = payload.format === 'html' && /(?:^|[\s,}>])(?:html|body)\b[^{}]*\{[^}]*\bbackground(?:-color)?\s*:\s*(?!#131314|transparent|none)/i.test(payload.code);
+    const names = [own ? '' : 'giu-bare', protocol.widgetTitle(payload.format, payload.code).ownTitle ? 'giu-embedded' : ''].filter(Boolean).join(' ');
+    if (!names) return html;
+    const marked = /<html\s[^>]*\bclass=["']/i.test(html)
+      ? html.replace(/(<html\s[^>]*\bclass=["'])/i, `$1${names} `)
+      : html.replace(/<html(?=[\s>])/i, `<html class="${names}"`);
+    const style = `<style>html.giu-bare { color-scheme: ${payload.theme === 'light' ? 'light' : 'dark'} !important; } html.giu-bare, html.giu-bare > body { background: transparent !important; }</style>`;
+    return runtimeShim.insertIntoFullDocument(marked, style);
   }
 
   function buildDocumentForPayload(payload) {
@@ -163,7 +173,7 @@
       };
     }
 
-    const built = builder(code);
+    const built = builder(code, payload);
     if (!built.ok) {
       return built;
     }
@@ -185,6 +195,8 @@
 
   function mountPayload(payload) {
     lastPayload = payload;
+    whole = null;
+    chess = templates.uiNeedsChess(payload.code || '');
     document.documentElement.style.colorScheme = payload.theme === 'light' ? 'light' : 'dark';
     const built = buildDocumentForPayload(payload);
     lastStandaloneHtml = built.ok ? built.standalone : null;
@@ -213,6 +225,25 @@
     document.body.appendChild(frame);
   }
 
+  // Gemini is still writing: hand the longer spec to the widget on screen, which patches itself.
+  let whole = null; // the finished spec, for a widget that is still loading
+  let chess = false; // whether the widget on screen has the chess code
+  function updatePayload(msg) {
+    if (!lastPayload || lastPayload.format !== 'ui') return;
+    const parsed = parseUiSpec(msg.code);
+    lastPayload = Object.assign({}, lastPayload, { code: msg.code, streaming: !msg.done });
+    if (!parsed.ok || !currentInnerFrame || templates.uiNeedsChess(msg.code) !== chess) {
+      if (msg.done || parsed.ok) mountPayload(lastPayload);
+      return;
+    }
+    whole = { channel: protocol.CHANNEL, instanceId, type: MESSAGE_TYPES.UPDATE_PAYLOAD, spec: parsed.spec, done: msg.done };
+    currentInnerFrame.contentWindow.postMessage(whole, '*');
+    if (msg.done) {
+      const built = buildDocumentForPayload(lastPayload);
+      if (built.ok) lastStandaloneHtml = built.standalone;
+    }
+  }
+
   window.addEventListener('message', (event) => {
     if (event.source === window.parent) {
       const check = validateMessage(event.data, instanceId);
@@ -222,10 +253,12 @@
       const msg = check.value;
       if (msg.type === MESSAGE_TYPES.RENDER_PAYLOAD) {
         mountPayload(msg);
+      } else if (msg.type === MESSAGE_TYPES.UPDATE_PAYLOAD) {
+        updatePayload(msg);
       } else if (msg.type === MESSAGE_TYPES.RELOAD && lastPayload) {
         mountPayload(lastPayload);
       } else if (
-        (msg.type === MESSAGE_TYPES.EXPORT_PNG || msg.type === MESSAGE_TYPES.FREEZE_SNAPSHOT) &&
+        (msg.type === MESSAGE_TYPES.EXPORT_PNG || msg.type === MESSAGE_TYPES.FREEZE_SNAPSHOT || msg.type === MESSAGE_TYPES.LOOKUP_RESULT) &&
         currentInnerFrame &&
         currentInnerFrame.contentWindow
       ) {
@@ -262,7 +295,13 @@
         return;
       }
       const msg = check.value;
+      // Updates sent before the widget was listening.
+      if (msg.type === MESSAGE_TYPES.RENDER_OK && whole) currentInnerFrame.contentWindow.postMessage(whole, '*');
+      if (msg.type === MESSAGE_TYPES.LOOKUP && !(lastPayload && LOOKUP_FORMATS.includes(lastPayload.format))) {
+        return;
+      }
       if (
+        msg.type === MESSAGE_TYPES.LOOKUP ||
         msg.type === MESSAGE_TYPES.RENDER_OK ||
         msg.type === MESSAGE_TYPES.RENDER_ERROR ||
         msg.type === MESSAGE_TYPES.STATE_SAVE ||

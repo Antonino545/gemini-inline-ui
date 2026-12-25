@@ -32,7 +32,8 @@
     quiz: 'parseQuizSpec',
     schema: 'parseSchemaSpec',
     travel: 'parseTravelSpec',
-    recipe: 'parseRecipeSpec'
+    recipe: 'parseRecipeSpec',
+    ui: 'parseUiSpec'
   };
 
   function hasMeaningfulContent(node) {
@@ -90,7 +91,9 @@
     }
     const parserName = FORMAT_PARSERS[format];
     if (parserName && typeof protocol[parserName] === 'function') {
-      return /[}\]]\s*$/.test(trimmed) && Boolean(protocol[parserName](trimmed).ok);
+      // The parsers also close brackets Gemini forgot: here a missing one means more is coming.
+      const whole = root.GeminiInlineLenient ? root.GeminiInlineLenient.isWholeJson(trimmed) : true;
+      return /[}\]]\s*$/.test(trimmed) && whole && Boolean(protocol[parserName](trimmed).ok);
     }
     return false;
   }
@@ -117,7 +120,8 @@
       format === 'quiz' ||
       format === 'flashcards' ||
       format === 'travel' ||
-      format === 'recipe'
+      format === 'recipe' ||
+      format === 'ui'
     ) {
       return /[}\]]\s*$/.test(trimmed);
     }
@@ -785,7 +789,7 @@
       }
 
       if (streamingFormat && active && onStreamingState) {
-        onStreamingState(blockRoot, true, streamingFormat, codeText.length);
+        onStreamingState(blockRoot, true, streamingFormat, codeText.length, codeText);
         state.streamingShown = true;
       }
 
@@ -851,7 +855,7 @@
       const elapsed = Date.now() - state.changedAt;
       if (!hasAfter && !isBlockLikelyComplete(classification.format, currentText) && elapsed < STUCK_FINALIZE_MS) {
         if (classification.mode === 'auto-render' && onStreamingState) {
-          onStreamingState(blockRoot, true, classification.format, currentText.length);
+          onStreamingState(blockRoot, true, classification.format, currentText.length, currentText);
           state.streamingShown = true;
         }
         state.timer = setTimeout(() => checkStable(blockRoot, codeEl, state), STREAM_DEBOUNCE_MS);

@@ -1,26 +1,46 @@
 # Gemini Inline Generative UI (`gemini-inline-ui`)
 
-A Chrome extension that turns parts of Gemini's answers into **interactive widgets**, right inside the chat on [gemini.google.com](https://gemini.google.com): charts, tables, diagrams, step-by-step flows, recipe cards, travel itineraries and more. No API keys, no external server.
+A Chrome extension that turns parts of Gemini's answers into **interactive widgets**, right inside the chat on [gemini.google.com](https://gemini.google.com): charts, tables, diagrams, calculators, comparisons, checklists, recipes, trips and more. No API keys, no external server.
 
 **How it works, in short:**
 
 1. You ask Gemini something (for example *"compare the 5 largest countries in a chart"*).
-2. Gemini answers with a small code block in a compact format (a `chart`, `table`, `diagram` block, ...). The included **Gemini Skill** teaches it these formats.
+2. Gemini answers with a small code block in a compact format (a `chart`, `table`, `ui` block, ...). The included **Gemini Skill** teaches it these formats.
 3. The extension spots the block and replaces it with a live widget. You can still see the original code from the widget's `⋯` menu.
+
+## What's new in 2.0
+
+- **More to see, less to read.** Gemini answers in one or two sentences, then alternates short sections with small figures, as a good explanation does.
+- **`ui`: tools built from ready parts.** Architectures in layers, options side by side, calculators, checklists, step-by-step networks, maps, photos, forms, chess. They appear piece by piece while Gemini writes.
+- **Part of the chat.** Widgets have no frame and no background of their own, and small figures show their buttons only when you point at them.
+- **A calmer look.** One thin outline over the full width, thin lines between rows, colour only where it means something.
+- **More forgiving.** Blocks with missing or extra brackets are repaired instead of being left as code.
 
 ## Results
 
-| Interactive Chart (`chart`) | Math & Integral Plot (`plot`) | Algorithm Trace (`trace`) |
+| Architecture in layers (`ui`) | Calculator (`ui`) | Options compared (`ui`) |
 | :---: | :---: | :---: |
-| ![Compact Chart](docs/images/chart.png) | ![Math Function and Integral Plot](docs/images/plot.png) | ![Algorithm Trace](docs/images/trace.png) |
+| ![An architecture drawn in layers with arrows](docs/images/architecture.png) | ![A savings calculator with three sliders](docs/images/calculator.png) | ![Two options side by side with pros, cons and price](docs/images/compare.png) |
 
-| Network Graph (`graph`) | Flow Pipeline (`flow`) | Metrics & KPIs (`metrics`) |
+| Quantities that follow you (`ui`) | Checklist (`ui`) | Parts of an object (`ui`) |
 | :---: | :---: | :---: |
-| ![Network Graph](docs/images/graph.png) | ![Flow Pipeline](docs/images/flow.png) | ![Metrics and KPIs](docs/images/metrics.png) |
+| ![A shopping list that changes with the number of people](docs/images/shopping.png) | ![A cooking checklist with times and ticks](docs/images/checklist.png) | ![A bicycle pulled apart into its parts](docs/images/explore.png) |
 
-| Travel Itinerary (`travel`) | Interactive Recipe (`recipe`) | Flashcards (`flashcards`) |
+| Questions first (`ui`) | Step-by-step network (`ui`) | Chess lesson (`ui`) |
 | :---: | :---: | :---: |
-| ![Travel Itinerary](docs/images/travel.png) | ![Interactive Recipe Card](docs/images/recipe.png) | ![Flashcards](docs/images/flashcards.png) |
+| ![Four questions with a button that asks Gemini](docs/images/questions.png) | ![A shortest path followed step by step](docs/images/network.png) | ![A chess board with a guided opening](docs/images/chess.png) |
+
+| Chart (`chart`) | Math & integral plot (`plot`) | Algorithm trace (`trace`) |
+| :---: | :---: | :---: |
+| ![A bar chart](docs/images/chart.png) | ![A function with its derivative and integral](docs/images/plot.png) | ![Binary search step by step](docs/images/trace.png) |
+
+| Network graph (`graph`) | Flow (`flow`) | Metrics (`metrics`) |
+| :---: | :---: | :---: |
+| ![A graph with labelled arrows](docs/images/graph.png) | ![A pipeline with a loop](docs/images/flow.png) | ![A monthly budget in numbers and bars](docs/images/metrics.png) |
+
+| Travel itinerary (`travel`) | Recipe (`recipe`) | Flashcards (`flashcards`) |
+| :---: | :---: | :---: |
+| ![A day of a trip to Japan](docs/images/travel.png) | ![A recipe with servings, ingredients and timers](docs/images/recipe.png) | ![A flashcard](docs/images/flashcards.png) |
 
 > See [docs/examples.md](docs/examples.md) for ready-to-paste prompt examples across travel, cooking, finance, planning, architecture, and study.
 
@@ -28,7 +48,9 @@ A Chrome extension that turns parts of Gemini's answers into **interactive widge
 
 - **Token-Saving Compact Formats** (auto-detected even when Gemini labels blocks as `Code snippet` or `JSON`):
   - **`flow`**: Vertical step-by-step pipelines with `↓` connectors, grouped bullet cards, and nested loop timelines (e.g. `"Repeated 8x"`), plus a `"Show as flow"` button on replies written as numbered steps (never converted by itself).
-  - **`travel`**: Day-by-day trip itinerary planner with summary KPIs, day filter tabs, categorized timeline cards (`transport`, `stay`, `food`, `sight`, `activity`), and a persistent packing checklist.
+  - **`ui`** figures: small pictures between the paragraphs of an explanation: boxes with arrows, before and after, labelled rows, numbered steps.
+  - **`ui`**: Tools composed from ready components (inputs, forms, lists, tables, tabs, cards, icons, charts, drawings, maps, photos, videos, timers, small games, a chess board, architectures in layers, options side by side, checklists, photo mosaics, objects taken apart) that react to each other: calculators, planners, editable lists, chess lessons. They appear piece by piece while Gemini writes. Gemini sends only data; formulas are read by a built-in interpreter, never run as code. Buttons can put a follow-up question in Gemini's box, which you send yourself.
+  - **`travel`**: Day-by-day trip itinerary planner with a map of each day and real photos, summary KPIs, day filter tabs, categorized timeline cards (`transport`, `stay`, `food`, `sight`, `activity`), and a persistent packing checklist.
   - **`recipe`**: Interactive recipe card with live servings scaler (`−`/`+`), checkable ingredients, step completion, and inline step countdown timers with optional audio chime.
   - **`metrics`**: Side-by-side KPI stat cards + color-coded horizontal progress/score bars.
   - **`chart`**: Interactive Chart.js v4 (`bar`, `line`, `area`, `pie`, `doughnut`, `radar`, `scatter`) with optional header/footer KPIs, live type switcher, **Normalize** toggle & `%` ticks on Radar, and a **Table** toggle. Mermaid `xychart-beta` / `pie` blocks are drawn with this widget too, so all charts look the same.
@@ -43,11 +65,11 @@ A Chrome extension that turns parts of Gemini's answers into **interactive widge
   - **`html` / `svg`**: Self-contained interactive HTML/JS simulators (auto-rendered when starting with `<!-- gemini-ui -->` or `<!DOCTYPE html>`, or via a non-intrusive `"Show widget"` button).
 - **KaTeX Math Rendering**: Inline `$...$` and display `$$...$$` LaTeX formulas render cleanly inside `flashcards`, `flow`, `table`, `metrics`, and `quiz`.
 - **Same toolbar on every widget**: fullscreen (`Esc` to close), export (`Save as PNG`, `Download .html`, plus `Download .csv` for tables, charts and flashcards), a `⋯` menu (`Show code`, `Edit code → Apply & Re-render`, `Copy code`, `Reload`) and collapse.
-- **Works offline**: the chart, diagram and formula libraries are included, so built-in widgets load nothing from a CDN. Custom HTML apps may still load other libraries Gemini chose.
+- **Works offline**: the chart, diagram and formula libraries are included, so built-in widgets load nothing from a CDN. Maps and photos are the exception, and load only after you press their button: the places shown are then sent to OpenFreeMap (map), OSRM (routes), Wikipedia (photos) and YouTube (video previews). Custom HTML apps may still load other libraries Gemini chose.
 - **Keyboard and screen readers**: widgets can be used without a mouse, charts have a text description, and animations respect your system's reduced-motion setting.
 - **Status in the popup**: it tells you if the extension works in the open Gemini tab, or if Gemini changed its page, and copies diagnostics (no chat text) for a bug report.
 - **Zoom only when you mean it**: diagrams, graphs and mind maps zoom with **Ctrl/⌘ + scroll** or a trackpad pinch. A plain scroll keeps scrolling the chat.
-- **Compact Prompt Bar**: three small buttons above Gemini's message box: `Auto-UI on/off` (adds `@inline-ui` when you send), `Insert` (*App*, *Chart*, *Dashboard*, *Diagram*, *Steps*, *Table*, *Trip*, *Recipe*, *Network*, *Plot*, *Algorithm*, *Flashcards*, *Formulas*; each writes a full request, for example *App* asks for a drawing you can control), and `Notebook` (`.ipynb` converter with *Explain*, *Audit*, and *Quiz* modes).
+- **Compact Prompt Bar**: three small buttons above Gemini's message box: `Auto-UI on/off` (adds `@inline-ui` when you send), `Insert` (*App*, *Tool*, *Chart*, *Dashboard*, *Diagram*, *Steps*, *Table*, *Trip*, *Recipe*, *Network*, *Plot*, *Algorithm*, *Flashcards*, *Formulas*; each writes a full request, for example *App* asks for a drawing you can control), and `Notebook` (`.ipynb` converter with *Explain*, *Audit*, and *Quiz* modes).
 
   <img src="docs/images/prompt-bar.png" alt="The prompt bar with its Insert menu open" width="420">
 
@@ -103,8 +125,8 @@ npm run check
 
 ### Releasing
 
-1. Bump `"version"` in `manifest.json` and `package.json` (for example to `1.1.0`) and commit.
-2. Tag that commit with the same version and push the tag: `git tag v1.1.0 && git push origin v1.1.0`.
+1. Bump `"version"` in `manifest.json` and `package.json` (for example to `2.1.0`) and commit.
+2. Tag that commit with the same version and push the tag: `git tag v2.1.0 && git push origin v2.1.0`.
 3. The **Release** workflow runs the checks, builds both zips with `npm run zip` and publishes a GitHub Release with `gemini-inline-ui-<version>.zip` (the extension) and `gemini-inline-ui-skill.zip` (the Gemini Skill).
 
 To try widgets without Gemini, serve the repo root (for example with `python3 -m http.server`) and open `tests/mock-gemini.html`. It streams every sample payload token by token.

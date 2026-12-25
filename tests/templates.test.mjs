@@ -71,7 +71,8 @@ const DOCS = {
     cookTime: '15 min',
     ingredients: [{ name: 'Spaghetti', amount: 200, unit: 'g' }],
     steps: [{ text: 'Boil pasta for 10 min', timerSec: 600 }]
-  }))
+  })),
+  ui: () => T.buildUiHtml(parsed(P.parseUiSpec, { title: 't', state: { n: 1 }, ui: [{ type: 'slider', bind: 'n' }, { type: 'chart', labels: ['a'], values: [1] }, '$x_1$ is {n}'] }))
 };
 
 // Without the "More" list, which needs a real page (its buttons are what the tests press).
@@ -960,7 +961,7 @@ test('the Skill names every format it should and keeps its few limits', () => {
     assert.match(text, /Never generate AI pictures/);
   }
   // Saying only what not to use made Gemini answer "without images or widgets", in ASCII drawings.
-  assert.match(P.SKILL_MENTION, /show it with the inline-ui code blocks/);
+  assert.match(P.SKILL_MENTION, /an inline-ui code block that shows the idea/);
   assert.match(P.SKILL_MENTION, /instead of ASCII drawings, generated images, Canvas/);
   assert.doesNotMatch(P.SKILL_MENTION, /do not/i);
   for (const text of [skill, P.SAVED_INFO_PROMPT]) assert.match(text, /ASCII/);

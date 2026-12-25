@@ -8,6 +8,7 @@
 
   const {
     MESSAGE_TYPES,
+    createMessage,
     isAllowedHostOrigin,
     validateMessage
   } = protocol;
@@ -21,6 +22,8 @@
     return;
   }
 
+  const lookup = globalThis.GeminiInlineLookup;
+  let lookupsLeft = 600; // per widget: enough to move around a map
   let sandboxReady = false;
   let parentOrigin = devLocalhost ? '*' : 'https://gemini.google.com';
   const pendingMessages = [];
@@ -62,6 +65,7 @@
       if (
         msg.type !== MESSAGE_TYPES.RENDER_PAYLOAD &&
         msg.type !== MESSAGE_TYPES.RELOAD &&
+        msg.type !== MESSAGE_TYPES.UPDATE_PAYLOAD &&
         msg.type !== MESSAGE_TYPES.EXPORT_PNG &&
         msg.type !== MESSAGE_TYPES.EXPORT_HTML &&
         msg.type !== MESSAGE_TYPES.FREEZE_SNAPSHOT
@@ -91,6 +95,18 @@
         sandboxReady = true;
         flushPending();
         postToParent(msg);
+        return;
+      }
+
+      if (msg.type === MESSAGE_TYPES.LOOKUP) {
+        // Answered here; the Gemini page never sees it.
+        const answer = (result) => {
+          if (!sandboxFrame.contentWindow) return;
+          sandboxFrame.contentWindow.postMessage(createMessage(MESSAGE_TYPES.LOOKUP_RESULT, { instanceId, id: msg.id, result }), '*');
+        };
+        lookupsLeft -= 1;
+        if (!lookup || lookupsLeft < 0) answer(null);
+        else lookup.find(msg.kind, msg.query).then(answer, () => answer(null));
         return;
       }
 

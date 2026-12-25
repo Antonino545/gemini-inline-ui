@@ -14,6 +14,7 @@ export function loadEngine() {
   const load = (name) => require(fileURLToPath(new URL(name, dir)));
   load('base.js');
   readdirSync(dir).filter((n) => n.endsWith('.js') && n !== 'base.js').forEach(load);
+  require('../src/vendor/chess.js');
   return { P, T: globalThis.GeminiInlineTemplates };
 }
 
@@ -40,7 +41,8 @@ export function buildersFor({ P, T }) {
     quiz: spec(P.parseQuizSpec, T.buildQuizHtml),
     schema: spec(P.parseSchemaSpec, T.buildSchemaHtml),
     travel: spec(P.parseTravelSpec, T.buildTravelHtml),
-    recipe: spec(P.parseRecipeSpec, T.buildRecipeHtml)
+    recipe: spec(P.parseRecipeSpec, T.buildRecipeHtml),
+    ui: spec(P.parseUiSpec, T.buildUiHtml)
   };
 }
 

@@ -122,20 +122,24 @@
 
   // One surface instead of a card inside the widget's own frame.
   const SHELLS = ['.oi-card', '.pl-card', '.tr-shell', '.sc-shell', '.q-shell', '.flow-shell', '.tv-shell', '.rc-shell'];
+  // The areas drawings are made on: no box around them in the chat (giu-bare, sandbox.js).
+  const CANVASES = ['#viewport', '#graph-svg', '#mindmap', '#radial-svg', '.pl-canvas-wrap', '.exp-tree'];
   // Inside the extension the toolbar shows the title (sandbox.js adds the class); a downloaded page
   // and a saved picture keep it.
-  const TITLES = ['.oi-title', '.pl-title', '.tr-title', '.sc-title', '.q-title', '.flow-title', '.tv-title', '.rc-title', '.m-title', '.gantt-title'];
+  const TITLES = ['.oi-title', '.pl-title', '.tr-title', '.sc-title', '.q-title', '.flow-title', '.tv-title', '.rc-title', '.m-title', '.gantt-title', '.ui-title'];
   // Kit pages use it too (kit.js).
   const RANGE_CSS = `
   input[type="range"] {
-    appearance: none; -webkit-appearance: none; height: 18px; background: transparent; cursor: pointer;
+    appearance: none; -webkit-appearance: none; height: 24px; background: transparent; border-radius: 999px; cursor: pointer;
   }
+  input[type="range"]:focus-visible { outline: 2px solid #a78bfa; outline-offset: 2px; }
   input[type="range"]::-webkit-slider-runnable-track {
-    height: 4px; border-radius: 999px;
-    background: linear-gradient(to right, #8b5cf6 var(--giu-fill, 0%), #37393b var(--giu-fill, 0%));
+    height: 14px; border-radius: 999px;
+    background: linear-gradient(to right, #4a4d50 var(--giu-fill, 0%), #282a2c var(--giu-fill, 0%));
   }
   input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: #8b5cf6; border: 0;
+    -webkit-appearance: none; width: 18px; height: 18px; margin-top: -2px; border-radius: 50%; background: #ffffff; border: 0;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.22), 0 1px 3px rgba(0, 0, 0, 0.35);
   }`;
   const A11Y_CSS = `
   html { color-scheme: dark; }
@@ -145,6 +149,8 @@
     outline: 2px solid #a78bfa !important; outline-offset: 2px;
   }
   .giu-embedded :is(${TITLES.join(', ')}) { display: none; }
+  .giu-bare :is(${CANVASES.join(', ')}) { background: transparent; border-color: transparent; }
+  .giu-embedded .ui-head:has(> .ui-title:only-child) { display: none; }
   .giu-embedded .flow-head-row:has(> .flow-title:only-child) { display: none; }
   /* The browser's own dark slider has a white track. --giu-fill is set by the script below. */
   ${RANGE_CSS}

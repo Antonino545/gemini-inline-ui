@@ -47,30 +47,31 @@
     padding: 3px 9px;
   }
   .rc-scaler {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 6px;
-    background: #282a2c;
+    justify-content: space-between;
+    gap: 12px;
     border: 1px solid #37393b;
-    border-radius: 8px;
-    padding: 3px 6px;
+    border-radius: 12px;
+    padding: 12px 16px;
   }
   .rc-scale-btn {
-    background: #37393b;
-    color: #ede9fe;
+    background: transparent;
+    color: #e3e3e3;
     border: 1px solid #4a4d50;
-    border-radius: 8px;
-    width: 24px;
-    height: 24px;
-    font-size: 14px;
-    font-weight: 700;
+    border-radius: 999px;
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
+    font-weight: 600;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
-  .rc-scale-btn:hover { background: rgba(139, 92, 246, 0.28); border-color: #8b5cf6; }
-  .rc-scale-val { font-size: 12px; font-weight: 600; color: #c4b5fd; min-width: 72px; text-align: center; }
+  .rc-scale-btn:hover { background: #282a2c; }
+  .rc-scale-val { font-size: 13px; color: #9aa0a6; text-align: center; line-height: 1.35; }
+  .rc-scale-val b { display: block; font-size: 20px; font-weight: 700; color: #e3e3e3; font-variant-numeric: tabular-nums; }
   .rc-grid { display: grid; grid-template-columns: minmax(220px, 0.9fr) minmax(280px, 1.3fr); gap: 12px; }
   @media (max-width: 640px) { .rc-grid { grid-template-columns: 1fr; } }
   .rc-card {
@@ -90,16 +91,17 @@
     cursor: pointer;
   }
   .rc-mini-btn:hover { border-color: #8b5cf6; }
-  .rc-ing-list, .rc-step-list { display: flex; flex-direction: column; gap: 6px; }
+  .rc-ing-list, .rc-step-list { display: flex; flex-direction: column; }
   .rc-ing {
     display: flex;
     align-items: flex-start;
-    gap: 9px;
+    gap: 10px;
     background: transparent;
     border: 0;
-    border-bottom: 1px solid #282a2c;
-    padding: 7px 2px;
-    font-size: 13px;
+    border-bottom: 1px solid #37393b;
+    padding: 12px 2px;
+    font: inherit;
+    font-size: 14px;
     color: #e3e3e3;
     cursor: pointer;
     text-align: left;
@@ -121,11 +123,15 @@
     flex-shrink: 0;
   }
   .rc-ing.done .rc-box, .rc-step.done .rc-box { border-color: #34d399; background: rgba(16, 185, 129, 0.18); }
-  .rc-amt { color: #c4b5fd; font-weight: 600; margin-right: 4px; }
+  .rc-ing:last-child, .rc-step:last-child { border-bottom: 0; }
+  .rc-ing-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .rc-ing-name::first-letter { text-transform: uppercase; }
+  .giu-embedded .rc-header:has(.rc-title:only-child):has(> .rc-meta:empty) { display: none; }
+  .rc-amt { font-weight: 700; max-width: 45%; text-align: right; font-variant-numeric: tabular-nums; }
   .rc-note { color: #9aa0a6; font-size: 12px; }
   .rc-step {
-    border-bottom: 1px solid #282a2c;
-    padding: 8px 2px 12px;
+    border-bottom: 1px solid #37393b;
+    padding: 12px 2px;
     display: flex;
     flex-direction: column;
     gap: 7px;
@@ -283,12 +289,15 @@
       minusBtn.type = 'button';
       minusBtn.className = 'rc-scale-btn';
       minusBtn.textContent = '−';
-      var scaleVal = document.createElement('span');
+      minusBtn.setAttribute('aria-label', 'Fewer servings');
+      var scaleVal = document.createElement('div');
       scaleVal.className = 'rc-scale-val';
+      scaleVal.setAttribute('aria-live', 'polite');
       var plusBtn = document.createElement('button');
       plusBtn.type = 'button';
       plusBtn.className = 'rc-scale-btn';
       plusBtn.textContent = '+';
+      plusBtn.setAttribute('aria-label', 'More servings');
       minusBtn.addEventListener('click', function () {
         if (servings > 1) {
           servings -= 1;
@@ -306,7 +315,6 @@
       scaler.appendChild(minusBtn);
       scaler.appendChild(scaleVal);
       scaler.appendChild(plusBtn);
-      meta.appendChild(scaler);
       header.appendChild(meta);
       root.appendChild(header);
 
@@ -314,6 +322,7 @@
         window.giuRenderBannerPhoto(root, spec.image, spec.title);
       }
 
+      root.appendChild(scaler);
       var grid = document.createElement('div');
       grid.className = 'rc-grid';
       root.appendChild(grid);
@@ -330,7 +339,11 @@
       }
 
       function renderBody() {
-        scaleVal.textContent = servings + (servings === 1 ? ' serving' : ' servings');
+        scaleVal.textContent = '';
+        var count = document.createElement('b');
+        count.textContent = servings;
+        scaleVal.appendChild(count);
+        scaleVal.appendChild(document.createTextNode(servings === 1 ? ' serving' : ' servings'));
         grid.textContent = '';
 
         var ingCard = document.createElement('div');
@@ -364,28 +377,28 @@
           box.className = 'rc-box';
           box.textContent = isDone ? '✓' : '';
           var body = document.createElement('span');
+          body.className = 'rc-ing-name';
+          var amount = null;
           if (ing.raw) {
-            var m = ing.name.match(/^(\\d+(?:[.,]\\d+)?)\\s+(.+)$/);
+            // "360 g rigatoni", "2 tbsp of oil", "4 eggs"
+            var m = ing.name.match(/^(\\d+(?:[.,]\\d+)?)\\s*(?:(k?g|mg|[mcd]?l|oz|lbs?|cups?|tbsp|tsp|tablespoons?|teaspoons?|cucchiai(?:o|ni|no)?)\\s+(?:(?:of|di)\\s+)?|\\s)(.+)$/i);
             if (m) {
-              var amtSpan = document.createElement('span');
-              amtSpan.className = 'rc-amt';
-              amtSpan.textContent = formatScaledAmount(Number(m[1].replace(',', '.')));
-              body.appendChild(amtSpan);
-              body.appendChild(document.createTextNode(m[2]));
+              amount = document.createElement('span');
+              amount.className = 'rc-amt';
+              amount.textContent = formatScaledAmount(Number(m[1].replace(',', '.'))) + (m[2] ? ' ' + m[2] : '');
+              body.textContent = m[3];
             } else {
               body.textContent = ing.name;
             }
           } else {
             if (typeof ing.amount === 'number') {
-              var a = document.createElement('span');
-              a.className = 'rc-amt';
-              a.textContent = formatScaledAmount(ing.amount) + (ing.unit ? ' ' + ing.unit : '');
-              body.appendChild(a);
+              amount = document.createElement('span');
+              amount.className = 'rc-amt';
+              amount.textContent = formatScaledAmount(ing.amount) + (ing.unit ? ' ' + ing.unit : '');
             } else if (ing.amountText) {
-              var at = document.createElement('span');
-              at.className = 'rc-amt';
-              at.textContent = ing.amountText + (ing.unit ? ' ' + ing.unit : '');
-              body.appendChild(at);
+              amount = document.createElement('span');
+              amount.className = 'rc-amt';
+              amount.textContent = ing.amountText + (ing.unit ? ' ' + ing.unit : '');
             }
             body.appendChild(document.createTextNode(ing.name));
             if (ing.note) {
@@ -397,6 +410,7 @@
           }
           btn.appendChild(box);
           btn.appendChild(body);
+          if (amount) btn.appendChild(amount);
           btn.addEventListener('click', function () {
             checkedIng[idx] = !checkedIng[idx];
             save();

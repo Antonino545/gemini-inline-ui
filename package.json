@@ -1,8 +1,8 @@
 {
   "name": "gemini-inline-ui",
-  "version": "1.5.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Chrome MV3 extension that renders interactive widgets inline in Gemini chats.",
+  "description": "Turns Gemini's answers into interactive widgets in the chat: charts, diagrams, calculators, comparisons, checklists, maps and more.",
   "type": "commonjs",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
@@ -10,6 +10,8 @@
     "check": "npm run lint && npm test",
     "zip": "node scripts/zip.mjs",
     "gen:light-css": "node scripts/gen-light-css.mjs",
+    "bench": "node scripts/bench.mjs",
+    "build:chess": "node scripts/build-chess.mjs",
     "vendor": "node scripts/vendor.mjs",
     "dev-ext": "node scripts/build-dev-extension.mjs",
     "replay": "node scripts/replay.mjs"

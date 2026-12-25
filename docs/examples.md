@@ -12,6 +12,19 @@ Ready-to-paste prompts for [https://gemini.google.com](https://gemini.google.com
 *English:*
 > Plan a 5-day trip to Tokyo and Kyoto with daily schedules, train connections, cost estimates, and a packing checklist.
 
+### Plan, architecture and parts (`ui`)
+> Give me a plan for a Sunday lamb roast, I'm having friends over and still figuring out the numbers.
+
+> Show me the complete architecture of Netflix.
+
+> Break down the design of a 7-speed bike.
+
+### Composed tool with a map (`ui`)
+> Creami uno strumento per una giornata a Roma: mappa con le tappe e il percorso, foto dei monumenti e una casella per segnare quelli visitati.
+
+*English:*
+> Build a tool to split a dinner bill: I can add people, change what each one paid and the tip, and see who owes whom.
+
 ### 2. Interactive Recipe Card (`recipe`)
 > Dammi la ricetta della pasta alla carbonara per 4 persone con grammature degli ingredienti, passaggi dettagliati, tempi di cottura e qualche consiglio finale.
 

@@ -316,3 +316,29 @@ test('Markdown table with <br> and blank lines inside cells is reconstructed', (
   assert.equal(parsed.spec.rows[0][0], 'Operational Research (01QWTWY) (Esame 15/01/2027)');
   assert.equal(parsed.spec.rows[1][2], '8 giorni');
 });
+
+test('ui block with strings added together, as in JavaScript, is still read', () => {
+  const res = P.parseUiSpec('{"title":"Bill","state":{"tip":10},"ui":[{"type":"kpis","items":[{"label":"Tip (" + "{tip}%)","value":"{tip}"},{"label":"a + b","value":1}]}]}');
+  assert.ok(res.ok, res.error);
+  assert.deepEqual(res.spec.ui[0].items.map((x) => x.label), ['Tip ({tip}%)', 'a + b']);
+});
+
+test('a number with both a change and a note keeps the two', () => {
+  const res = P.parseMetricsSpec('{"kpis":[{"label":"Sales","value":12,"change":"+8%","sub":"vs May"},{"label":"Cost","value":3,"note":"per unit"}]}');
+  assert.ok(res.ok, res.error);
+  assert.deepEqual(res.spec.kpis.map((k) => k.sub), ['+8% · vs May', 'per unit']);
+});
+
+test('brackets Gemini forgot or added in a deep list are repaired', () => {
+  // Seen in a real reply: the last "]}" is missing.
+  const cut = '{"ui":[{"type":"layers","layers":[{"title":"Search (the heart)","text":"it\'s 1,102 lines"},{"boxed":true,"items":[{"title":"Config"},{"title":"External"}]}]}';
+  const whole = JSON.parse(`${cut}]}`);
+  assert.deepEqual(L.parseLooseJson(cut), whole);
+  assert.equal(P.classifyCodeBlock('ui', cut, S).format, 'ui');
+  assert.equal(P.parseUiSpec(cut).spec.ui[0].layers.length, 2);
+  // Forgotten in the middle, or one too many.
+  assert.deepEqual(L.parseLooseJson('{"ui":[{"type":"list","items":["a","b"}],"title":"T"}'), { ui: [{ type: 'list', items: ['a', 'b'] }], title: 'T' });
+  assert.deepEqual(L.parseLooseJson('{"ui":[{"type":"text"}},{"type":"divider"}]}'), { ui: [{ type: 'text' }, { type: 'divider' }] });
+  assert.equal(L.isWholeJson(cut), false);
+  assert.equal(L.isWholeJson(`${cut}]}`), true);
+});
