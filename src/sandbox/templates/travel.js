@@ -6,6 +6,7 @@
     return;
   }
   const { BASE_DARK_CSS, PHOTO_BANNER_CSS, PHOTO_BANNER_JS } = T;
+  // media.js loads before this file.
 
   function buildTravelHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
@@ -107,7 +108,7 @@
   .tv-cat-sight { color: #34d399; background: rgba(52, 211, 153, 0.14); }
   .tv-cat-activity { color: #f472b6; background: rgba(244, 114, 182, 0.14); }
   .tv-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #9aa0a6; }
-  .tv-cost { color: #34d399; font-weight: 600; }
+  .tv-cost { color: #e3e3e3; font-weight: 600; }
   .tv-note { font-size: 12px; color: #c4c7c5; line-height: 1.45; overflow-wrap: anywhere; }
   .tv-check-list { display: flex; flex-direction: column; gap: 6px; }
   .tv-check-row {
@@ -139,12 +140,15 @@
     color: #34d399;
   }
   .tv-check-row.done .tv-box { border-color: #34d399; background: rgba(16, 185, 129, 0.18); }
+  .tv-photo { max-width: 320px; margin-top: 4px; }
   ${PHOTO_BANNER_CSS}
+  ${T.MEDIA_CSS}
 </style>
 </head>
 <body data-giu-fit>
   <div class="tv-shell" id="travel-root"></div>
   ${PHOTO_BANNER_JS}
+  ${T.MEDIA_JS}
   <script>
     (function () {
       var spec = ${serialized};
@@ -156,8 +160,27 @@
 
       function save() {
         if (window.giuState && window.giuState.save) {
-          window.giuState.save({ tab: activeTab, checked: checked });
+          window.giuState.save({ tab: activeTab, checked: checked, media: mediaOn });
         }
+      }
+      var mediaOn = Boolean(saved.media);
+      var media = window.giuStartMedia(mediaOn, function () {
+        mediaOn = true;
+        save();
+      });
+
+      // The places of the days on screen, in order; nothing when Gemini gave no coordinates.
+      function renderMap(days) {
+        var places = [];
+        days.forEach(function (d) {
+          (d.items || []).forEach(function (it) {
+            if (typeof it.lat === 'number') places.push({ lat: it.lat, lng: it.lng, label: it.title, note: [it.time, it.location].filter(Boolean).join(' · '), category: it.type ? it.type.charAt(0).toUpperCase() + it.type.slice(1) : "" });
+          });
+        });
+        if (!places.length) return;
+        var box = document.createElement('div');
+        bodyEl.appendChild(box);
+        media.map(box, { markers: places, route: days.length === 1, height: 280 });
       }
 
       var hero = document.createElement('div');
@@ -292,6 +315,12 @@
           if (it.image && window.giuRenderBannerPhoto) {
             window.giuRenderBannerPhoto(row, it.image, it.title);
           }
+          if (it.photo && !it.image) {
+            var ph = document.createElement('div');
+            ph.className = 'tv-photo';
+            media.photo(ph, { query: it.photo, alt: it.title });
+            row.appendChild(ph);
+          }
           line.appendChild(row);
         });
         card.appendChild(line);
@@ -354,10 +383,12 @@
         if (activeTab.indexOf('day-') === 0) {
           var di = Number(activeTab.slice(4));
           if (spec.days[di]) {
+            renderMap([spec.days[di]]);
             bodyEl.appendChild(renderDayCard(spec.days[di]));
             return;
           }
         }
+        renderMap(spec.days);
         spec.days.forEach(function (d) {
           bodyEl.appendChild(renderDayCard(d));
         });

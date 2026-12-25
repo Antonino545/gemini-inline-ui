@@ -13,6 +13,9 @@
         height: 100%;
         overflow: hidden;
         background: transparent;
+      }
+      /* On html only: the script switches it there, and the frame in body must inherit it. */
+      html {
         color-scheme: dark;
       }
       #sandbox-frame {
@@ -27,6 +30,8 @@
   <body>
     <iframe id="sandbox-frame" title="Gemini Inline UI Sandbox"></iframe>
     <script src="../shared/protocol.js"></script>
+    <script src="basemap.js"></script>
+    <script src="lookup.js"></script>
     <script src="host.js"></script>
   </body>
 </html>

@@ -13,6 +13,9 @@
         height: 100%;
         overflow: hidden;
         background: transparent;
+      }
+      /* On html only: the script switches it there, and the frame in body must inherit it. */
+      html {
         color-scheme: dark;
       }
       iframe {
@@ -38,6 +41,7 @@
     <script src="templates/kit.js"></script>
     <script src="templates/kit-scene.js"></script>
     <script src="templates/markmap.js"></script>
+    <script src="templates/media.js"></script>
     <script src="templates/mermaid.js"></script>
     <script src="templates/metrics.js"></script>
     <script src="templates/plan.js"></script>
@@ -49,6 +53,11 @@
     <script src="templates/tidy.js"></script>
     <script src="templates/trace.js"></script>
     <script src="templates/travel.js"></script>
+    <script src="templates/ui-lang.js"></script>
+    <script src="templates/ui-parts.js"></script>
+    <script src="templates/ui-blocks.js"></script>
+    <script src="templates/ui.js"></script>
+    <script src="../vendor/chess.js"></script>
     <script src="theme.js"></script>
     <script src="vendor.js"></script>
     <script src="runtime-shim.js"></script>

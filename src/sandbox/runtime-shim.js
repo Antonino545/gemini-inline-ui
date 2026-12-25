@@ -62,6 +62,24 @@
     post({ type: 'INSERT_PROMPT', topic: String(topic || '').slice(0, 120), plan: String(plan || '').slice(0, 120) });
   };
 
+  // A \`ui\` button: write this text in Gemini's message box, for the user to send.
+  window.giuInsert = function (text) {
+    post({ type: 'INSERT_PROMPT', text: String(text || '').slice(0, 1000) });
+  };
+
+  // A photo, a map tile or a street route, fetched by the extension's bridge (this frame has no
+  // network). Resolves to null when there is none. Templates call it only after a click.
+  var lookups = {};
+  var lastLookup = 0;
+  window.giuLookup = function (kind, query) {
+    return new Promise(function (resolve) {
+      var id = (lastLookup += 1);
+      lookups[id] = resolve;
+      setTimeout(function () { if (lookups[id]) { delete lookups[id]; resolve(null); } }, 20000);
+      post({ type: 'LOOKUP', id: id, kind: kind, query: query });
+    });
+  };
+
   function measureHeight() {
     var docEl = document.documentElement;
     var body = document.body;
@@ -116,6 +134,8 @@
   }
 
   window.addEventListener('error', function (event) {
+    // Chrome reports a skipped resize notification as an error; nothing is broken.
+    if (event && /^ResizeObserver loop/.test(event.message || '')) return;
     hasError = true;
     var msg = (event && event.message) ? event.message : 'Script runtime error';
     var line = (event && typeof event.lineno === 'number') ? event.lineno : null;
@@ -160,6 +180,17 @@
       });
     }
   }
+  // Moved to or from fullscreen: report the height again even if it is the last one sent.
+  var lastWidth = window.innerWidth;
+  window.addEventListener('resize', function () {
+    if (window.innerWidth === lastWidth) return;
+    lastWidth = window.innerWidth;
+    lastHeight = 0;
+    scheduleResize();
+  });
+  window.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && !event.defaultPrevented) post({ type: 'ESCAPE_PRESSED' });
+  });
   window.addEventListener('transitionend', scheduleResize);
   window.addEventListener('animationend', scheduleResize);
 
@@ -283,7 +314,7 @@
     var bg = target ? getComputedStyle(target).backgroundColor : '';
     if (!bg || bg === 'rgba(0, 0, 0, 0)') bg = body ? getComputedStyle(body).backgroundColor : '';
     if (!bg || bg === 'rgba(0, 0, 0, 0)') bg = document.documentElement ? getComputedStyle(document.documentElement).backgroundColor : '';
-    return bg && bg !== 'rgba(0, 0, 0, 0)' ? bg : '#0d0d12';
+    return bg && bg !== 'rgba(0, 0, 0, 0)' ? bg : '#131314';
   }
 
   function snapshot() {
@@ -318,7 +349,8 @@
 
   function viewportSnapshot() {
     var target = document.body || document.documentElement;
-    var finalBg = resolveSnapshotBg(target);
+    // The picture stands in for a see-through widget, so it is see-through too.
+    var finalBg = document.documentElement.classList.contains('giu-bare') ? undefined : resolveSnapshotBg(target);
     var width = Math.max(1, window.innerWidth || (target ? target.clientWidth : 0) || 320);
     var height = Math.max(1, window.innerHeight || lastHeight || measureHeight());
     var ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -348,11 +380,11 @@
   function exportPng() {
     withHtmlToImage(
       function () {
-        // A saved picture has no toolbar, so it gets the title back.
+        // A saved picture has no toolbar, so it gets the title and the background back.
         var root = document.documentElement;
-        var hidTitle = root.classList.contains('giu-embedded');
-        root.classList.remove('giu-embedded');
-        var done = function () { if (hidTitle) root.classList.add('giu-embedded'); };
+        var classes = root.className;
+        root.classList.remove('giu-embedded', 'giu-bare');
+        var done = function () { root.className = classes; };
         var shot = snapshot();
         shot.then(done, done);
         shot
@@ -379,6 +411,12 @@
     if (event.source !== window.parent || !d || d.channel !== CHANNEL || d.instanceId !== INSTANCE_ID) return;
     if (d.type === 'EXPORT_PNG') exportPng();
     else if (d.type === 'FREEZE_SNAPSHOT') freezeSnapshot();
+    else if (d.type === 'UPDATE_PAYLOAD' && window.giuUpdate) window.giuUpdate(d.spec, d.done);
+    else if (d.type === 'LOOKUP_RESULT' && lookups[d.id]) {
+      var done = lookups[d.id];
+      delete lookups[d.id];
+      done(d.result);
+    }
   });
 })();
 </script>`;

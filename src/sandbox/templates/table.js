@@ -190,7 +190,8 @@
   .tbl-empty { text-align: center; color: #9aa0a6; padding: 22px 12px; max-width: none; }
   td { padding: 8px 12px; border-bottom: 1px solid #282a2c; color: #e3e3e3; overflow-wrap: break-word; min-width: 90px; max-width: 300px; }
   th:first-child, td:first-child { position: sticky; left: 0; z-index: 1; max-width: min(300px, 40vw); }
-  td:first-child { background: #131314; }
+  /* Only needed while other columns slide under it. */
+  .tbl-outer.slid td:first-child { background: #131314; }
   td code { background: #282a2c; border-radius: 4px; padding: 1px 4px; font: 11.5px ui-monospace, monospace; overflow-wrap: anywhere; }
   tr:last-child td { border-bottom: 0; }
   tr:hover td { background: rgba(139, 92, 246, 0.08); }
@@ -591,6 +592,7 @@ ${T.MORE_VIEWS_JS}
       function updateFade() {
         var hidden = tblScroll.scrollWidth - tblScroll.clientWidth - tblScroll.scrollLeft;
         tblOuter.classList.toggle('more', hidden > 4);
+        tblOuter.classList.toggle('slid', tblScroll.scrollLeft > 0);
       }
       tblScroll.addEventListener('scroll', updateFade);
       window.addEventListener('resize', updateFade);

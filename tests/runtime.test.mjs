@@ -40,6 +40,8 @@ test('isBlockCompleteForEarlyRender: detects complete html, svg, and JSON widget
   assert.equal(isBlockCompleteForEarlyRender('svg', '<svg><circle/>'), false);
   assert.equal(isBlockCompleteForEarlyRender('chart', '{"type":"bar","labels":["a"],"datasets":[{"label":"s","data":[1]}]}'), true);
   assert.equal(isBlockCompleteForEarlyRender('chart', '{"type":"bar","labels":["a"]'), false);
+  // Readable once its brackets are closed, but the rest is still being written.
+  assert.equal(isBlockCompleteForEarlyRender('table', '{"columns":["a"],"rows":[["1"],["2"]'), false);
   assert.equal(isBlockCompleteForEarlyRender('mermaid', 'flowchart TD\nA-->B'), false);
 });
 

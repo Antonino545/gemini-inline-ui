@@ -19,25 +19,19 @@
   body { padding: 14px; }
   .m-shell { width: 100%; max-width: 680px; overflow: hidden; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
   .m-title { font-size: 16px; font-weight: 600; color: #e3e3e3; margin: 0; overflow-wrap: anywhere; }
-  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-  .kpi-card {
-    background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px; padding: 14px 16px; min-width: 0;
-  }
-  .kpi-lbl { font-size: 12px; color: #9aa0a6; overflow-wrap: anywhere; }
-  .kpi-val { font-size: 20px; font-weight: 700; color: #e3e3e3; margin: 4px 0 2px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
-  .kpi-sub { font-size: 12px; color: #9aa0a6; overflow-wrap: anywhere; }
+  ${T.kpiPanelCss({ box: '.kpi-grid', cell: '.kpi-card', label: '.kpi-lbl', value: '.kpi-val', sub: '.kpi-sub', dot: '.kpi-dot' })}
   .bars-card {
-    background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px;
-    padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0;
+    border: 1px solid #37393b; border-radius: 12px;
+    padding: 16px; display: flex; flex-direction: column; gap: 16px; min-width: 0;
   }
-  .bar-row { display: flex; flex-direction: column; gap: 5px; }
-  .bar-meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; color: #e3e3e3; }
-  .bar-val { font-family: ui-monospace, monospace; font-weight: 600; }
-  .bar-track { height: 7px; border-radius: 999px; background: #37393b; overflow: hidden; }
+  .bar-row { display: flex; flex-direction: column; gap: 8px; }
+  .bar-meta { display: flex; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; font-size: 13px; color: #9aa0a6; }
+  .bar-val { font-size: 14px; font-weight: 700; color: #e3e3e3; font-variant-numeric: tabular-nums; }
+  .bar-track { height: 8px; border-radius: 999px; background: #282a2c; overflow: hidden; }
   .bar-track.over { position: relative; overflow: visible; }
   .bar-target { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #e3e3e3; }
   .bar-fill { height: 100%; border-radius: 999px; transition: width 300ms ease; }
-  .m-footer { font-size: 12px; color: #9aa0a6; padding-top: 2px; }
+  .m-footer { font-size: 12px; color: #9aa0a6; padding-top: 12px; border-top: 1px solid #37393b; }
 </style>
 ${KATEX_HEAD}
 </head>
@@ -94,16 +88,28 @@ ${KATEX_HEAD}
           val.className = 'kpi-val';
           val.textContent = withUnit(k.value, k.unit);
           var kc = pickColor(k.color);
-          if (kc) {
-            val.style.color = kc;
-            card.style.borderTop = '3px solid ' + kc;
+          // The colour goes on the change ("+12% vs last year"), or else on a dot by the label.
+          var change = /^\\s*([+\\-−–▲▼↑↓]\\s*[\\d.,]*\\d\\s*%?)([^]*)$/.exec(k.sub || '');
+          if (kc && !change) {
+            var dot = document.createElement('span');
+            dot.className = 'kpi-dot';
+            dot.style.background = kc;
+            lbl.insertBefore(dot, lbl.firstChild);
           }
           card.appendChild(lbl);
           card.appendChild(val);
           if (k.sub) {
             var sub = document.createElement('div');
             sub.className = 'kpi-sub';
-            sub.textContent = k.sub;
+            if (kc && change) {
+              var part = document.createElement('b');
+              part.style.color = kc;
+              part.textContent = change[1];
+              sub.appendChild(part);
+              sub.appendChild(document.createTextNode(change[2]));
+            } else {
+              sub.textContent = k.sub;
+            }
             card.appendChild(sub);
           }
           grid.appendChild(card);

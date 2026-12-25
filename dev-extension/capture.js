@@ -7,6 +7,8 @@
   const SCHEMA = 1;
   // Wording used by earlier versions, so older chats are still matched.
   const OLD_SUFFIXES = [
+    '@inline-ui only for how to show the answer: answer my question as usual, with my personal context and your tools, and in the best form. When something is easier to see than to read, show it with the inline-ui code blocks (graph, diagram, trace, chart, ui for small figures between the paragraphs of an explanation and for tools, maps and lists, html for custom drawings...): use them instead of ASCII drawings, generated images, Canvas or your own simulators.',
+    '@inline-ui only for how to show the answer: answer my question as usual, with my personal context and your tools, and in the best form. When something is easier to see than to read, show it with the inline-ui code blocks (graph, diagram, trace, chart, html...): use them instead of ASCII drawings, generated images, Canvas or your own simulators.',
     '@inline-ui only for how to show the answer: answer my question as usual, with my personal context and your tools, and in the best form. Do not generate an image, open Canvas or use a built-in chart or simulator widget.',
     '@inline-ui Use whatever form explains this best. Do not generate an image, open Canvas or use a built-in chart or simulator widget.',
     '@inline-ui Use whatever form explains this best. Do not open Canvas or use a built-in chart or simulator widget.',

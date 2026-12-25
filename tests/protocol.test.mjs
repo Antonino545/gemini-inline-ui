@@ -136,7 +136,7 @@ test('validateMessage: rejects missing channel, unknown types, and out-of-range 
     false
   );
 
-  for (const badHeight of [Number.NaN, -50, 0, 119, 2401, 999999, '300']) {
+  for (const badHeight of [Number.NaN, -50, 0, 39, 2401, 999999, '300']) {
     const res = validateMessage({
       channel: CHANNEL,
       type: MESSAGE_TYPES.RESIZE,
@@ -167,8 +167,8 @@ test('isAllowedHostOrigin: rejects unknown origins and allows gemini.google.com'
   assert.equal(isAllowedHostOrigin('https://evil.example.com', true), false);
 });
 
-test('clampHeight: clamps finite numbers to 120..2400 and rejects non-finite', () => {
-  assert.equal(clampHeight(50), 120);
+test('clampHeight: clamps finite numbers to 40..2400 and rejects non-finite', () => {
+  assert.equal(clampHeight(20), 40);
   assert.equal(clampHeight(5000), 2400);
   assert.equal(clampHeight(412.6), 413);
   assert.equal(clampHeight(Number.NaN), null);
