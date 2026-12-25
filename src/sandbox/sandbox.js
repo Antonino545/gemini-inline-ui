@@ -29,7 +29,7 @@
     parseTravelSpec,
     parseRecipeSpec,
     parseUiSpec,
-    LOOKUP_FORMATS
+    mayLookUp
   } = protocol;
 
   const params = new URLSearchParams(window.location.search);
@@ -298,7 +298,7 @@
       const msg = check.value;
       // Updates sent before the widget was listening.
       if (msg.type === MESSAGE_TYPES.RENDER_OK && whole) currentInnerFrame.contentWindow.postMessage(whole, '*');
-      if (msg.type === MESSAGE_TYPES.LOOKUP && !(lastPayload && LOOKUP_FORMATS.includes(lastPayload.format))) {
+      if (msg.type === MESSAGE_TYPES.LOOKUP && !(lastPayload && mayLookUp(lastPayload.format, msg.kind))) {
         return;
       }
       if (

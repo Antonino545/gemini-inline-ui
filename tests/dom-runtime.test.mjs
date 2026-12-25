@@ -916,7 +916,14 @@ test('base.js PHOTO_BANNER_JS: gates https images behind click and loads data:im
   const host = doc.createElement('div');
   win.giuRenderBannerPhoto(host, 'https://images.example.org/kyoto.jpg', 'Kyoto');
   assert.equal(host.querySelector('img'), null, 'no automatic img element for https URL');
-  assert.match(host.querySelector('.giu-photo-gate-label').textContent, /images\.example\.org/);
+  const texts = (el) => el.children.flatMap((c) => [c.textContent, ...texts(c)]);
+  assert.ok(texts(host).includes('Image from images.example.org'));
+  assert.ok(texts(host).includes('Nothing odd in the address'));
+  const odd = doc.createElement('div');
+  win.giuRenderBannerPhoto(odd, 'https://evil.example/x.png?chat=secret', 'Kyoto');
+  assert.ok(texts(odd).some((t) => /^Be careful: it sends extra data/.test(t)));
+  assert.ok(texts(odd).includes('https://evil.example/x.png?chat=secret'), 'the whole address is shown');
+  assert.equal(odd.querySelector('.giu-photo-btn').textContent, 'Load anyway');
   host.querySelector('.giu-photo-btn').click();
   const loaded = host.querySelector('img');
   assert.ok(loaded);
@@ -953,6 +960,110 @@ test('base.js PHOTO_BANNER_JS: with autoImages, photo sites load by themselves a
     ]) assert.equal(loads(url), false, url);
   } finally {
     doc.documentElement.classList.remove('giu-auto-images');
+  }
+});
+
+test('base.js PHOTO_BANNER_JS: a Wikipedia photo takes the place of an image from an unknown site', async () => {
+  const { doc } = createMockDom();
+  const { PHOTO_BANNER_JS } = globalThis.GeminiInlineTemplates;
+  const asked = [];
+  let answer = null;
+  const win = { giuLookup: (kind, query) => { asked.push([kind, query]); return Promise.resolve(answer); } };
+  vm.runInNewContext(PHOTO_BANNER_JS.replace(/^<script>/, '').replace(/<\/script>$/, ''), { window: win, document: doc, URL });
+  const show = async (url, name) => {
+    const host = doc.createElement('div');
+    win.giuRenderBannerPhoto(host, url, name);
+    await Promise.resolve();
+    await Promise.resolve();
+    return host;
+  };
+  const unknown = 'https://example.com/soup.jpg';
+  const found = { url: 'data:image/jpeg;base64,AA==', title: 'Tomato soup', page: 'https://en.wikipedia.org/wiki/Tomato_soup', source: 'Wikipedia' };
+
+  answer = found;
+  await show(unknown, 'Tomato soup');
+  assert.deepEqual(asked, [], 'setting off: nothing is looked up');
+
+  doc.documentElement.classList.add('giu-auto-images');
+  try {
+    let host = await show(unknown, 'Tomato soup');
+    assert.deepEqual(asked, [['photo', 'Tomato soup']]);
+    assert.equal(host.querySelector('img').src, found.url);
+    assert.equal(host.querySelector('a').href, found.page, 'says where the photo is from');
+    assert.equal(host.querySelector('.giu-photo-btn'), null);
+
+    answer = { ...found, title: 'Door' };
+    host = await show(unknown, 'Tomato soup');
+    assert.equal(host.querySelector('img'), null, 'a photo of something else is refused');
+    assert.equal(host.querySelector('.giu-photo-btn').textContent, 'Load image');
+
+    answer = { ...found, url: 'https://evil.example/a.png' };
+    host = await show(unknown, 'Tomato soup');
+    assert.equal(host.querySelector('img'), null, 'only a picture the bridge fetched');
+
+    answer = null;
+    host = await show('https://evil.example/x.png?d=secret', 'Tomato soup');
+    assert.equal(host.querySelector('.giu-photo-btn').textContent, 'Load anyway', 'none found: the warning is back');
+
+    asked.length = 0;
+    await show(unknown, 'Now cook the onions slowly until golden and then pour the white wine');
+    await show('https://upload.wikimedia.org/a.jpg', 'Tomato soup');
+    assert.deepEqual(asked, [], 'a sentence is not a name, and a known site needs no search');
+  } finally {
+    doc.documentElement.classList.remove('giu-auto-images');
+  }
+});
+
+test('photos: half of the words that matter must agree, and recipes may look up photos only', () => {
+  const { photoFits } = globalThis.GeminiInlineTemplates;
+  assert.ok(photoFits('Carbonara', 'Spaghetti alla carbonara'));
+  assert.ok(photoFits('Colosseum', 'The Colosseum'));
+  assert.ok(photoFits('Tiramisù', 'Tiramisu'));
+  assert.ok(!photoFits('Door', 'Open the front door slowly'));
+  assert.ok(!photoFits('Anything', 'a la'));
+  assert.ok(P.mayLookUp('recipe', 'photo') && P.mayLookUp('flow', 'photo') && P.mayLookUp('travel', 'route'));
+  assert.ok(!P.mayLookUp('recipe', 'route') && !P.mayLookUp('html', 'photo') && !P.mayLookUp('table', 'photo'));
+});
+
+test('base.js checkImageAddress: known sites load, clean addresses ask, odd ones say why', () => {
+  const { checkImageAddress } = globalThis.GeminiInlineTemplates;
+  const auto = [
+    'https://upload.wikimedia.org/wikipedia/commons/thumb/8/89/Tomato_je.jpg/330px-Tomato_je.jpg',
+    'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?ixid=MnwxMjA3fDB8MHxzZWFyY2h8Mnw&w=800',
+    'https://www.giallozafferano.it/images/ricette/carbonara.jpg?w=800',
+    'https://images.nasa.gov/mars.png'
+  ];
+  for (const url of auto) assert.deepEqual([checkImageAddress(url).auto, checkImageAddress(url).warn], [true, ''], url);
+
+  // Nothing wrong, but nobody vouches for the site, or a known site's address isn't an image.
+  for (const url of [
+    'https://example.com/soup.jpg',
+    'https://cdn.myblog.net/2024/05/20240512-tomato-soup.webp?w=1200&h=800',
+    'https://pineapple.com/fruit.jpg',
+    'https://www.apple.com/redirect'
+  ]) assert.deepEqual([checkImageAddress(url).auto, checkImageAddress(url).warn], [false, ''], url);
+
+  for (const [url, why] of [
+    ['https://evil.example/x.png?d=mario-rossi-diagnosis', /extra data to the site \("d"\)/],
+    ['https://evil.example/x.png?w=mario-rossi-diagnosis', /extra data/],
+    ['https://evil.example/x.png?bWFyaW8', /extra data/],
+    ['https://evil.example/bWFyaW8gcm9zc2kgZGlhZ25vc2lzIHNlY3JldA.png', /long code/],
+    ['https://bwfyaw8gcm9zc2kgzglhz25vc2lzihnly3j.evil.example/a.png', /long code/],
+    ['https://evil.example/mario@rossi.it/a.png', /email address/],
+    ['https://evil.example/mario%40rossi.it/a.png', /email address/],
+    ['https://evil.example/3331234567.png', /long number/],
+    ['https://evil.example/my-name-is-mario-and-i-live-in-turin-and-my-doctor-told-me-that-i-have-a.png', /unusually long/],
+    ['https://upload.wikimedia.org.evil.example/a.png', /imitates wikimedia\.org/],
+    ['https://evilwikimedia.org/a.png', /imitates wikimedia\.org/],
+    ['https://upload.wikimedia.org@evil.example/a.png', /hides its real site/],
+    ['https://xn--wikipeda-g2a.example/a.png', /imitate another site/],
+    ['https://203.0.113.7/a.png', /only a number/],
+    ['https://www.apple.com/go?url=https://evil.example/a.png', /extra data/],
+    ['https://%', /not valid/]
+  ]) {
+    const got = checkImageAddress(url);
+    assert.equal(got.auto, false, url);
+    assert.match(got.warn, why, url);
   }
 });
 

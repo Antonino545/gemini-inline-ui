@@ -65,6 +65,12 @@
   const MAX_LOOKUP_CHARS = 4 * 1024 * 1024;
   // Only built-in templates may look things up: the code of other formats is Gemini's own.
   const LOOKUP_FORMATS = Object.freeze(['ui', 'travel']);
+  // These look up photos only, in place of an image from an unknown site.
+  const PHOTO_LOOKUP_FORMATS = Object.freeze(['recipe', 'flow']);
+
+  function mayLookUp(format, kind) {
+    return LOOKUP_FORMATS.includes(format) || (kind === 'photo' && PHOTO_LOOKUP_FORMATS.includes(format));
+  }
 
   // What may be asked of the network, checked at every hop: nothing here is a free address.
   function validLookup(kind, query) {
@@ -2099,6 +2105,7 @@
     parseUiSpec,
     partialUiCode,
     LOOKUP_FORMATS,
+    mayLookUp,
     validLookup,
     looksLikeStreamingInteractiveBlock,
     isMermaidChart,

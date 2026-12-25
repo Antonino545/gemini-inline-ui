@@ -369,7 +369,14 @@
       font-size: 12px;
       color: #9aa0a6;
     }
-    .giu-photo-gate-label { overflow-wrap: anywhere; }
+    .giu-photo-gate-label { overflow-wrap: anywhere; min-width: 0; }
+    .giu-photo-gate-label span { display: block; }
+    .giu-photo-gate-site { color: #e3e3e3; }
+    .giu-photo-warn:not(.giu-photo-busy) .giu-photo-gate-check { color: #fbbf24; }
+    .giu-photo-source { padding: 6px 12px; font-size: 12px; color: #9aa0a6; overflow-wrap: anywhere; }
+    .giu-photo-source a { color: inherit; text-decoration: none; }
+    .giu-photo-source a:hover { text-decoration: underline; }
+    .giu-photo-gate-url { margin-top: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     .giu-photo-btn {
       background: #37393b;
       color: #ede9fe;
@@ -384,19 +391,100 @@
     .giu-photo-btn:hover { background: #4a4d50; border-color: #8b5cf6; }
   `;
 
-  // Renders inline data:image/ URLs immediately. An https:// address is chosen by Gemini, and a
-  // page it has read could make it put private text in one, for that page's owner to collect. So
-  // it loads by itself (setting `autoImages`) only from photo sites, whose visitors' requests
-  // nobody else can read; any other address waits for a click.
+  // Looks at an image's address without contacting the site: asking the site for anything, even
+  // whether the file exists, already sends it the address. An address is chosen by Gemini, and a
+  // page it has read could make it put private text in one, for that page's owner to collect.
+  // Returns { auto, host, warn }: `auto` when it may load by itself, `warn` why it looks wrong.
+  // It can't prove a site is good: a clean address on an unknown site still waits for a click.
+  // Embedded as source, so it uses only its arguments and globals.
+  function checkImageAddress(raw) {
+    // Photo sites: their addresses may hold codes, but only the site's owner sees the requests.
+    const PHOTO_SITES = [
+      'wikipedia.org', 'wikimedia.org', 'images.unsplash.com', 'images.pexels.com', 'cdn.pixabay.com',
+      'live.staticflickr.com', 'i.ytimg.com'
+    ];
+    // Well-known publishers: they load by themselves when the address is clean too. Never add a
+    // host where anyone can open an account and read the requests (cloudfront.net, amazonaws.com,
+    // cloudinary.com, github.io, blogs, URL shorteners).
+    const KNOWN_SITES = [
+      'giallozafferano.it', 'giallozafferano.com', 'cucchiaio.it', 'lacucinaitaliana.it', 'lacucinaitaliana.com',
+      'bbcgoodfood.com', 'seriouseats.com', 'simplyrecipes.com', 'allrecipes.com',
+      'bbc.co.uk', 'bbci.co.uk', 'britannica.com', 'treccani.it', 'nationalgeographic.com',
+      'nasa.gov', 'esa.int', 'noaa.gov', 'si.edu', 'metmuseum.org', 'europa.eu', 'unesco.org',
+      'lonelyplanet.com', 'media-cdn.tripadvisor.com', 'm.media-amazon.com', 'ikea.com', 'apple.com', 'samsung.com'
+    ];
+    const SIZE_KEYS = /^(?:w|h|width|height|q|quality|fit|crop|auto|format|fm|dpr|s|sz|size|resize|v|ver|version|ext|type)$/i;
+    const result = { auto: false, host: '', warn: '' };
+    const warn = function (why) {
+      result.warn = why;
+      return result;
+    };
+    let url;
+    let path;
+    try {
+      url = new URL(raw);
+      path = decodeURIComponent(url.pathname);
+    } catch (_) {
+      return warn('the address is not valid');
+    }
+    const host = url.hostname;
+    result.host = host;
+    const under = function (sites) {
+      return sites.some(function (d) { return host === d || host.endsWith('.' + d); });
+    };
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return warn('the address hides its real site or uses an unusual port');
+    if (under(PHOTO_SITES)) {
+      result.auto = true;
+      return result;
+    }
+    if (/^[\d.]+$|^\[/.test(host) || host.indexOf('.') === -1) return warn('the site is only a number, without a name');
+    const known = under(KNOWN_SITES);
+    if (!known) {
+      // "wikimedia.org.example.com" and "evilwikimedia.org"; not "pineapple.com" for "apple.com".
+      const copied = PHOTO_SITES.concat(KNOWN_SITES).find(function (d) { return ('.' + host).indexOf('.' + d + '.') !== -1; }) ||
+        PHOTO_SITES.find(function (d) { return host.endsWith(d); });
+      if (copied) return warn('the name imitates ' + copied);
+      if (/(?:^|\.)xn--/.test(host)) return warn('the name uses letters that can imitate another site');
+    }
+    let extra = '';
+    url.searchParams.forEach(function (value, key) {
+      if (!extra && (!SIZE_KEYS.test(key) || value.length > 12)) extra = key;
+    });
+    if (extra || (url.search.length > 1 && !Array.from(url.searchParams).length)) return warn('it sends extra data to the site' + (extra ? ' ("' + extra.slice(0, 20) + '")' : ''));
+    const labels = host.split('.').concat(path.split(/[/._\-\s]+/));
+    if (/@/.test(path) || /\d{9,}/.test(path)) return warn('it contains an email address or a long number');
+    if (labels.some(function (part) { return part.length > 28; })) return warn('it contains a long code, which can hide text');
+    if (host.length + path.length > 180 || path.split(/[/._\-\s]+/).length > 18) return warn('it is unusually long');
+    result.auto = known && /\.(?:jpe?g|png|webp|gif|avif)$/i.test(path);
+    return result;
+  }
+
+  // Whether a photo found by name may stand in for the image of `query`: half of the words that
+  // matter must be in its title ("Carbonara" for "Spaghetti alla carbonara", not "Door" for "Open
+  // the front door slowly"). Embedded as source.
+  function photoFits(title, query) {
+    const SMALL = /^(?:the|and|with|for|from|con|alla|allo|alle|agli|della|dello|delle|del|dei|degli|dal|per|una|uno|los|las|una|des|aux|avec|pour|und|mit|der|die|das|von|com|dos|das)$/;
+    const words = function (s) {
+      return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^\p{L}\p{N}]+/u)
+        .filter(function (w) { return w.length > 2 && !SMALL.test(w); });
+    };
+    const wanted = words(query);
+    const got = words(String(title || '').replace(/\([^)]*\)/g, ''));
+    if (!wanted.length || wanted.length > 6) return false;
+    return wanted.filter(function (w) { return got.indexOf(w) !== -1; }).length * 2 >= wanted.length;
+  }
+
+  // Shows data:image/ URLs at once, and with the `autoImages` setting the addresses that
+  // checkImageAddress lets through. Any other shows the site, the result and the full address
+  // beside a button; meanwhile, with the setting on, a photo of the same thing is looked for on
+  // Wikipedia and takes its place. `window.giuPhotosChanged` is called when a button comes or goes.
   const PHOTO_BANNER_JS = `<script>
-    window.giuIsPhotoSite = function (url) {
-      try {
-        var u = new URL(url);
-        return u.protocol === 'https:' && !u.username && !u.port &&
-          /^(?:(?:[a-z-]+\\.)?(?:wikipedia|wikimedia)\\.org|images\\.unsplash\\.com|images\\.pexels\\.com|cdn\\.pixabay\\.com|live\\.staticflickr\\.com|i\\.ytimg\\.com)$/.test(u.hostname);
-      } catch (_) {
-        return false;
-      }
+    window.giuCheckImage = ${checkImageAddress.toString()};
+    window.giuPhotoFits = ${photoFits.toString()};
+    // Whether an address with this result loads without a click.
+    window.giuImageLoads = function (check) {
+      var root = document.documentElement;
+      return Boolean(check.auto && root && root.classList && root.classList.contains('giu-auto-images'));
     };
     window.giuRenderBannerPhoto = function (hostEl, url, altText) {
       if (!hostEl || typeof url !== 'string' || !url) return;
@@ -405,7 +493,12 @@
       if (!isData && !isHttps) return;
       var box = document.createElement('div');
       box.className = 'giu-photo-box';
-      function mountImg() {
+      var mounted = false;
+      function changed() {
+        if (window.giuPhotosChanged) window.giuPhotosChanged();
+      }
+      function mountImg(src) {
+        mounted = true;
         box.textContent = '';
         var img = document.createElement('img');
         img.className = 'giu-photo-img';
@@ -414,29 +507,76 @@
         img.addEventListener('error', function () {
           if (box.parentNode) box.parentNode.removeChild(box);
         });
-        img.src = url;
+        img.src = src;
         box.appendChild(img);
       }
-      var root = document.documentElement;
-      var auto = root && root.classList && root.classList.contains('giu-auto-images');
-      if (isData || (auto && window.giuIsPhotoSite(url))) {
-        mountImg();
+      function mountFound(got) {
+        mountImg(got.url);
+        var from = document.createElement('div');
+        from.className = 'giu-photo-source';
+        var name = String(got.title || '').replace(/\\.(?:jpe?g|png|webp|gif|tiff?)$/i, '');
+        var page = /^https:\\/\\/[a-z.]+\\.(?:wikipedia|wikimedia)\\.org\\//.test(String(got.page));
+        var link = document.createElement(page ? 'a' : 'span');
+        if (page) {
+          link.href = got.page;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+        }
+        link.textContent = name;
+        from.appendChild(link);
+        from.appendChild(document.createTextNode(' · ' + (got.source || 'Wikipedia')));
+        box.appendChild(from);
+      }
+      var check = isData ? null : window.giuCheckImage(url);
+      if (isData || window.giuImageLoads(check)) {
+        mountImg(url);
       } else {
-        var host = 'external host';
-        try { host = new URL(url).hostname || host; } catch (_) {}
         var gate = document.createElement('div');
-        gate.className = 'giu-photo-gate';
+        gate.className = 'giu-photo-gate' + (check.warn ? ' giu-photo-warn' : '');
         var label = document.createElement('span');
         label.className = 'giu-photo-gate-label';
-        label.textContent = 'External image (' + host + ')';
+        var lines = [
+          ['giu-photo-gate-site', 'Image from ' + (check.host || 'an unknown site')],
+          ['giu-photo-gate-check', check.warn ? 'Be careful: ' + check.warn : 'Nothing odd in the address']
+        ];
+        // The address itself, only when there is something to look at.
+        if (check.warn) lines.push(['giu-photo-gate-url', url.length > 220 ? url.slice(0, 220) + '…' : url]);
+        var status = null;
+        lines.forEach(function (line, i) {
+          var row = document.createElement('span');
+          row.className = line[0];
+          row.textContent = line[1];
+          label.appendChild(row);
+          if (i === 1) status = row;
+        });
+        label.title = url;
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'giu-photo-btn';
-        btn.textContent = 'Load image';
-        btn.addEventListener('click', mountImg);
+        btn.textContent = check.warn ? 'Load anyway' : 'Load image';
+        btn.addEventListener('click', function () {
+          mountImg(url);
+          changed();
+        });
         gate.appendChild(label);
         gate.appendChild(btn);
         box.appendChild(gate);
+        var query = String(altText || '').replace(/[*_$]/g, '').trim();
+        var page = document.documentElement;
+        // A title is its own best match: false when it has no words, or too many to be a name.
+        if (query.length <= 120 && window.giuPhotoFits(query, query) && typeof window.giuLookup === 'function' &&
+          page && page.classList && page.classList.contains('giu-auto-images')) {
+          var result = status.textContent;
+          status.textContent = 'Looking for a photo on Wikipedia…';
+          gate.classList.add('giu-photo-busy');
+          window.giuLookup('photo', query).then(function (got) {
+            if (mounted) return;
+            gate.classList.remove('giu-photo-busy');
+            if (got && String(got.url).indexOf('data:image/') === 0 && window.giuPhotoFits(got.title, query)) mountFound(got);
+            else status.textContent = result;
+            changed();
+          });
+        }
       }
       hostEl.appendChild(box);
     };
@@ -535,6 +675,8 @@
     KATEX_RENDER_JS,
     PHOTO_BANNER_CSS,
     PHOTO_BANNER_JS,
+    checkImageAddress,
+    photoFits,
     escapeHtml,
     splitPanelCss,
     kpiPanelCss,
