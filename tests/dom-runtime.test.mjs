@@ -916,7 +916,14 @@ test('base.js PHOTO_BANNER_JS: gates https images behind click and loads data:im
   const host = doc.createElement('div');
   win.giuRenderBannerPhoto(host, 'https://images.example.org/kyoto.jpg', 'Kyoto');
   assert.equal(host.querySelector('img'), null, 'no automatic img element for https URL');
-  assert.match(host.querySelector('.giu-photo-gate-label').textContent, /images\.example\.org/);
+  const texts = (el) => el.children.flatMap((c) => [c.textContent, ...texts(c)]);
+  assert.ok(texts(host).includes('Image from images.example.org'));
+  assert.ok(texts(host).includes('Nothing odd in the address'));
+  const odd = doc.createElement('div');
+  win.giuRenderBannerPhoto(odd, 'https://evil.example/x.png?chat=secret', 'Kyoto');
+  assert.ok(texts(odd).some((t) => /^Be careful: it sends extra data/.test(t)));
+  assert.ok(texts(odd).includes('https://evil.example/x.png?chat=secret'), 'the whole address is shown');
+  assert.equal(odd.querySelector('.giu-photo-btn').textContent, 'Load anyway');
   host.querySelector('.giu-photo-btn').click();
   const loaded = host.querySelector('img');
   assert.ok(loaded);
@@ -926,6 +933,188 @@ test('base.js PHOTO_BANNER_JS: gates https images behind click and loads data:im
   const dataHost = doc.createElement('div');
   win.giuRenderBannerPhoto(dataHost, 'data:image/png;base64,AA==', 'Inline');
   assert.ok(dataHost.querySelector('img'));
+});
+
+test('base.js PHOTO_BANNER_JS: with autoImages, photo sites load by themselves and other addresses still ask', () => {
+  const { doc } = createMockDom();
+  const { PHOTO_BANNER_JS } = globalThis.GeminiInlineTemplates;
+  const win = {};
+  vm.runInNewContext(PHOTO_BANNER_JS.replace(/^<script>/, '').replace(/<\/script>$/, ''), { window: win, document: doc, URL });
+  const loads = (url) => {
+    const host = doc.createElement('div');
+    win.giuRenderBannerPhoto(host, url, 'Kyoto');
+    return Boolean(host.querySelector('img'));
+  };
+  const photo = 'https://upload.wikimedia.org/wikipedia/commons/a/a1/Kyoto.jpg';
+  assert.equal(loads(photo), false, 'setting off: asks');
+  doc.documentElement.classList.add('giu-auto-images');
+  try {
+    assert.equal(loads(photo), true);
+    assert.equal(loads('https://images.unsplash.com/photo-1?w=800'), true);
+    for (const url of [
+      'https://evil.example/x.png?chat=secret',
+      'https://upload.wikimedia.org.evil.example/a.png',
+      'https://evil.example/upload.wikimedia.org/a.png',
+      'https://upload.wikimedia.org@evil.example/a.png',
+      'https://evilwikimedia.org/a.png'
+    ]) assert.equal(loads(url), false, url);
+  } finally {
+    doc.documentElement.classList.remove('giu-auto-images');
+  }
+});
+
+test('base.js PHOTO_BANNER_JS: a Wikipedia photo takes the place of an image from an unknown site', async () => {
+  const { doc } = createMockDom();
+  const { PHOTO_BANNER_JS } = globalThis.GeminiInlineTemplates;
+  const asked = [];
+  let answer = null;
+  const win = { giuLookup: (kind, query) => { asked.push([kind, query]); return Promise.resolve(answer); } };
+  vm.runInNewContext(PHOTO_BANNER_JS.replace(/^<script>/, '').replace(/<\/script>$/, ''), { window: win, document: doc, URL });
+  const show = async (url, name) => {
+    const host = doc.createElement('div');
+    win.giuRenderBannerPhoto(host, url, name);
+    await Promise.resolve();
+    await Promise.resolve();
+    return host;
+  };
+  const unknown = 'https://example.com/soup.jpg';
+  const found = { url: 'data:image/jpeg;base64,AA==', title: 'Tomato soup', page: 'https://en.wikipedia.org/wiki/Tomato_soup', source: 'Wikipedia' };
+
+  answer = found;
+  await show(unknown, 'Tomato soup');
+  assert.deepEqual(asked, [], 'setting off: nothing is looked up');
+
+  doc.documentElement.classList.add('giu-auto-images');
+  try {
+    let host = await show(unknown, 'Tomato soup');
+    assert.deepEqual(asked, [['photo', 'Tomato soup']]);
+    assert.equal(host.querySelector('img').src, found.url);
+    assert.equal(host.querySelector('a').href, found.page, 'says where the photo is from');
+    assert.equal(host.querySelector('.giu-photo-btn'), null);
+
+    answer = { ...found, title: 'Door' };
+    host = await show(unknown, 'Tomato soup');
+    assert.equal(host.querySelector('img'), null, 'a photo of something else is refused');
+    assert.equal(host.querySelector('.giu-photo-btn').textContent, 'Load image');
+
+    answer = { ...found, url: 'https://evil.example/a.png' };
+    host = await show(unknown, 'Tomato soup');
+    assert.equal(host.querySelector('img'), null, 'only a picture the bridge fetched');
+
+    answer = null;
+    host = await show('https://evil.example/x.png?d=secret', 'Tomato soup');
+    assert.equal(host.querySelector('.giu-photo-btn').textContent, 'Load anyway', 'none found: the warning is back');
+
+    asked.length = 0;
+    await show(unknown, 'Now cook the onions slowly until golden and then pour the white wine');
+    await show('https://upload.wikimedia.org/a.jpg', 'Tomato soup');
+    assert.deepEqual(asked, [], 'a sentence is not a name, and a known site needs no search');
+  } finally {
+    doc.documentElement.classList.remove('giu-auto-images');
+  }
+});
+
+test('base.js PHOTO_BANNER_JS: a recipe without an image, or with one that does not load, gets a Wikipedia photo', async () => {
+  const { doc } = createMockDom();
+  const { PHOTO_BANNER_JS } = globalThis.GeminiInlineTemplates;
+  const asked = [];
+  const found = { url: 'data:image/jpeg;base64,AA==', title: 'Carbonara', page: 'https://it.wikipedia.org/wiki/Carbonara', source: 'Wikipedia' };
+  let answer = found;
+  const win = { giuLookup: (kind, query) => { asked.push([kind, query]); return Promise.resolve(answer); } };
+  vm.runInNewContext(PHOTO_BANNER_JS.replace(/^<script>/, '').replace(/<\/script>$/, ''), { window: win, document: doc, URL });
+  const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
+  const find = async (name) => {
+    const host = doc.createElement('div');
+    win.giuFindBannerPhoto(host, name);
+    await settle();
+    return host;
+  };
+  assert.equal((await find('Pasta alla Carbonara')).children.length, 0);
+  assert.deepEqual(asked, [], 'setting off: nothing is looked up');
+
+  doc.documentElement.classList.add('giu-auto-images');
+  try {
+    let host = await find('Pasta alla Carbonara');
+    assert.deepEqual(asked, [['photo', 'Pasta alla Carbonara']]);
+    assert.equal(host.querySelector('img').src, found.url);
+    assert.equal(host.querySelector('a').href, found.page, 'says where the photo is from');
+
+    answer = null;
+    assert.equal((await find('Pasta alla Carbonara')).children.length, 0, 'none found: no empty box');
+    answer = { ...found, title: 'Door' };
+    assert.equal((await find('Pasta alla Carbonara')).children.length, 0, 'a photo of something else is refused');
+    asked.length = 0;
+    assert.equal((await find('')).children.length, 0);
+    assert.deepEqual(asked, [], 'no title, no search');
+
+    answer = found;
+    host = doc.createElement('div');
+    win.giuRenderBannerPhoto(host, 'https://upload.wikimedia.org/invented.jpg', 'Pasta alla Carbonara');
+    host.querySelector('img').dispatchEvent({ type: 'error' });
+    await settle();
+    assert.equal(host.querySelector('img').src, found.url, 'an address that does not exist');
+
+    asked.length = 0;
+    host.querySelector('img').dispatchEvent({ type: 'error' });
+    await settle();
+    assert.equal(host.querySelector('img'), null);
+    assert.deepEqual(asked, [], 'it does not search again and again');
+  } finally {
+    doc.documentElement.classList.remove('giu-auto-images');
+  }
+});
+
+test('photos: half of the words that matter must agree, and recipes may look up photos only', () => {
+  const { photoFits } = globalThis.GeminiInlineTemplates;
+  assert.ok(photoFits('Carbonara', 'Spaghetti alla carbonara'));
+  assert.ok(photoFits('Colosseum', 'The Colosseum'));
+  assert.ok(photoFits('Tiramisù', 'Tiramisu'));
+  assert.ok(!photoFits('Door', 'Open the front door slowly'));
+  assert.ok(!photoFits('Anything', 'a la'));
+  assert.ok(P.mayLookUp('recipe', 'photo') && P.mayLookUp('flow', 'photo') && P.mayLookUp('travel', 'route'));
+  assert.ok(!P.mayLookUp('recipe', 'route') && !P.mayLookUp('html', 'photo') && !P.mayLookUp('table', 'photo'));
+});
+
+test('base.js checkImageAddress: known sites load, clean addresses ask, odd ones say why', () => {
+  const { checkImageAddress } = globalThis.GeminiInlineTemplates;
+  const auto = [
+    'https://upload.wikimedia.org/wikipedia/commons/thumb/8/89/Tomato_je.jpg/330px-Tomato_je.jpg',
+    'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?ixid=MnwxMjA3fDB8MHxzZWFyY2h8Mnw&w=800',
+    'https://www.giallozafferano.it/images/ricette/carbonara.jpg?w=800',
+    'https://images.nasa.gov/mars.png'
+  ];
+  for (const url of auto) assert.deepEqual([checkImageAddress(url).auto, checkImageAddress(url).warn], [true, ''], url);
+
+  // Nothing wrong, but nobody vouches for the site, or a known site's address isn't an image.
+  for (const url of [
+    'https://example.com/soup.jpg',
+    'https://cdn.myblog.net/2024/05/20240512-tomato-soup.webp?w=1200&h=800',
+    'https://pineapple.com/fruit.jpg',
+    'https://www.apple.com/redirect'
+  ]) assert.deepEqual([checkImageAddress(url).auto, checkImageAddress(url).warn], [false, ''], url);
+
+  for (const [url, why] of [
+    ['https://evil.example/x.png?d=mario-rossi-diagnosis', /extra data to the site \("d"\)/],
+    ['https://evil.example/x.png?w=mario-rossi-diagnosis', /extra data/],
+    ['https://evil.example/x.png?bWFyaW8', /extra data/],
+    ['https://evil.example/bWFyaW8gcm9zc2kgZGlhZ25vc2lzIHNlY3JldA.png', /long code/],
+    ['https://bwfyaw8gcm9zc2kgzglhz25vc2lzihnly3j.evil.example/a.png', /long code/],
+    ['https://evil.example/mario@rossi.it/a.png', /email address/],
+    ['https://evil.example/mario%40rossi.it/a.png', /email address/],
+    ['https://evil.example/3331234567.png', /long number/],
+    ['https://evil.example/my-name-is-mario-and-i-live-in-turin-and-my-doctor-told-me-that-i-have-a.png', /unusually long/],
+    ['https://upload.wikimedia.org.evil.example/a.png', /imitates wikimedia\.org/],
+    ['https://evilwikimedia.org/a.png', /imitates wikimedia\.org/],
+    ['https://upload.wikimedia.org@evil.example/a.png', /hides its real site/],
+    ['https://xn--wikipeda-g2a.example/a.png', /imitate another site/],
+    ['https://203.0.113.7/a.png', /only a number/],
+    ['https://www.apple.com/go?url=https://evil.example/a.png', /extra data/],
+    ['https://%', /not valid/]
+  ]) {
+    const got = checkImageAddress(url);
+    assert.equal(got.auto, false, url);
+    assert.match(got.warn, why, url);
+  }
 });
 
 test('detector.js: restores KaTeX / math-inline formulas cleanly in structured flows and tables', () => {
@@ -1250,7 +1439,12 @@ test('content.js: autoConvertAll mounts tables and manual blocks, while text flo
     delete require.cache[require.resolve('../src/content/content.js')];
     require('../src/content/detector.js');
     require('../src/content/ui-mount.js');
+    const imageSettings = [];
+    globalThis.GeminiInlineUIMount.setAutoImages = (on) => imageSettings.push(on);
     require('../src/content/content.js');
+    assert.equal(imageSettings.at(-1), true, 'photos load by themselves by default');
+    onChangedListener({ autoImages: { oldValue: true, newValue: false } }, 'local');
+    assert.equal(imageSettings.at(-1), false, 'the popup switch reaches the widgets');
 
     // Default (autoConvertAll: false): manual enhancer buttons appear, no widgets mounted yet.
     assert.equal(doc.querySelectorAll('.giu-manual-render-btn').length, 2);
@@ -1321,16 +1515,16 @@ test('prompt-chips.js: rebuilding the chips bar leaves no stale menus or extra l
     assert.equal(chipsMenus(), 0, 'the old bar menu was removed');
 
     // A Gemini tool picked in the composer pauses Auto-UI; the chip says so, then recovers.
-    const chipText = () => doc.querySelectorAll('.giu-chip').find((b) => /Auto-UI/.test(b.textContent)).textContent;
+    const chipText = () => doc.querySelectorAll('.giu-chip').find((b) => /idgets/.test(b.textContent)).textContent;
     const realQuery = doc.querySelectorAll;
     const S = globalThis.GeminiInlineUISelectors;
     const tool = { querySelector: () => ({ getAttribute: () => 'canvas' }) };
     doc.querySelectorAll = (sel) => (sel === S.SELECTED_TOOL ? [tool] : realQuery.call(doc, sel));
     C.syncPromptChips(true, true, () => {});
     doc.querySelectorAll = realQuery;
-    assert.equal(chipText(), 'Auto-UI paused');
+    assert.equal(chipText(), 'Widgets paused');
     C.syncPromptChips(true, true, () => {});
-    assert.equal(chipText(), 'Auto-UI on');
+    assert.equal(chipText(), 'Widgets on');
     openInsertMenu();
     assert.equal(chipsMenus(), 1);
 
@@ -1490,6 +1684,61 @@ test('setStreamingBadge transitions status phases and slow animation class for l
     globalThis.document = prev.document;
     globalThis.window = prev.window;
     globalThis.Node = prev.Node;
+  }
+});
+
+test('prompt-chips.js: shows whether widgets will be added while the user types', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { doc, win } = createMockDom();
+  const prev = { document: globalThis.document, window: globalThis.window };
+  globalThis.document = doc;
+  globalThis.window = win;
+  try {
+    const composer = doc.createElement('rich-textarea');
+    const box = doc.createElement('textarea');
+    composer.appendChild(box);
+    const holder = doc.createElement('div');
+    holder.appendChild(composer);
+    doc.body.appendChild(holder);
+    delete require.cache[require.resolve('../src/content/prompt-chips.js')];
+    require('../src/content/prompt-chips.js');
+    const C = globalThis.GeminiInlineUIChips;
+    C.syncPromptChips(true, true, () => {});
+    C.installAutoRouter(() => P.DEFAULT_SETTINGS);
+
+    const chip = doc.querySelectorAll('.giu-auto-chip')[0];
+    const shown = () => [chip.textContent, chip.classList.contains('giu-chip-active')];
+    const type = (text) => {
+      box.value = text;
+      (doc.listeners.get('input') || []).forEach((fn) => (fn.handler || fn)({ target: box }));
+    };
+    assert.deepEqual(shown(), ['Widgets on', true], 'nothing to say about an empty message');
+
+    type('Quiz me on the French Revolution');
+    C.syncPromptChips(true, true, () => {}); // a scan while typing doesn't cut the pause short
+    t.mock.timers.tick(200);
+    assert.deepEqual(shown(), ['Widgets on', true]);
+    t.mock.timers.tick(100);
+    assert.deepEqual(shown(), ['No widgets', false]);
+    assert.equal(chip.title, 'No widgets: Gemini has its own quizzes');
+    assert.equal(chip.getAttribute('aria-pressed'), 'true', 'the switch itself is still on');
+
+    type('Compare electric and petrol cars');
+    t.mock.timers.tick(300);
+    assert.deepEqual(shown(), ['Widgets on', true]);
+    assert.equal(chip.title, 'Will add widgets where they help');
+
+    box.value = ''; // sent
+    C.syncPromptChips(true, true, () => {});
+    assert.deepEqual(shown(), ['Widgets on', true]);
+
+    type('Compare electric and petrol cars');
+    t.mock.timers.tick(300);
+    C.syncPromptChips(true, false, () => {});
+    assert.deepEqual(shown(), ['Widgets off', false], 'off, whatever the message');
+  } finally {
+    globalThis.document = prev.document;
+    globalThis.window = prev.window;
   }
 });
 

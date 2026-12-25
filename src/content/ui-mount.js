@@ -172,6 +172,8 @@
   let currentTheme = 'dark';
   let currentPalette = 'violet';
   let currentFont = 'sans';
+  // The `autoImages` setting; off until content.js has read it.
+  let autoImages = false;
   let messageListenerAttached = false;
   let activeModal = null;
 
@@ -1232,6 +1234,7 @@
         theme: renderedTheme,
         palette: renderedPalette,
         font: renderedFont,
+        autoImages,
         savedState,
         streaming
       });
@@ -1787,6 +1790,11 @@
     activeWidgets.forEach((widget) => widget.refreshTheme());
   }
 
+  /** Whether widgets drawn from now on load photos and maps without a click. */
+  function setAutoImages(on) {
+    autoImages = Boolean(on);
+  }
+
   function setTheme(theme) {
     setAppearance({ theme, palette: currentPalette, font: currentFont });
   }
@@ -1808,6 +1816,7 @@
     closeMenus,
     widgetStats,
     setAppearance,
+    setAutoImages,
     setTheme,
     buildFixRequest,
     hasLiveUi,

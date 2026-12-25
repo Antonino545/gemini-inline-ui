@@ -65,6 +65,12 @@
   const MAX_LOOKUP_CHARS = 4 * 1024 * 1024;
   // Only built-in templates may look things up: the code of other formats is Gemini's own.
   const LOOKUP_FORMATS = Object.freeze(['ui', 'travel']);
+  // These look up photos only, in place of an image from an unknown site.
+  const PHOTO_LOOKUP_FORMATS = Object.freeze(['recipe', 'flow']);
+
+  function mayLookUp(format, kind) {
+    return LOOKUP_FORMATS.includes(format) || (kind === 'photo' && PHOTO_LOOKUP_FORMATS.includes(format));
+  }
 
   // What may be asked of the network, checked at every hop: nothing here is a free address.
   function validLookup(kind, query) {
@@ -261,7 +267,9 @@
     font: 'sans',
     palette: 'violet',
     // Daily check of GitHub for a newer release (service worker + popup banner).
-    checkUpdates: true
+    checkUpdates: true,
+    // Photos and maps load by themselves; off: only after a click in each widget.
+    autoImages: true
   });
 
   // A call to the kit that html widgets can use (src/sandbox/templates/kit.js).
@@ -358,6 +366,9 @@
         }
         if (data.font !== undefined && typeof data.font !== 'string') {
           return { ok: false, error: 'Font must be a string' };
+        }
+        if (data.autoImages !== undefined && typeof data.autoImages !== 'boolean') {
+          return { ok: false, error: 'autoImages must be a boolean' };
         }
         if (
           data.savedState !== undefined &&
@@ -2094,6 +2105,7 @@
     parseUiSpec,
     partialUiCode,
     LOOKUP_FORMATS,
+    mayLookUp,
     validLookup,
     looksLikeStreamingInteractiveBlock,
     isMermaidChart,

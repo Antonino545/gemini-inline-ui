@@ -1,6 +1,6 @@
 # Example Prompts (`@inline-ui`)
 
-Ready-to-paste prompts for [https://gemini.google.com](https://gemini.google.com) with **Auto-UI on** (automatically activates the `@inline-ui` skill).
+Ready-to-paste prompts for [https://gemini.google.com](https://gemini.google.com) with **Widgets on** (automatically activates the `@inline-ui` skill).
 
 ---
 

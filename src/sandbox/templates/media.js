@@ -586,7 +586,7 @@
       return (${giuMedia.toString()})(window, document, ${mapProject.toString()}, (function () {
         ${mapProject.toString()}
         return ${mapFit.toString()};
-      })(), allowed, onAllow);
+      })(), allowed || document.documentElement.classList.contains('giu-auto-images'), onAllow);
     };
   </script>`;
 
