@@ -261,7 +261,9 @@
     font: 'sans',
     palette: 'violet',
     // Daily check of GitHub for a newer release (service worker + popup banner).
-    checkUpdates: true
+    checkUpdates: true,
+    // Photos and maps load by themselves; off: only after a click in each widget.
+    autoImages: true
   });
 
   // A call to the kit that html widgets can use (src/sandbox/templates/kit.js).
@@ -358,6 +360,9 @@
         }
         if (data.font !== undefined && typeof data.font !== 'string') {
           return { ok: false, error: 'Font must be a string' };
+        }
+        if (data.autoImages !== undefined && typeof data.autoImages !== 'boolean') {
+          return { ok: false, error: 'autoImages must be a boolean' };
         }
         if (
           data.savedState !== undefined &&

@@ -7,7 +7,7 @@
   }
 
   const { DEFAULT_SETTINGS, FONT_PRESETS, COLOR_PALETTES } = protocol;
-  const keys = ['autoRender', 'autoConvertAll', 'widerChat', 'showPromptChips', 'checkUpdates'];
+  const keys = ['autoRender', 'autoConvertAll', 'widerChat', 'showPromptChips', 'autoImages', 'checkUpdates'];
   const Update = globalThis.GeminiInlineUpdate;
   const Health = globalThis.GeminiInlineHealth;
 

@@ -384,9 +384,20 @@
     .giu-photo-btn:hover { background: #4a4d50; border-color: #8b5cf6; }
   `;
 
-  // Renders inline data:image/ URLs immediately; gates https:// URLs behind a user click
-  // so untrusted LLM output cannot trigger automatic background network requests.
+  // Renders inline data:image/ URLs immediately. An https:// address is chosen by Gemini, and a
+  // page it has read could make it put private text in one, for that page's owner to collect. So
+  // it loads by itself (setting `autoImages`) only from photo sites, whose visitors' requests
+  // nobody else can read; any other address waits for a click.
   const PHOTO_BANNER_JS = `<script>
+    window.giuIsPhotoSite = function (url) {
+      try {
+        var u = new URL(url);
+        return u.protocol === 'https:' && !u.username && !u.port &&
+          /^(?:(?:[a-z-]+\\.)?(?:wikipedia|wikimedia)\\.org|images\\.unsplash\\.com|images\\.pexels\\.com|cdn\\.pixabay\\.com|live\\.staticflickr\\.com|i\\.ytimg\\.com)$/.test(u.hostname);
+      } catch (_) {
+        return false;
+      }
+    };
     window.giuRenderBannerPhoto = function (hostEl, url, altText) {
       if (!hostEl || typeof url !== 'string' || !url) return;
       var isData = url.indexOf('data:image/') === 0;
@@ -406,7 +417,9 @@
         img.src = url;
         box.appendChild(img);
       }
-      if (isData) {
+      var root = document.documentElement;
+      var auto = root && root.classList && root.classList.contains('giu-auto-images');
+      if (isData || (auto && window.giuIsPhotoSite(url))) {
         mountImg();
       } else {
         var host = 'external host';
