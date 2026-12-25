@@ -477,7 +477,9 @@
   // Shows data:image/ URLs at once, and with the `autoImages` setting the addresses that
   // checkImageAddress lets through. Any other shows the site, the result and the full address
   // beside a button; meanwhile, with the setting on, a photo of the same thing is looked for on
-  // Wikipedia and takes its place. `window.giuPhotosChanged` is called when a button comes or goes.
+  // Wikipedia and takes its place. The same search replaces an image that doesn't load, and
+  // `giuFindBannerPhoto` does it when Gemini gave no address at all: nothing shows until one is
+  // found. `window.giuPhotosChanged` is called when a button comes or goes.
   const PHOTO_BANNER_JS = `<script>
     window.giuCheckImage = ${checkImageAddress.toString()};
     window.giuPhotoFits = ${photoFits.toString()};
@@ -485,6 +487,50 @@
     window.giuImageLoads = function (check) {
       var root = document.documentElement;
       return Boolean(check.auto && root && root.classList && root.classList.contains('giu-auto-images'));
+    };
+    // Asks for a photo of \`name\`; false when it can't, else \`done\` gets the photo or null.
+    function findPhoto(name, done) {
+      var query = String(name || '').replace(/[*_$]/g, '').trim();
+      var page = document.documentElement;
+      // A title is its own best match: false when it has no words, or too many to be a name.
+      if (query.length > 120 || !window.giuPhotoFits(query, query) || typeof window.giuLookup !== 'function' ||
+        !page || !page.classList || !page.classList.contains('giu-auto-images')) return false;
+      window.giuLookup('photo', query).then(function (got) {
+        done(got && String(got.url).indexOf('data:image/') === 0 && window.giuPhotoFits(got.title, query) ? got : null);
+      });
+      return true;
+    }
+    function photoSource(got) {
+      var from = document.createElement('div');
+      from.className = 'giu-photo-source';
+      var name = String(got.title || '').replace(/\\.(?:jpe?g|png|webp|gif|tiff?)$/i, '');
+      var page = /^https:\\/\\/[a-z.]+\\.(?:wikipedia|wikimedia)\\.org\\//.test(String(got.page));
+      var link = document.createElement(page ? 'a' : 'span');
+      if (page) {
+        link.href = got.page;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+      }
+      link.textContent = name;
+      from.appendChild(link);
+      from.appendChild(document.createTextNode(' · ' + (got.source || 'Wikipedia')));
+      return from;
+    }
+    window.giuFindBannerPhoto = function (hostEl, name) {
+      if (!hostEl) return;
+      // Holds the photo's place on the page.
+      var slot = document.createElement('div');
+      slot.style.display = 'none';
+      var asked = findPhoto(name, function (got) {
+        if (!got) {
+          if (slot.parentNode) slot.parentNode.removeChild(slot);
+          return;
+        }
+        slot.style.display = '';
+        window.giuRenderBannerPhoto(slot, got.url, name);
+        slot.querySelector('.giu-photo-box').appendChild(photoSource(got));
+      });
+      if (asked) hostEl.appendChild(slot);
     };
     window.giuRenderBannerPhoto = function (hostEl, url, altText) {
       if (!hostEl || typeof url !== 'string' || !url) return;
@@ -505,27 +551,24 @@
         img.alt = altText || 'Illustration';
         img.referrerPolicy = 'no-referrer';
         img.addEventListener('error', function () {
-          if (box.parentNode) box.parentNode.removeChild(box);
+          var gone = function () {
+            if (box.parentNode) box.parentNode.removeChild(box);
+          };
+          // Gemini often gives an address that doesn't exist.
+          var asked = src === url && !isData && findPhoto(altText, function (got) {
+            box.style.display = '';
+            if (got) mountFound(got);
+            else gone();
+          });
+          if (asked) box.style.display = 'none';
+          else gone();
         });
         img.src = src;
         box.appendChild(img);
       }
       function mountFound(got) {
         mountImg(got.url);
-        var from = document.createElement('div');
-        from.className = 'giu-photo-source';
-        var name = String(got.title || '').replace(/\\.(?:jpe?g|png|webp|gif|tiff?)$/i, '');
-        var page = /^https:\\/\\/[a-z.]+\\.(?:wikipedia|wikimedia)\\.org\\//.test(String(got.page));
-        var link = document.createElement(page ? 'a' : 'span');
-        if (page) {
-          link.href = got.page;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-        }
-        link.textContent = name;
-        from.appendChild(link);
-        from.appendChild(document.createTextNode(' · ' + (got.source || 'Wikipedia')));
-        box.appendChild(from);
+        box.appendChild(photoSource(got));
       }
       var check = isData ? null : window.giuCheckImage(url);
       if (isData || window.giuImageLoads(check)) {
@@ -561,21 +604,17 @@
         gate.appendChild(label);
         gate.appendChild(btn);
         box.appendChild(gate);
-        var query = String(altText || '').replace(/[*_$]/g, '').trim();
-        var page = document.documentElement;
-        // A title is its own best match: false when it has no words, or too many to be a name.
-        if (query.length <= 120 && window.giuPhotoFits(query, query) && typeof window.giuLookup === 'function' &&
-          page && page.classList && page.classList.contains('giu-auto-images')) {
-          var result = status.textContent;
+        var result = status.textContent;
+        var asked = findPhoto(altText, function (got) {
+          if (mounted) return;
+          gate.classList.remove('giu-photo-busy');
+          if (got) mountFound(got);
+          else status.textContent = result;
+          changed();
+        });
+        if (asked) {
           status.textContent = 'Looking for a photo on Wikipedia…';
           gate.classList.add('giu-photo-busy');
-          window.giuLookup('photo', query).then(function (got) {
-            if (mounted) return;
-            gate.classList.remove('giu-photo-busy');
-            if (got && String(got.url).indexOf('data:image/') === 0 && window.giuPhotoFits(got.title, query)) mountFound(got);
-            else status.textContent = result;
-            changed();
-          });
         }
       }
       hostEl.appendChild(box);
