@@ -50,7 +50,7 @@
 
 /* A small figure between two paragraphs: its buttons wait for the pointer, and without a title
    the bar takes no room. */
-.giu-figure:not(.giu-in-modal) .giu-toolbar-right {
+.giu-figure:not(.giu-in-modal, .giu-collapsed) .giu-toolbar-right {
   opacity: 0;
   transition: opacity 120ms ease;
 }
@@ -82,6 +82,13 @@
 .giu-untitled:not(.giu-in-modal, .giu-collapsed):is(:hover, :focus-within) .giu-toolbar-right {
   background: #282a2c;
   border-radius: 8px;
+}
+
+/* The rest is in the ⋯ menu: a figure has only that button, and the arrow is there to open a
+   collapsed widget again. */
+.giu-figure:not(.giu-in-modal) .giu-btn.giu-icon-fullscreen,
+.giu-widget:not(.giu-collapsed) .giu-btn.giu-icon-collapse {
+  display: none;
 }
 
 @media (hover: none) {
@@ -480,8 +487,7 @@
   border-bottom: 1px solid #282a2c;
 }
 
-/* Collapsing makes no sense here, and the way out belongs in the corner. */
-.giu-in-modal .giu-toolbar .giu-btn.giu-icon-collapse { display: none; }
+/* The way out belongs in the corner. */
 .giu-in-modal .giu-icon-fullscreen { order: 1; }
 
 .giu-in-modal .giu-viewport {
@@ -659,9 +665,7 @@ html.giu-theme-light .giu-toolbar {
   color: #212121;
 }
 
-html.giu-theme-light .giu-untitled:not(.giu-in-modal,
-html.giu-theme-light .giu-collapsed):is(:hover,
-html.giu-theme-light :focus-within) .giu-toolbar-right {
+html.giu-theme-light .giu-untitled:not(.giu-in-modal, .giu-collapsed):is(:hover, :focus-within) .giu-toolbar-right {
   background: #e7e8e9;
 }
 

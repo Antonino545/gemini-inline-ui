@@ -220,7 +220,6 @@
   const ICONS = {
     collapse: ['M4 6l4 4 4-4'],
     fullscreen: ['M6 2.5H2.5V6', 'M10 2.5h3.5V6', 'M6 13.5H2.5V10', 'M10 13.5h3.5V10'],
-    export: ['M8 2.5v7.5', 'M5 7.2l3 3 3-3', 'M3 13.5h10'],
     more: ['M3.5 8h.01', 'M8 8h.01', 'M12.5 8h.01'],
     close: ['M4 4l8 8', 'M12 4l-8 8']
   };
@@ -262,12 +261,12 @@
   // Makes `btn` open `menu` (appended to <body> on first use), with the usual menu keys.
   // `place(rect)` positions it from the button's box.
   function attachMenu(btn, menu, label, place) {
-    const items = () => Array.from(menu.querySelectorAll('.giu-menu-item'));
+    const items = () => Array.from(menu.querySelectorAll('.giu-menu-item')).filter((item) => !item.classList.contains('giu-hidden') && !item.disabled);
     btn.setAttribute('aria-haspopup', 'menu');
     btn.setAttribute('aria-expanded', 'false');
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', label);
-    items().forEach((item) => {
+    menu.querySelectorAll('.giu-menu-item').forEach((item) => {
       item.setAttribute('role', 'menuitem');
       item.setAttribute('tabindex', '-1');
     });
@@ -805,10 +804,6 @@
     const collapseBtn = iconButton('collapse', 'Collapse widget');
     collapseBtn.setAttribute('aria-expanded', 'true');
     const fullscreenBtn = iconButton('fullscreen', 'Fullscreen');
-    const exportBtn = iconButton('export', 'Export', CSV_FORMATS.has(format) ? 'Export as PNG, HTML or CSV' : 'Export as PNG or HTML');
-
-    const exportMenu = document.createElement('div');
-    exportMenu.className = 'giu-menu giu-hidden';
     const pngItem = document.createElement('button');
     pngItem.type = 'button';
     pngItem.className = 'giu-menu-item';
@@ -817,15 +812,12 @@
     htmlItem.type = 'button';
     htmlItem.className = 'giu-menu-item';
     htmlItem.textContent = 'Download .html';
-    exportMenu.appendChild(pngItem);
-    exportMenu.appendChild(htmlItem);
     const csvItem = document.createElement('button');
     csvItem.type = 'button';
     csvItem.className = 'giu-menu-item';
     csvItem.textContent = 'Download .csv';
-    if (CSV_FORMATS.has(format)) exportMenu.appendChild(csvItem);
 
-    const moreBtn = iconButton('more', 'More actions', 'More actions (code, edit, copy, reload)');
+    const moreBtn = iconButton('more', 'More actions', 'More actions (save, code, edit, reload)');
 
     const moreMenu = document.createElement('div');
     moreMenu.className = 'giu-menu giu-hidden';
@@ -852,13 +844,28 @@
     reloadBtn.className = 'giu-menu-item';
     reloadBtn.textContent = 'Reload';
 
+    // A figure shows only the ⋯ button, so its fullscreen is in the menu.
+    const fullscreenItem = document.createElement('button');
+    fullscreenItem.type = 'button';
+    fullscreenItem.className = 'giu-menu-item';
+    fullscreenItem.textContent = 'Fullscreen';
+
+    const collapseItem = document.createElement('button');
+    collapseItem.type = 'button';
+    collapseItem.className = 'giu-menu-item';
+    collapseItem.textContent = 'Collapse';
+
+    moreMenu.appendChild(fullscreenItem);
+    moreMenu.appendChild(pngItem);
+    moreMenu.appendChild(htmlItem);
+    if (CSV_FORMATS.has(format)) moreMenu.appendChild(csvItem);
     moreMenu.appendChild(toggleBtn);
     moreMenu.appendChild(editBtn);
     moreMenu.appendChild(copyCodeBtn);
     moreMenu.appendChild(reloadBtn);
+    moreMenu.appendChild(collapseItem);
 
     right.appendChild(fullscreenBtn);
-    right.appendChild(exportBtn);
     right.appendChild(moreBtn);
     right.appendChild(collapseBtn);
 
@@ -944,6 +951,7 @@
 
     let currentCode = code;
     let collapsed = false;
+    let exporting = false; // a PNG export is running
     let showingCode = false;
     let showingEditor = false;
     let loadTimeout = null;
@@ -999,7 +1007,7 @@
         !showingCode &&
         !showingEditor &&
         !wrapper.classList.contains('giu-in-modal') &&
-        !exportBtn.disabled &&
+        !exporting &&
         !htmlExportTimer &&
         !document.hidden
       );
@@ -1244,7 +1252,11 @@
     function placeUnder(menuEl) {
       return (r) => {
         menuEl.style.left = `${Math.max(8, Math.min(r.right - 176, window.innerWidth - 190))}px`;
-        if (window.innerHeight - r.bottom >= 150) {
+        const below = window.innerHeight - r.bottom;
+        const needed = menuEl.querySelectorAll('.giu-menu-item:not(.giu-hidden)').length * 36 + 20;
+        const under = below >= needed || below >= r.top;
+        menuEl.style.maxHeight = `${Math.max(120, (under ? below : r.top) - 14)}px`;
+        if (under) {
           menuEl.style.top = `${r.bottom + 6}px`;
           menuEl.style.bottom = 'auto';
         } else {
@@ -1254,7 +1266,16 @@
       };
     }
 
-    collapseBtn.addEventListener('click', () => setCollapsed(!collapsed));
+    collapseBtn.addEventListener('click', (e) => {
+      setCollapsed(!collapsed);
+      // The button is only there while collapsed: don't drop the keyboard's place.
+      if (e.detail === 0 && !collapsed) moreBtn.focus();
+    });
+    collapseItem.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeMenus();
+      setCollapsed(true);
+    });
     toggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       closeMenus();
@@ -1318,7 +1339,7 @@
       // A full re-send (not RELOAD) so the widget gets its latest saved progress.
       sendPayload();
     });
-    fullscreenBtn.addEventListener('click', () => {
+    function toggleFullscreen() {
       if (wrapper.classList.contains('giu-in-modal')) {
         closeFullscreenModal();
         return;
@@ -1337,10 +1358,21 @@
         fullscreenBtn.title = open ? 'Exit fullscreen (Esc)' : label;
         fullscreenBtn.setAttribute('aria-label', label);
       });
+    }
+    fullscreenBtn.addEventListener('click', toggleFullscreen);
+    fullscreenItem.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeMenus();
+      toggleFullscreen();
     });
 
-    attachMenu(exportBtn, exportMenu, 'Export', placeUnder(exportMenu));
-    attachMenu(moreBtn, moreMenu, 'More actions', placeUnder(moreMenu));
+    const placeMore = placeUnder(moreMenu);
+    attachMenu(moreBtn, moreMenu, 'More actions', (rect) => {
+      const inModal = wrapper.classList.contains('giu-in-modal');
+      fullscreenItem.classList.toggle('giu-hidden', inModal || !wrapper.classList.contains('giu-figure'));
+      collapseItem.classList.toggle('giu-hidden', inModal || collapsed);
+      placeMore(rect);
+    });
 
     // Saves the rendered widget (same template and theme as on screen). Falls back to the
     // source code if the widget never loaded or the sandbox doesn't answer.
@@ -1385,11 +1417,12 @@
         clearTimeout(exportTimer);
         exportTimer = null;
       }
-      exportBtn.disabled = false;
+      exporting = false;
+      pngItem.disabled = false;
       notice(label);
     }
     function triggerPngExport() {
-      if (exportBtn.disabled) return;
+      if (exporting) return;
       if (!renderedOnce || !bridgeReady || !iframe.contentWindow) {
         notice('Not ready yet');
         return;
@@ -1398,7 +1431,8 @@
       if (showingCode) {
         setShowingCode(false);
       }
-      exportBtn.disabled = true;
+      exporting = true;
+      pngItem.disabled = true;
       if (noticeTimer) clearTimeout(noticeTimer);
       statusText.textContent = 'Exporting…';
       exportTimer = setTimeout(() => finishExport('Export timed out'), 20000);
@@ -1477,9 +1511,6 @@
           clearTimeout(loadTimeout);
           loadTimeout = null;
         }
-        if (exportMenu.parentNode) {
-          exportMenu.parentNode.removeChild(exportMenu);
-        }
         if (moreMenu.parentNode) {
           moreMenu.parentNode.removeChild(moreMenu);
         }
@@ -1500,7 +1531,7 @@
           return;
         }
         if (msg.type === MESSAGE_TYPES.EXPORT_RESULT) {
-          if (!exportBtn.disabled) {
+          if (!exporting) {
             return; // stale or unrequested
           }
           if (msg.error) {

@@ -22,7 +22,7 @@ for (const [, selectors, body] of withoutKeyframes.matchAll(/([^{}]+)\{([^{}]*)\
   const decls = body.split(';').map((d) => d.trim()).filter(Boolean);
   const changed = decls.map((d) => toLight(d)).filter((d, i) => d !== decls[i]);
   if (!changed.length) continue;
-  const prefixed = sel.split(',').map((s) => `html.giu-theme-light ${s.trim()}`).join(',\n');
+  const prefixed = sel.split(/,(?![^(]*\))/).map((s) => `html.giu-theme-light ${s.trim()}`).join(',\n');
   rules.push(`${prefixed} {\n${changed.map((d) => `  ${d};`).join('\n')}\n}`);
 }
 

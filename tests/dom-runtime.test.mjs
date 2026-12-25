@@ -589,20 +589,20 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
       rec.iframe.contentWindow
     );
 
-    // Toolbar layout: Fullscreen, Export, ⋯ menu (Code, Edit, Copy, Reload) and Collapse.
+    // Toolbar layout: Fullscreen, the ⋯ menu with the rest, and an arrow shown while collapsed.
     // Icons only, so each needs a name.
     const btns = rec.wrapper.querySelectorAll('.giu-toolbar-right .giu-btn');
-    assert.deepEqual(btns.map((b) => b.getAttribute('aria-label')), ['Fullscreen', 'Export', 'More actions', 'Collapse widget']);
-    const [fullscreenBtn, , moreBtn, collapseBtn] = btns;
+    assert.deepEqual(btns.map((b) => b.getAttribute('aria-label')), ['Fullscreen', 'More actions', 'Collapse widget']);
+    const [fullscreenBtn, moreBtn, collapseBtn] = btns;
     assert.equal(rec.wrapper.dataset.giuState, 'ok');
     assert.equal(rec.wrapper.querySelector('.giu-status-text').textContent, '', 'quiet while all is well');
     assert.equal(M.widgetStats().ok, 1);
     assert.equal(moreBtn.getAttribute('aria-expanded'), 'false');
     moreBtn.click();
     assert.equal(moreBtn.getAttribute('aria-expanded'), 'true');
-    const menuItems = doc.body.querySelectorAll('.giu-menu:not(.giu-hidden) .giu-menu-item');
-    assert.deepEqual(menuItems.map((b) => b.textContent), ['Show code', 'Edit code', 'Copy code', 'Reload']);
-    const [toggleBtn, editBtn, , reloadBtn] = menuItems;
+    const menuItems = doc.body.querySelectorAll('.giu-menu:not(.giu-hidden) .giu-menu-item').filter((b) => !b.classList.contains('giu-hidden'));
+    assert.deepEqual(menuItems.map((b) => b.textContent), ['Save as PNG', 'Download .html', 'Download .csv', 'Show code', 'Edit code', 'Copy code', 'Reload', 'Collapse']);
+    const [, , , toggleBtn, editBtn, , reloadBtn, collapseItem] = menuItems;
 
     // Edit -> Apply sends updated payload
     editBtn.click();
@@ -628,7 +628,7 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
     editBtn.click();
 
     // Fullscreen modal open & Escape close
-    collapseBtn.click();
+    collapseItem.click();
     assert.equal(rec.wrapper.classList.contains('giu-collapsed'), true);
     assert.equal(collapseBtn.getAttribute('aria-label'), 'Expand widget');
     toggleBtn.click();
