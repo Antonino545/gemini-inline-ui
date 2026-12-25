@@ -374,20 +374,66 @@
     });
   }
 
-  /** Shows on the chip whether Auto-UI is on, off, or paused by a selected Gemini tool. */
-  function renderAutoChip(btn, enabled, pausedBy) {
+  // The preview waits for a pause in typing, or it would change with every word.
+  const PREVIEW_DELAY_MS = 300;
+  let previewTimer = null;
+  let previewKey = null; // what the bar shows now
+
+  /** Shows on the chip what Auto-UI will do with the message being written. */
+  function renderPreview() {
+    clearTimeout(previewTimer);
+    previewTimer = null;
+    const chip = cachedBar && cachedBar.querySelector('.giu-auto-chip');
     const intent = root.GeminiInlinePromptIntent;
-    const label = !enabled ? 'Auto-UI off' : pausedBy ? 'Auto-UI paused' : 'Auto-UI on';
+    if (!chip || !intent) return;
+    const tools = selectedTools();
+    previewKey = autoUiOn ? getComposerText(findComposerInput()) : '';
+    renderAutoChip(chip, autoUiOn, intent.blockingTool(tools), intent.preview(previewKey, tools));
+  }
+
+  /** Called on typing (`typed`) and on every scan, which must not cut the pause short. */
+  function schedulePreview(typed) {
+    if (!cachedBar) return;
+    if (!typed) {
+      const text = autoUiOn ? getComposerText(findComposerInput()) : '';
+      if (text === previewKey) return;
+      // Sent or cleared: nothing to wait for.
+      if (!text.trim()) {
+        renderPreview();
+        return;
+      }
+      if (previewTimer) return;
+    }
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(renderPreview, PREVIEW_DELAY_MS);
+  }
+
+  /**
+   * The chip says whether the message will get widgets, and its tooltip why. `result` is what
+   * `preview` returned: null while the message is empty.
+   */
+  function renderAutoChip(btn, enabled, pausedBy, result) {
+    let label = 'Widgets on';
+    let title = 'Gemini answers with widgets when they help. Quizzes, translations, emails, code and image requests are left alone';
+    if (!enabled) {
+      label = 'Widgets off';
+      title = 'Click to let Gemini answer with widgets when they help';
+    } else if (pausedBy) {
+      label = 'Widgets paused';
+      title = `Paused while ${root.GeminiInlinePromptIntent.toolName(pausedBy)} is selected, because it decides the form of the answer`;
+    } else if (result) {
+      if (!result.widgets) label = 'No widgets';
+      title = result.detail;
+    }
     if (btn.textContent !== label) btn.textContent = label;
-    btn.classList.toggle('giu-chip-active', enabled && !pausedBy);
+    if (btn.title !== title) btn.title = title;
+    btn.classList.toggle('giu-chip-active', label === 'Widgets on');
     btn.setAttribute('aria-pressed', String(enabled));
-    btn.title = enabled && pausedBy
-      ? `Paused while ${intent.toolName(pausedBy)} is selected, because it decides the form of the answer`
-      : 'Lets Gemini answer with widgets when they help. Quizzes, translations, emails, code and image requests are left alone';
   }
 
   let cachedBar = null;
   let lastAutoUiState = null;
+  let autoUiOn = false;
 
   // When Gemini re-creates its text box (a new chat, a reply starting) it can land above our bar,
   // which then sits under the text. Put the bar back on top.
@@ -406,8 +452,10 @@
     const intent = root.GeminiInlinePromptIntent;
     const pausedBy = enabled && nextAutoUi && intent ? intent.blockingTool(selectedTools()) : null;
     const nextState = `${nextAutoUi}|${pausedBy || ''}`;
+    autoUiOn = enabled && nextAutoUi;
     if (enabled && cachedBar && cachedBar.isConnected === true && lastAutoUiState === nextState) {
       keepBarAbove(cachedBar);
+      schedulePreview(false);
       return;
     }
 
@@ -426,8 +474,7 @@
       cachedBar = existing;
       keepBarAbove(existing);
       lastAutoUiState = nextState;
-      const autoBtn = existing.querySelector('.giu-auto-chip');
-      if (autoBtn) renderAutoChip(autoBtn, nextAutoUi, pausedBy);
+      renderPreview();
       return;
     }
 
@@ -453,7 +500,6 @@
     const autoBtn = document.createElement('button');
     autoBtn.type = 'button';
     autoBtn.className = 'giu-chip giu-auto-chip';
-    renderAutoChip(autoBtn, nextAutoUi, pausedBy);
     autoBtn.addEventListener('click', () => {
       if (onToggleAutoUi) onToggleAutoUi();
     });
@@ -475,6 +521,7 @@
     anchor.parentNode.insertBefore(bar, anchor);
     cachedBar = bar;
     lastAutoUiState = nextState;
+    renderPreview();
   }
 
   let routerInstalled = false;
@@ -501,6 +548,16 @@
         insertDirective(directive);
       }
     }
+
+    document.addEventListener(
+      'input',
+      (e) => {
+        if (!cachedBar || !cachedBar.isConnected) return;
+        const input = findComposerInput();
+        if (input && (e.target === input || input.contains(e.target))) schedulePreview(true);
+      },
+      true
+    );
 
     document.addEventListener(
       'keydown',

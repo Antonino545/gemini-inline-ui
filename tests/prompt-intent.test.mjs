@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { tokenize, decide, blockingTool, toolName } = require('../src/shared/prompt-intent.js');
+const { tokenize, decide, preview, blockingTool, toolName } = require('../src/shared/prompt-intent.js');
 
 test('tokenize: accents, contractions, punctuation and languages without spaces', () => {
   assert.deepEqual(tokenize("Perché l'attrito? Don't stop."), ['perche', 'l', 'attrito', '|', 'do', 'not', 'stop']);
@@ -41,7 +41,24 @@ const CASES = [
   ['text-task', 'Can you please translate this paragraph to French'],
   ['text-task', 'Puoi scrivere una email al professore di fisica'],
   ['code', 'Write a Python function that removes duplicate rows from a list'],
-  ['explicit', 'Compare these laptops @inline-ui please']
+  ['explicit', 'Compare these laptops @inline-ui please'],
+  // A word only counts in its role: a question about videos is not a request for one
+  ['default', 'How can I make a good video for my channel?'],
+  ['default', 'How should I prepare for a quiz night I am hosting for 30 people?'],
+  ['default', 'Prove that two lines are parallel'],
+  ['visual', 'No entiendo este gráfico, explícamelo'],
+  ['visual', 'I never understood tables of integrals, explain them'],
+  ['visual', 'ciao che fai mostralo visuale'],
+  ['visual', 'Write an essay about inflation with a chart of the last ten years'],
+  ['text-task', 'Write an email about our new dashboard and table prices'],
+  ['text-task', 'Translate "the table is broken" to Italian'],
+  ['text-task', 'Fix the grammar in this paragraph: me and him goes to school'],
+  ['code', 'Write a SQL query that joins two tables'],
+  ['command', 'Remind me to call mom at 6pm'],
+  ['default', 'Remind me how photosynthesis works'],
+  ['quick-fact', 'What does ubiquitous mean?'],
+  ['plain-text', 'Erkläre Rekursion ohne Diagramme'],
+  ['media', 'Crée une image de chat bleu']
 ];
 
 for (const [reason, text] of CASES) {
@@ -60,6 +77,38 @@ test('decide: a selected Gemini tool pauses Auto-UI, except Search', () => {
   assert.equal(decide(text, ['search']).apply, true);
   assert.equal(blockingTool(['search', 'canvas']), 'canvas');
   assert.equal(toolName('something_new'), 'the selected tool');
+});
+
+// `widgets` and `plain` are requests in six languages with the right answer for each. `known` are
+// wrong today: move one to its list when a change fixes it.
+test('decide: agrees with the prompt collection', () => {
+  const sets = JSON.parse(readFileSync(new URL('./fixtures/auto-ui-prompts.json', import.meta.url), 'utf8'));
+  const wrong = [
+    ...sets.widgets.filter((p) => !decide(p).apply),
+    ...sets.plain.filter((p) => decide(p).apply)
+  ].map((p) => `${decide(p).reason}: ${p}`);
+  assert.deepEqual(wrong, []);
+});
+
+test('decide: a request around pasted text counts, the pasted text does not', () => {
+  const pasted = 'The committee discussed the quiz, the chart and an image at length. '.repeat(30);
+  const filler = 'The committee met on Tuesday and discussed the budget at length. '.repeat(10);
+  assert.equal(decide(`${filler}${pasted}${filler}Compare the two proposals above`).reason, 'default');
+  assert.equal(decide('Translate this:\nThe chart shows a table of values').reason, 'text-task');
+});
+
+test('preview: says whether widgets are coming, and why, for every reason', () => {
+  assert.equal(preview('  '), null);
+  assert.deepEqual(preview('Quiz me on the French Revolution'), { widgets: false, detail: 'No widgets: Gemini has its own quizzes' });
+  assert.equal(preview('Compare these laptops', ['canvas']).detail, 'No widgets: Canvas is selected');
+  const samples = [...CASES.map(([, text]) => text), 'What does this do?\n```\nx = 1\n```'];
+  for (const text of samples) {
+    const { apply, reason } = decide(text);
+    const { widgets, detail } = preview(text);
+    assert.ok(detail, `${reason} has a text`);
+    assert.equal(widgets, apply || reason === 'explicit', text);
+    assert.equal(/^No widgets/.test(detail), !widgets, detail);
+  }
 });
 
 test('decide: agrees with the live test prompts', () => {

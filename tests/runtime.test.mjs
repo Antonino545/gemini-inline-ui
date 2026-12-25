@@ -218,6 +218,8 @@ test('protocol: RENDER_PAYLOAD savedState is optional but must be an object', ()
   assert.equal(P.validateMessage(msg('RENDER_PAYLOAD', base), 'w1').ok, true);
   assert.equal(P.validateMessage(msg('RENDER_PAYLOAD', { ...base, savedState: null }), 'w1').ok, true);
   assert.equal(P.validateMessage(msg('RENDER_PAYLOAD', { ...base, savedState: 'x' }), 'w1').ok, false);
+  assert.equal(P.validateMessage(msg('RENDER_PAYLOAD', { ...base, autoImages: true }), 'w1').ok, true);
+  assert.equal(P.validateMessage(msg('RENDER_PAYLOAD', { ...base, autoImages: 'yes' }), 'w1').ok, false);
 });
 
 test('protocol: EXPORT_RESULT only carries PNG data URLs or an error string', () => {

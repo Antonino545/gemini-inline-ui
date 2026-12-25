@@ -108,43 +108,37 @@ ${KATEX_HEAD}
       var spec = ${serialized};
       var root = document.getElementById('flow-root');
 
-      function isExternalUrl(url) {
-        return typeof url === 'string' && url.indexOf('https://') === 0;
-      }
-
-      var externalCount = 0;
-      if (isExternalUrl(spec.image)) externalCount += 1;
-      (spec.steps || []).forEach(function (st) {
-        if (isExternalUrl(st.image)) externalCount += 1;
-        (st.items || []).forEach(function (it) {
-          if (it && typeof it === 'object' && isExternalUrl(it.image)) externalCount += 1;
-        });
-      });
-
-      if (spec.title || externalCount >= 2) {
-        var headRow = document.createElement('div');
-        headRow.className = 'flow-head-row';
-        if (spec.title) {
-          var h = document.createElement('h2');
-          h.className = 'flow-title';
-          h.textContent = spec.title;
-          headRow.appendChild(h);
-        }
-        if (externalCount >= 2) {
-          var loadAllBtn = document.createElement('button');
-          loadAllBtn.type = 'button';
-          loadAllBtn.className = 'flow-load-all';
-          loadAllBtn.textContent = 'Load all images (' + externalCount + ')';
-          loadAllBtn.addEventListener('click', function () {
-            Array.prototype.slice.call(root.querySelectorAll('.giu-photo-btn')).forEach(function (btn) {
-              btn.click();
-            });
-            if (loadAllBtn.parentNode) loadAllBtn.parentNode.removeChild(loadAllBtn);
-          });
-          headRow.appendChild(loadAllBtn);
-        }
+      var headRow = document.createElement('div');
+      headRow.className = 'flow-head-row';
+      if (spec.title) {
+        var h = document.createElement('h2');
+        h.className = 'flow-title';
+        h.textContent = spec.title;
+        headRow.appendChild(h);
         root.appendChild(headRow);
       }
+
+      // One button for all the images waiting for a click, while there are two or more. One whose
+      // address looks wrong keeps its own button.
+      var WAITING = '.giu-photo-gate:not(.giu-photo-warn):not(.giu-photo-busy) .giu-photo-btn';
+      var loadAllBtn = document.createElement('button');
+      loadAllBtn.type = 'button';
+      loadAllBtn.className = 'flow-load-all';
+      loadAllBtn.addEventListener('click', function () {
+        Array.prototype.slice.call(root.querySelectorAll(WAITING)).forEach(function (btn) {
+          btn.click();
+        });
+      });
+      window.giuPhotosChanged = function () {
+        var count = root.querySelectorAll(WAITING).length;
+        if (count < 2) {
+          if (loadAllBtn.parentNode) loadAllBtn.parentNode.removeChild(loadAllBtn);
+          return;
+        }
+        loadAllBtn.textContent = 'Load all images (' + count + ')';
+        headRow.appendChild(loadAllBtn);
+        if (!headRow.parentNode) root.insertBefore(headRow, root.firstChild);
+      };
       if (spec.subtitle) {
         var sub = document.createElement('p');
         sub.className = 'flow-sub';
@@ -270,6 +264,7 @@ ${KATEX_HEAD}
         }
         root.appendChild(card);
       });
+      window.giuPhotosChanged();
       if (window.giuRenderMath) window.giuRenderMath(root);
     })();
   </script>

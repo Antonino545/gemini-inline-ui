@@ -184,6 +184,7 @@
     const theme = effectiveTheme();
     const paletteId = currentSettings.palette || 'violet';
     const fontId = currentSettings.font || 'sans';
+    if (mountMod.setAutoImages) mountMod.setAutoImages(currentSettings.autoImages);
     const appearanceKey = `${theme}|${paletteId}|${fontId}|${Boolean(currentSettings.widerChat)}`;
     // Still rewrite everything if the page dropped what we set (Gemini replacing <html>'s
     // style or class attribute); these reads don't force style or layout.

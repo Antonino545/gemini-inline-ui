@@ -68,7 +68,7 @@
   };
 
   // A photo, a map tile or a street route, fetched by the extension's bridge (this frame has no
-  // network). Resolves to null when there is none. Templates call it only after a click.
+  // network). Resolves to null when there is none. Templates call it with the autoImages setting on, or after a click.
   var lookups = {};
   var lastLookup = 0;
   window.giuLookup = function (kind, query) {
