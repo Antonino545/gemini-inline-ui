@@ -241,7 +241,7 @@
       ask: function (text) {
         if (window.giuInsert && text) {
           window.giuInsert(L.show(text));
-          toast('Added to the message box');
+          toast('Asking Gemini…');
         }
       },
       copy: function (text) { copyText(L.show(text)); },
@@ -1157,7 +1157,7 @@
         h('span', { class: 'ui-text muted' }, 'Part of this widget may not work: unknown ' + some.join(', ') + '.'),
         window.giuInsert ? h('button', { type: 'button', class: 'ui-btn plain', on: { click: function () {
           window.giuInsert('The `ui` block' + (spec.title ? ' "' + spec.title + '"' : '') + ' has mistakes: unknown ' + some.join(', ') + '. Use only what the inline-ui skill documents and send the whole corrected block.');
-          toast('Added to the message box');
+          toast('Asking Gemini…');
         } } }, 'Ask Gemini to fix it') : null
       ]);
     }

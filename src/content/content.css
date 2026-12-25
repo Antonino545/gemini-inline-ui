@@ -541,7 +541,7 @@
   color: #6ee7b7;
 }
 
-/* "Widgets on" and "No widgets" take the same room, so the other buttons stay still. */
+/* "Widgets on" and "Widgets off" take the same room, so the other buttons stay still. */
 .giu-auto-chip {
   min-width: 96px;
   text-align: center;

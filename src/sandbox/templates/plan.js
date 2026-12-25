@@ -859,11 +859,11 @@
     make('strong', '', nav, row.name).style.color = row.colour[1];
     const counts = [];
     const askOnClick = function (button, topic) {
-      button.title = 'Writes a request in the message box; you send it';
+      button.title = 'Asks Gemini for more about this';
       button.addEventListener('click', function () {
         window.giuAsk(topic, title);
         button.disabled = true;
-        button.textContent = 'Check the message box';
+        button.textContent = 'Asked Gemini';
       });
     };
     const meta = make('span', 'plan-left', nav);

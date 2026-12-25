@@ -374,66 +374,17 @@
     });
   }
 
-  // The preview waits for a pause in typing, or it would change with every word.
-  const PREVIEW_DELAY_MS = 300;
-  let previewTimer = null;
-  let previewKey = null; // what the bar shows now
-
-  /** Shows on the chip what Auto-UI will do with the message being written. */
-  function renderPreview() {
-    clearTimeout(previewTimer);
-    previewTimer = null;
-    const chip = cachedBar && cachedBar.querySelector('.giu-auto-chip');
-    const intent = root.GeminiInlinePromptIntent;
-    if (!chip || !intent) return;
-    const tools = selectedTools();
-    previewKey = autoUiOn ? getComposerText(findComposerInput()) : '';
-    renderAutoChip(chip, autoUiOn, intent.blockingTool(tools), intent.preview(previewKey, tools));
-  }
-
-  /** Called on typing (`typed`) and on every scan, which must not cut the pause short. */
-  function schedulePreview(typed) {
-    if (!cachedBar) return;
-    if (!typed) {
-      const text = autoUiOn ? getComposerText(findComposerInput()) : '';
-      if (text === previewKey) return;
-      // Sent or cleared: nothing to wait for.
-      if (!text.trim()) {
-        renderPreview();
-        return;
-      }
-      if (previewTimer) return;
-    }
-    clearTimeout(previewTimer);
-    previewTimer = setTimeout(renderPreview, PREVIEW_DELAY_MS);
-  }
-
-  /**
-   * The chip says whether the message will get widgets, and its tooltip why. `result` is what
-   * `preview` returned: null while the message is empty.
-   */
-  function renderAutoChip(btn, enabled, pausedBy, result) {
-    let label = 'Widgets on';
-    let title = 'Gemini answers with widgets when they help. Quizzes, translations, emails, code and image requests are left alone';
-    if (!enabled) {
-      label = 'Widgets off';
-      title = 'Click to let Gemini answer with widgets when they help';
-    } else if (pausedBy) {
-      label = 'Widgets paused';
-      title = `Paused while ${root.GeminiInlinePromptIntent.toolName(pausedBy)} is selected, because it decides the form of the answer`;
-    } else if (result) {
-      if (!result.widgets) label = 'No widgets';
-      title = result.detail;
-    }
-    if (btn.textContent !== label) btn.textContent = label;
-    if (btn.title !== title) btn.title = title;
-    btn.classList.toggle('giu-chip-active', label === 'Widgets on');
+  function renderAutoChip(btn, enabled) {
+    btn.textContent = enabled ? 'Widgets on' : 'Widgets off';
+    btn.title = enabled
+      ? 'Gemini may answer with widgets. Click to turn off. Nothing is added while a Gemini tool such as Canvas is selected'
+      : 'Click to let Gemini answer with widgets';
+    btn.classList.toggle('giu-chip-active', enabled);
     btn.setAttribute('aria-pressed', String(enabled));
   }
 
   let cachedBar = null;
   let lastAutoUiState = null;
-  let autoUiOn = false;
 
   // When Gemini re-creates its text box (a new chat, a reply starting) it can land above our bar,
   // which then sits under the text. Put the bar back on top.
@@ -449,13 +400,8 @@
 
   function syncPromptChips(enabled, autoUiEnabled, onToggleAutoUi) {
     const nextAutoUi = Boolean(autoUiEnabled);
-    const intent = root.GeminiInlinePromptIntent;
-    const pausedBy = enabled && nextAutoUi && intent ? intent.blockingTool(selectedTools()) : null;
-    const nextState = `${nextAutoUi}|${pausedBy || ''}`;
-    autoUiOn = enabled && nextAutoUi;
-    if (enabled && cachedBar && cachedBar.isConnected === true && lastAutoUiState === nextState) {
+    if (enabled && cachedBar && cachedBar.isConnected === true && lastAutoUiState === nextAutoUi) {
       keepBarAbove(cachedBar);
-      schedulePreview(false);
       return;
     }
 
@@ -473,8 +419,9 @@
     if (existing) {
       cachedBar = existing;
       keepBarAbove(existing);
-      lastAutoUiState = nextState;
-      renderPreview();
+      lastAutoUiState = nextAutoUi;
+      const chip = existing.querySelector('.giu-auto-chip');
+      if (chip) renderAutoChip(chip, nextAutoUi);
       return;
     }
 
@@ -500,6 +447,7 @@
     const autoBtn = document.createElement('button');
     autoBtn.type = 'button';
     autoBtn.className = 'giu-chip giu-auto-chip';
+    renderAutoChip(autoBtn, nextAutoUi);
     autoBtn.addEventListener('click', () => {
       if (onToggleAutoUi) onToggleAutoUi();
     });
@@ -520,8 +468,59 @@
 
     anchor.parentNode.insertBefore(bar, anchor);
     cachedBar = bar;
-    lastAutoUiState = nextState;
-    renderPreview();
+    lastAutoUiState = nextAutoUi;
+  }
+
+  const SEND_TRIES = 20;
+  const SEND_WAIT_MS = 100;
+  let readSettings = null;
+  let asking = false; // a double click asks once
+
+  const oneLine = (text) => text.replace(/\s+/g, ' ').trim(); // Gemini may re-space what we write
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  /** Gemini's Send button, or null while it is missing, disabled or an answer is being written. */
+  function readySendButton(input) {
+    const area = input.closest(S.COMPOSER_AREA);
+    if (!area || area.querySelector(S.STOP_BUTTON)) return null;
+    const btn = area.querySelector(S.SEND_BUTTON);
+    return btn && !btn.disabled && btn.getAttribute('aria-disabled') !== 'true' ? btn : null;
+  }
+
+  /**
+   * Asks a widget's question: writes it in the message box and sends it. It is only written, for
+   * the user to send, when no click came just before (a widget can't fake one: the browser says
+   * so) or when the user has a message or a file of their own there. Resolves to whether it was sent.
+   */
+  async function askGemini(text) {
+    if (asking) return true;
+    const input = findComposerInput();
+    if (!input) return false;
+    const clicked = Boolean(navigator.userActivation && navigator.userActivation.isActive);
+    const free = !getComposerText(input).trim() && !document.querySelector(S.ATTACHMENT_CHIP);
+    if (!insertDirective(text) || !clicked || !free) return false;
+    asking = true;
+    try {
+      // Added now and not by the router on send: Gemini reads its box a moment after a change,
+      // too late for a click made by code.
+      const protocol = root.GeminiInlineUIProtocol;
+      const settings = readSettings && readSettings();
+      const directive = settings && protocol.resolveAutoPromptDirective(text, settings, selectedTools());
+      if (directive) insertDirective(directive);
+      for (let i = 0; i < SEND_TRIES; i += 1) {
+        await wait(SEND_WAIT_MS);
+        if (!input.isConnected || !oneLine(getComposerText(input)).startsWith(oneLine(text))) return false; // the user changed it
+        const btn = readySendButton(input);
+        if (btn) {
+          btn.click();
+          await wait(SEND_WAIT_MS * 5);
+          return true;
+        }
+      }
+      return false;
+    } finally {
+      asking = false;
+    }
   }
 
   let routerInstalled = false;
@@ -529,6 +528,7 @@
   function installAutoRouter(getSettings) {
     if (routerInstalled) return;
     routerInstalled = true;
+    readSettings = getSettings;
 
     const protocol = root.GeminiInlineUIProtocol;
     if (!protocol || !protocol.resolveAutoPromptDirective) return;
@@ -548,16 +548,6 @@
         insertDirective(directive);
       }
     }
-
-    document.addEventListener(
-      'input',
-      (e) => {
-        if (!cachedBar || !cachedBar.isConnected) return;
-        const input = findComposerInput();
-        if (input && (e.target === input || input.contains(e.target))) schedulePreview(true);
-      },
-      true
-    );
 
     document.addEventListener(
       'keydown',
@@ -592,6 +582,7 @@
     CHIPS,
     chipDirective,
     insertIntoComposer: insertDirective,
+    askGemini,
     getComposerText,
     syncPromptChips,
     installAutoRouter

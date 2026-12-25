@@ -1519,15 +1519,16 @@
           return;
         }
         if (msg.type === MESSAGE_TYPES.INSERT_PROMPT) {
-          // Only our own templates ask for this; html widgets are Gemini's own code. The text is
-          // written in the message box for the user to read and send, never sent.
+          // Only our own templates may ask, after a click; html widgets are Gemini's own code.
           const chips = root.GeminiInlineUIChips;
           const text = format === 'ui' && msg.text
             ? msg.text.trim()
             : format === 'mermaid' && msg.topic ? protocol.planDetailPrompt(msg.topic, msg.plan) : '';
           if (text && chips) {
             closeFullscreenModal();
-            chips.insertIntoComposer(text);
+            chips.askGemini(text).then((sent) => {
+              if (!sent) notice('Added to the message box');
+            });
           }
           return;
         }
