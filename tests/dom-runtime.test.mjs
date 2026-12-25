@@ -1495,7 +1495,6 @@ test('prompt-chips.js: rebuilding the chips bar leaves no stale menus or extra l
 
     // The menus are opened by ui-mount.js, which also closes them on an outside click.
     delete require.cache[require.resolve('../src/content/ui-mount.js')];
-    require('../src/shared/prompt-intent.js');
     require('../src/content/ui-mount.js');
     delete require.cache[require.resolve('../src/content/prompt-chips.js')];
     require('../src/content/prompt-chips.js');
@@ -1514,17 +1513,6 @@ test('prompt-chips.js: rebuilding the chips bar leaves no stale menus or extra l
     assert.ok(doc.getElementById('giu-prompt-chips-bar'));
     assert.equal(chipsMenus(), 0, 'the old bar menu was removed');
 
-    // A Gemini tool picked in the composer pauses Auto-UI; the chip says so, then recovers.
-    const chipText = () => doc.querySelectorAll('.giu-chip').find((b) => /idgets/.test(b.textContent)).textContent;
-    const realQuery = doc.querySelectorAll;
-    const S = globalThis.GeminiInlineUISelectors;
-    const tool = { querySelector: () => ({ getAttribute: () => 'canvas' }) };
-    doc.querySelectorAll = (sel) => (sel === S.SELECTED_TOOL ? [tool] : realQuery.call(doc, sel));
-    C.syncPromptChips(true, true, () => {});
-    doc.querySelectorAll = realQuery;
-    assert.equal(chipText(), 'Widgets paused');
-    C.syncPromptChips(true, true, () => {});
-    assert.equal(chipText(), 'Widgets on');
     openInsertMenu();
     assert.equal(chipsMenus(), 1);
 
@@ -1687,58 +1675,92 @@ test('setStreamingBadge transitions status phases and slow animation class for l
   }
 });
 
-test('prompt-chips.js: shows whether widgets will be added while the user types', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+test('prompt-chips.js: the Widgets button is a plain on/off switch', () => {
   const { doc, win } = createMockDom();
   const prev = { document: globalThis.document, window: globalThis.window };
   globalThis.document = doc;
   globalThis.window = win;
   try {
     const composer = doc.createElement('rich-textarea');
-    const box = doc.createElement('textarea');
-    composer.appendChild(box);
+    composer.appendChild(doc.createElement('textarea'));
     const holder = doc.createElement('div');
     holder.appendChild(composer);
     doc.body.appendChild(holder);
     delete require.cache[require.resolve('../src/content/prompt-chips.js')];
     require('../src/content/prompt-chips.js');
     const C = globalThis.GeminiInlineUIChips;
-    C.syncPromptChips(true, true, () => {});
-    C.installAutoRouter(() => P.DEFAULT_SETTINGS);
+    let on = true;
+    const sync = () => C.syncPromptChips(true, on, () => { on = !on; sync(); });
+    sync();
 
     const chip = doc.querySelectorAll('.giu-auto-chip')[0];
-    const shown = () => [chip.textContent, chip.classList.contains('giu-chip-active')];
-    const type = (text) => {
-      box.value = text;
-      (doc.listeners.get('input') || []).forEach((fn) => (fn.handler || fn)({ target: box }));
-    };
-    assert.deepEqual(shown(), ['Widgets on', true], 'nothing to say about an empty message');
-
-    type('Quiz me on the French Revolution');
-    C.syncPromptChips(true, true, () => {}); // a scan while typing doesn't cut the pause short
-    t.mock.timers.tick(200);
-    assert.deepEqual(shown(), ['Widgets on', true]);
-    t.mock.timers.tick(100);
-    assert.deepEqual(shown(), ['No widgets', false]);
-    assert.equal(chip.title, 'No widgets: Gemini has its own quizzes');
-    assert.equal(chip.getAttribute('aria-pressed'), 'true', 'the switch itself is still on');
-
-    type('Compare electric and petrol cars');
-    t.mock.timers.tick(300);
-    assert.deepEqual(shown(), ['Widgets on', true]);
-    assert.equal(chip.title, 'Will add widgets where they help');
-
-    box.value = ''; // sent
-    C.syncPromptChips(true, true, () => {});
-    assert.deepEqual(shown(), ['Widgets on', true]);
-
-    type('Compare electric and petrol cars');
-    t.mock.timers.tick(300);
-    C.syncPromptChips(true, false, () => {});
-    assert.deepEqual(shown(), ['Widgets off', false], 'off, whatever the message');
+    const shown = () => [chip.textContent, chip.classList.contains('giu-chip-active'), chip.getAttribute('aria-pressed')];
+    assert.deepEqual(shown(), ['Widgets on', true, 'true']);
+    chip.click();
+    assert.deepEqual(shown(), ['Widgets off', false, 'false']);
+    chip.click();
+    assert.deepEqual(shown(), ['Widgets on', true, 'true']);
   } finally {
     globalThis.document = prev.document;
     globalThis.window = prev.window;
+  }
+});
+
+test('prompt-chips.js: askGemini sends a widget question only after a real click and in an empty box', async () => {
+  const { doc, win } = createMockDom();
+  const prev = { document: globalThis.document, window: globalThis.window };
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const activation = { isActive: true };
+  globalThis.document = doc;
+  globalThis.window = win;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userActivation: activation } });
+  try {
+    const area = doc.createElement('input-area-v2');
+    const holder = doc.createElement('div');
+    const composer = doc.createElement('rich-textarea');
+    const box = doc.createElement('textarea');
+    composer.appendChild(box);
+    holder.appendChild(composer);
+    area.appendChild(holder);
+    doc.body.appendChild(area);
+    const sent = [];
+    const send = doc.createElement('button');
+    send.addEventListener('click', () => { sent.push(box.value); box.value = ''; });
+    let streaming = false;
+    const S = globalThis.GeminiInlineUISelectors;
+    box.closest = (sel) => (sel === S.COMPOSER_AREA ? area : sel === S.COMPOSER_ANCHOR ? composer : null);
+    area.querySelector = (sel) => (sel === S.STOP_BUTTON ? (streaming ? {} : null) : sel === S.SEND_BUTTON && box.value ? send : null);
+
+    delete require.cache[require.resolve('../src/content/prompt-chips.js')];
+    require('../src/content/prompt-chips.js');
+    const C = globalThis.GeminiInlineUIChips;
+    const settings = { ...P.DEFAULT_SETTINGS };
+    C.installAutoRouter(() => settings);
+
+    // A double click asks once; with Auto-UI on the mention goes with it.
+    assert.deepEqual(await Promise.all([C.askGemini('Give me 3 ideas'), C.askGemini('Give me 3 ideas')]), [true, true]);
+    assert.deepEqual(sent, [`Give me 3 ideas\n\n${P.SKILL_MENTION}`]);
+    settings.autoUiPrompt = false;
+    assert.equal(await C.askGemini('More'), true);
+    assert.equal(sent[1], 'More');
+
+    // Written, but left to the user.
+    activation.isActive = false;
+    assert.equal(await C.askGemini('Sneaky'), false, 'no click');
+    assert.equal(box.value, 'Sneaky');
+    activation.isActive = true;
+    box.value = 'my draft';
+    assert.equal(await C.askGemini('More'), false, 'the user is writing');
+    assert.equal(box.value, 'my draft\n\nMore');
+    box.value = '';
+    streaming = true;
+    assert.equal(await C.askGemini('More'), false, 'an answer is being written');
+    assert.equal(box.value, 'More');
+    assert.equal(sent.length, 2);
+  } finally {
+    globalThis.document = prev.document;
+    globalThis.window = prev.window;
+    if (nav) Object.defineProperty(globalThis, 'navigator', nav); else delete globalThis.navigator;
   }
 });
 

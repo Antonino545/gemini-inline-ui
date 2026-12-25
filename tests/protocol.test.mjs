@@ -410,17 +410,22 @@ test('looksLikeStreamingInteractiveBlock: detects partial interactive blocks dur
   assert.equal(looksLikeStreamingInteractiveBlock('json', '[{"domanda":"Q1","scelte":["A","B"]'), 'quiz');
 });
 
-test('resolveAutoPromptDirective: on by default; inserts only @inline-ui without static intent directives', () => {
-  assert.equal(resolveAutoPromptDirective('Mostrami il grafico del moto armonico', DEFAULT_SETTINGS), protocol.SKILL_MENTION);
-  assert.equal(resolveAutoPromptDirective("Fammi un'analisi dei mercati globali", DEFAULT_SETTINGS), protocol.SKILL_MENTION);
-  assert.equal(resolveAutoPromptDirective('Fammi un quiz sui controlli automatici', DEFAULT_SETTINGS), null);
+test('resolveAutoPromptDirective: a plain switch, on by default', () => {
+  const off = { ...DEFAULT_SETTINGS, autoUiPrompt: false };
+  for (const text of ['Mostrami il grafico del moto armonico', 'Fammi un quiz sui controlli automatici', 'Ciao', 'Translate this to French: the chart']) {
+    assert.equal(resolveAutoPromptDirective(text, DEFAULT_SETTINGS), protocol.SKILL_MENTION, text);
+    assert.equal(resolveAutoPromptDirective(text, off), null, text);
+  }
+  assert.equal(resolveAutoPromptDirective('  ', DEFAULT_SETTINGS), null);
+  assert.equal(resolveAutoPromptDirective(undefined, DEFAULT_SETTINGS), null);
+  // Already asked for: never twice.
   assert.equal(resolveAutoPromptDirective("Fammi un'analisi dei mercati globali @inline-ui", DEFAULT_SETTINGS), null);
   assert.equal(resolveAutoPromptDirective("Fammi un'analisi dei mercati. Do not open Canvas.", DEFAULT_SETTINGS), null);
-  assert.equal(resolveAutoPromptDirective('Ciao', DEFAULT_SETTINGS), null);
-  assert.equal(resolveAutoPromptDirective('What is 2+2?', DEFAULT_SETTINGS), null);
-  assert.equal(resolveAutoPromptDirective("Fammi un'analisi dei mercati globali", { ...DEFAULT_SETTINGS, autoUiPrompt: false }), null);
-  assert.equal(resolveAutoPromptDirective('Organizza un viaggio di 5 giorni in Giappone', DEFAULT_SETTINGS), protocol.SKILL_MENTION);
-  assert.equal(resolveAutoPromptDirective('Dammi la ricetta della pasta alla carbonara', DEFAULT_SETTINGS), protocol.SKILL_MENTION);
+  // Canvas and the like decide the form of the answer; Search doesn't.
+  assert.equal(resolveAutoPromptDirective('Compare these laptops', DEFAULT_SETTINGS, ['search']), protocol.SKILL_MENTION);
+  for (const tool of ['canvas', 'deep_research', 'image_create', 'something_new']) {
+    assert.equal(resolveAutoPromptDirective('Compare these laptops', DEFAULT_SETTINGS, ['search', tool]), null, tool);
+  }
 });
 
 test('parsePlotSpec: validates function plots and Bode plots', () => {
@@ -628,15 +633,6 @@ test('INSERT_PROMPT carries short texts only, and the request is one line', () =
   const text = P.planDetailPrompt('Maths\n"1"', 'My plan');
   assert.ok(!/\n/.test(text));
   assert.match(text, /^Go deeper into "Maths 1" of the plan "My plan"/);
-});
-
-test('study-plan requests reach the Skill even when they mention exams or trips', () => {
-  const ask = (text) => P.resolveAutoPromptDirective(text, { ...P.DEFAULT_SETTINGS, autoUiPrompt: true });
-  for (const text of ['Make a study plan for my exam in January', 'Plan my days before the exam', 'Fammi un piano di studio per 3 esami, ho un viaggio a gennaio', P.planDetailPrompt('OP \u2013 Exam', 'My plan')]) {
-    assert.equal(ask(text), P.SKILL_MENTION, text);
-  }
-  assert.equal(ask('Please exam me on the French Revolution'), null);
-  assert.equal(ask('Fammi una verifica sul piano cartesiano'), null);
 });
 
 test('parseFlowSpec keeps bold labels and sub-points of items', () => {

@@ -45,8 +45,10 @@
     COMPOSER_MENTION: '[data-chip-raw-text]',
     COMPOSER_EXCLUDE: '.giu-widget, .giu-modal-overlay, user-query, model-response',
     COMPOSER_ANCHOR: 'rich-textarea',
+    // The whole composer. Its Send button exists only while there is text to send.
+    COMPOSER_AREA: 'input-area-v2',
     // The Gemini tool picked in the "+" menu (Canvas, Deep Research...). Its icon name is the same
-    // in every language; prompt-intent.js lists them.
+    // in every language.
     SELECTED_TOOL: 'input-area-v2 .selected-item-gem-button',
     TOOL_ICON: 'mat-icon[fonticon]',
     // One per file attached to the message being written.

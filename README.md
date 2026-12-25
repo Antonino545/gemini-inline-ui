@@ -69,7 +69,7 @@ A Chrome extension that turns parts of Gemini's answers into **interactive widge
 - **Keyboard and screen readers**: widgets can be used without a mouse, charts have a text description, and animations respect your system's reduced-motion setting.
 - **Status in the popup**: it tells you if the extension works in the open Gemini tab, or if Gemini changed its page, and copies diagnostics (no chat text) for a bug report.
 - **Zoom only when you mean it**: diagrams, graphs and mind maps zoom with **Ctrl/⌘ + scroll** or a trackpad pinch. A plain scroll keeps scrolling the chat.
-- **Compact Prompt Bar**: three small buttons above Gemini's message box: `Widgets on/off` (Auto-UI: adds `@inline-ui` when you send; while you type it shows *Widgets on* or *No widgets* for this message, and hovering tells why), `Insert` (*App*, *Tool*, *Chart*, *Dashboard*, *Diagram*, *Steps*, *Table*, *Trip*, *Recipe*, *Network*, *Plot*, *Algorithm*, *Flashcards*, *Formulas*; each writes a full request, for example *App* asks for a drawing you can control), and `Notebook` (`.ipynb` converter with *Explain*, *Audit*, and *Quiz* modes).
+- **Compact Prompt Bar**: three small buttons above Gemini's message box: `Widgets on/off` (Auto-UI: when on, adds `@inline-ui` to every message you send), `Insert` (*App*, *Tool*, *Chart*, *Dashboard*, *Diagram*, *Steps*, *Table*, *Trip*, *Recipe*, *Network*, *Plot*, *Algorithm*, *Flashcards*, *Formulas*; each writes a full request, for example *App* asks for a drawing you can control), and `Notebook` (`.ipynb` converter with *Explain*, *Audit*, and *Quiz* modes).
 
   <img src="docs/images/prompt-bar.png" alt="The prompt bar with its Insert menu open" width="420">
 
@@ -101,7 +101,7 @@ Gemini needs to know the compact formats, otherwise it answers with plain text o
 
 1. Open the shared Skill, signed in to Gemini: **[Add the `inline-ui` Skill](https://gemini.google.com/customize/skills/d/1s130QtTTFS6ZdAi5-YqvFYDlCYE1_l3v?usp=sharing)**.
 2. Add it to your account. Use this shared Skill rather than making your own copy: it is the version the extension is built and tested against.
-3. Leave **Widgets on** in the bar above Gemini's message box. When you send a message, the extension adds `@inline-ui` so Gemini uses the Skill. Quizzes, flashcards, translations, emails, plain code requests, image requests, short messages and messages asking for no charts are left alone. While you have a Gemini tool selected (Canvas, Deep Research, Create image, video or music, Guided Learning), the button says **Auto-UI paused** and it adds nothing. Search Google works together with it.
+3. Leave **Widgets on** in the bar above Gemini's message box. When you send a message, the extension adds `@inline-ui` so Gemini uses the Skill. It does so for every message: click the button to turn it off when you want a plain answer or a generated image. Nothing is added while a Gemini tool other than Search is selected (Canvas, Deep Research, Create image, video or music, Guided Learning).
 
 *No Skills in your account?* Create a Gem and paste the contents of [`gemini-skill/SKILL.md`](gemini-skill/SKILL.md) into its instructions.
 

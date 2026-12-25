@@ -57,12 +57,12 @@
     }
   };
 
-  // Plan widgets: ask the page to write a "go deeper" request in Gemini's message box.
+  // Plan widgets: ask Gemini to go deeper into a subject.
   window.giuAsk = function (topic, plan) {
     post({ type: 'INSERT_PROMPT', topic: String(topic || '').slice(0, 120), plan: String(plan || '').slice(0, 120) });
   };
 
-  // A \`ui\` button: write this text in Gemini's message box, for the user to send.
+  // A \`ui\` button: ask Gemini this. The page sends it only after a real click.
   window.giuInsert = function (text) {
     post({ type: 'INSERT_PROMPT', text: String(text || '').slice(0, 1000) });
   };

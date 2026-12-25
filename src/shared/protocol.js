@@ -39,7 +39,7 @@
     UPDATE_PAYLOAD: 'UPDATE_PAYLOAD',
     // Widget -> page: persist this widget's progress (quiz score, flashcard marks).
     STATE_SAVE: 'STATE_SAVE',
-    // Widget -> page: write a "go deeper" request for a plan subject in the message box (never sent).
+    // Widget -> page: ask Gemini something (a `ui` button's text, or a plan subject to go deeper into).
     INSERT_PROMPT: 'INSERT_PROMPT',
     // Widget -> bridge: a photo, map tile or street route the user asked to load. The bridge fetches
     // it (src/bridge/lookup.js), because widgets have no network; it never reaches the Gemini page.
@@ -1983,17 +1983,18 @@
     return null;
   }
 
+  // A message that already says how to answer: written by the user, the Insert menu or the notebook.
+  const EXPLICIT_REQUEST_RE = /@inline-ui\b|<!--\s*gemini-ui\s*-->|do not (?:generate an image|open canvas)/i;
+
   /**
-   * What Auto-UI appends to a message, or null. `tools` are the Gemini tools selected in the
-   * composer. The rules are in prompt-intent.js.
+   * What Auto-UI appends to a message, or null. It is a plain switch: on means every message.
+   * `tools` are the icon names of the Gemini tools selected in the composer: Search only finds
+   * facts, while the others (Canvas, Create image...) decide the form of the answer themselves.
    */
   function resolveAutoPromptDirective(userText, settings, tools) {
-    const cfg = settings || DEFAULT_SETTINGS;
-    const intent = globalThis.GeminiInlinePromptIntent ||
-      // eslint-disable-next-line no-undef -- Node only (tests); guarded by typeof
-      (typeof require === 'function' ? require('./prompt-intent.js') : null);
-    if (!cfg.autoUiPrompt || !intent) return null;
-    return intent.decide(userText, tools).apply ? SKILL_MENTION : null;
+    const text = typeof userText === 'string' ? userText.trim() : '';
+    if (!(settings || DEFAULT_SETTINGS).autoUiPrompt || !text || EXPLICIT_REQUEST_RE.test(text)) return null;
+    return (tools || []).every((tool) => tool === 'search') ? SKILL_MENTION : null;
   }
 
   const KIT_TITLE_RE = /giu\.app\(\s*\{\s*title\s*:\s*(?:'([^'\n]*)'|"([^"\n]*)")/;
