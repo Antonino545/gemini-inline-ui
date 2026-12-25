@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Gemini Inline Generative UI",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Turns Gemini's answers into interactive widgets in the chat: charts, diagrams, calculators, comparisons, checklists, maps and more.",
   "icons": {
     "16": "src/icons/icon16.png",
