@@ -104,12 +104,9 @@
   }
   .oi-btn:hover { background: #37393b; border-color: #4f46e5; }
   .oi-btn.active { background: rgba(139, 92, 246, 0.24); border-color: #8b5cf6; color: #ede9fe; }
-  .oi-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
-  .oi-kpi { padding-left: 10px; border-left: 2px solid #8b5cf6; }
-  .oi-kpi-lbl { font-size: 12px; color: #9aa0a6; }
-  .oi-kpi-val { font-size: 16px; font-weight: 700; color: #e3e3e3; margin-top: 2px; }
-  .oi-footer-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #37393b; }
-  .oi-fk-val { font-size: 16px; font-weight: 700; color: #34d399; margin-top: 2px; }
+  ${T.kpiPanelCss({ box: '.oi-kpis', cell: '.oi-kpi', label: '.oi-kpi-lbl', value: '.oi-kpi-val', sub: '.oi-kpi-sub', dot: '.oi-kpi-dot' })}
+  .oi-head + .oi-kpis { margin-bottom: 14px; }
+  .oi-footer-kpis { margin-top: 14px; }
   .oi-canvas-wrap { position: relative; width: 100%; min-width: 0; height: 340px; }
   .oi-canvas-wrap.split { height: auto; display: grid; gap: 14px; }
   .oi-panel { position: relative; width: 100%; min-width: 0; height: 100%; }
@@ -139,7 +136,7 @@ ${T.MORE_VIEWS_JS}
     <div class="oi-tbl-wrap" id="chart-table-wrap" style="display:none;">
       <table class="oi-tbl"><thead id="ct-head"></thead><tbody id="ct-body"></tbody></table>
     </div>
-    <div class="oi-footer-kpis" id="chart-footer-kpis" style="display:none;"></div>
+    <div class="oi-kpis oi-footer-kpis" id="chart-footer-kpis" style="display:none;"></div>
   </div>
   <script>
     (function () {
@@ -170,42 +167,32 @@ ${T.MORE_VIEWS_JS}
         subEl.style.display = 'none';
       }
 
-      if (Array.isArray(spec.kpis) && spec.kpis.length > 0) {
-        var kpisEl = document.getElementById('chart-kpis');
-        kpisEl.style.display = 'grid';
-        spec.kpis.forEach(function (k, idx) {
+      function drawKpis(id, list) {
+        if (!Array.isArray(list) || !list.length) return;
+        var el = document.getElementById(id);
+        el.style.display = 'grid';
+        list.forEach(function (k) {
           var box = document.createElement('div');
           box.className = 'oi-kpi';
-          box.style.borderLeftColor = k.color || PALETTE[idx % PALETTE.length];
           var lbl = document.createElement('div');
           lbl.className = 'oi-kpi-lbl';
-          lbl.textContent = k.label || '';
+          if (k.color) {
+            var dot = document.createElement('span');
+            dot.className = 'oi-kpi-dot';
+            dot.style.background = k.color;
+            lbl.appendChild(dot);
+          }
+          lbl.appendChild(document.createTextNode(k.label || ''));
           var val = document.createElement('div');
           val.className = 'oi-kpi-val';
           val.textContent = k.value !== undefined ? String(k.value) : '';
           box.appendChild(lbl);
           box.appendChild(val);
-          kpisEl.appendChild(box);
+          el.appendChild(box);
         });
       }
-
-      if (Array.isArray(spec.footerKpis) && spec.footerKpis.length > 0) {
-        var fkEl = document.getElementById('chart-footer-kpis');
-        fkEl.style.display = 'grid';
-        spec.footerKpis.forEach(function (k) {
-          var box = document.createElement('div');
-          var lbl = document.createElement('div');
-          lbl.className = 'oi-kpi-lbl';
-          lbl.textContent = k.label || '';
-          var val = document.createElement('div');
-          val.className = 'oi-fk-val';
-          if (k.color) val.style.color = k.color;
-          val.textContent = k.value !== undefined ? String(k.value) : '';
-          box.appendChild(lbl);
-          box.appendChild(val);
-          fkEl.appendChild(box);
-        });
-      }
+      drawKpis('chart-kpis', spec.kpis);
+      drawKpis('chart-footer-kpis', spec.footerKpis);
 
       // Years, months, dates or numbers in order: a line makes sense.
       function isSequence(labels) {

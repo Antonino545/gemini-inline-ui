@@ -35,10 +35,16 @@
     RENDER_OK: 'RENDER_OK',
     RENDER_ERROR: 'RENDER_ERROR',
     RELOAD: 'RELOAD',
+    // Page -> widget: the code of a `ui` widget that is already on screen, as Gemini writes on.
+    UPDATE_PAYLOAD: 'UPDATE_PAYLOAD',
     // Widget -> page: persist this widget's progress (quiz score, flashcard marks).
     STATE_SAVE: 'STATE_SAVE',
     // Widget -> page: write a "go deeper" request for a plan subject in the message box (never sent).
     INSERT_PROMPT: 'INSERT_PROMPT',
+    // Widget -> bridge: a photo, map tile or street route the user asked to load. The bridge fetches
+    // it (src/bridge/lookup.js), because widgets have no network; it never reaches the Gemini page.
+    LOOKUP: 'LOOKUP',
+    LOOKUP_RESULT: 'LOOKUP_RESULT',
     // Widget -> page: Escape was pressed inside the widget, where the page can't see keys.
     ESCAPE_PRESSED: 'ESCAPE_PRESSED',
     // Page -> widget: render the current widget to a PNG; widget answers with EXPORT_RESULT.
@@ -55,6 +61,27 @@
   const MAX_EXPORT_HTML_CHARS = 8 * 1024 * 1024;
 
   const MAX_STATE_BYTES = 64 * 1024;
+  const MAX_ASK_CHARS = 1000;
+  const MAX_LOOKUP_CHARS = 4 * 1024 * 1024;
+  // Only built-in templates may look things up: the code of other formats is Gemini's own.
+  const LOOKUP_FORMATS = Object.freeze(['ui', 'travel']);
+
+  // What may be asked of the network, checked at every hop: nothing here is a free address.
+  function validLookup(kind, query) {
+    const between = (v, a, b) => typeof v === 'number' && Number.isFinite(v) && v >= a && v <= b;
+    if (kind === 'photo') return typeof query === 'string' && query.trim().length > 0 && query.length <= 120;
+    if (kind === 'video') return typeof query === 'string' && /^[\w-]{11}$/.test(query);
+    if (!isPlainObject(query)) return false;
+    if (kind === 'tile') {
+      const { z, x, y } = query;
+      return [z, x, y].every(Number.isInteger) && between(z, 0, 19) && between(x, 0, 2 ** z - 1) && between(y, 0, 2 ** z - 1);
+    }
+    if (kind === 'route') {
+      return Array.isArray(query.points) && query.points.length >= 2 && query.points.length <= 25 &&
+        query.points.every((p) => Array.isArray(p) && p.length === 2 && between(p[0], -90, 90) && between(p[1], -180, 180));
+    }
+    return false;
+  }
   const MAX_PNG_DATA_URL_CHARS = 20 * 1024 * 1024;
 
   function isPlainObject(v) {
@@ -85,7 +112,8 @@
     'quiz',
     'schema',
     'travel',
-    'recipe'
+    'recipe',
+    'ui'
   ]);
 
   const CHART_TYPES = Object.freeze([
@@ -100,7 +128,7 @@
 
   const GRAPH_LAYOUTS = Object.freeze(['force', 'tree', 'dag']);
 
-  const MIN_HEIGHT = 120;
+  const MIN_HEIGHT = 40;
   const MAX_HEIGHT = 2400;
 
   const FONT_PRESETS = Object.freeze({
@@ -241,10 +269,10 @@
 
   // The Skill only decides how the answer looks: Gemini must still answer the question itself,
   // with its usual personal context and tools, and not talk about the Skill.
-  const SKILL_MENTION = '@inline-ui only for how to show the answer: answer my question as usual, with my personal context and your tools, and in the best form. When something is easier to see than to read, show it with the inline-ui code blocks (graph, diagram, trace, chart, html...): use them instead of ASCII drawings, generated images, Canvas or your own simulators.';
+  const SKILL_MENTION = '@inline-ui only for how to show the answer: answer my question as usual, with my personal context and your tools, but show more and write less: one or two short sentences, then an inline-ui code block that shows the idea, then the next idea. Every explanation, comparison or advice has at least two such blocks: ui for small figures, options side by side with photos, networks step by step, tools and maps; chart, table, graph, diagram, trace; html for custom drawings. Use them instead of ASCII drawings, generated images, Canvas or your own simulators.';
 
   const SAVED_INFO_PROMPT =
-    'These rules only decide how an answer looks: always answer the question itself, with personal context, memory and tools as usual, and never talk about these rules. Answer in the form that helps the user most: text, Markdown, code, a real photo from the web, or the inline widgets below, alone or combined; no widget is often right. First decide the one thing to show and the view that shows exactly that, custom-made if no standard one does; each number once. Never generate AI pictures, not even for recipes or trips. With technical data (an API response, a log, a route), pick the view for what the user must decide, keep real values and never compute new ones just to fill space. Use the widgets below instead of Canvas, your built-in chart/simulator widgets or drawings made of ASCII characters. Widgets are compact code blocks placed next to the text they explain: `metrics` (2-4 headline numbers, else `table`; {"kpis":[{"label","value","unit","color","sub" only if it is a real figure}],"bars":[{"label","value","max","unit","color"}]}; bars show progress towards a goal, `unit` ("%", "min") is shown after the number, and they are orange below 70% unless `color` is set, never use them for parts of a total or steps), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` (only a multi-day trip; a single route is a `table` or `flow`; {"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `diagram` (Mermaid code; never label the block `mermaid`), `markmap`, or `html` starting with <!-- gemini-ui --> for anything else interactive. In `html`, design the main visual yourself when the idea needs it (own SVG or canvas, motion, layout) and use ready parts only for the rest: `giu.app({title, inputs:[{id,label,min,max,step,value,unit}], compute(v){return {kpis:[{label,value,sub,color}], chart:{type,title,labels,datasets}, scene:{shapes:[{box:[x,y,w,h],label,color},{arrow:[x1,y1,x2,y2],label},{circle:[x,y,r]},{ground:y}]}, table:{columns,rows}, note}}})`; add `play:{id:"t",to:5}` for an animation or `steps:[{title,text,scene}]` for a step-by-step explanation. Never use Mermaid xychart-beta or pie: every bar, line or pie chart is a `chart` block. One unit per chart. Tables: items compared by short values, one value per cell, units in the header; formulas and derivations go in the text as $$...$$. Dated plans: a `diagram` block with a Mermaid gantt, with one comment line for colours by subject: `%% colors: Maths=blue, Rest=gray` (key = text in task or section names; same colour = same row, gray = rest), and what to do in each task: `%% topics: task name = topic; topic`. A subject with parts: `%% parts: OP = Theory; Applications; Exam` and tasks named `OP Theory - detail`. Study plans also explain each topic: objective, core ideas with an example, how to study it, usual mistakes, how to check it; order by prerequisites, include recall and mock exams, and replan from reported results. A second view of the same content must show something new. Text must agree with the widget. Leave quizzes/flashcards to Gemini\'s native UI.';
+    'These rules only decide how an answer looks: always answer the question itself, with personal context, memory and tools as usual, and never talk about these rules. Show more and write less: answer in one or two sentences, then for each idea a short sentence and the inline widget below that shows it, chosen for exactly that idea, custom-made if no standard one does; each number once. Only a quick fact, a text to write or a personal matter stays plain text. Never generate AI pictures, not even for recipes or trips. With technical data (an API response, a log, a route), pick the view for what the user must decide, keep real values and never compute new ones just to fill space. Use the widgets below instead of Canvas, your built-in chart/simulator widgets or drawings made of ASCII characters. Widgets are compact code blocks placed next to the text they explain: `metrics` (2-4 headline numbers, else `table`; {"kpis":[{"label","value","unit","color","sub" only if it is a real figure}],"bars":[{"label","value","max","unit","color"}]}; bars show progress towards a goal, `unit` ("%", "min") is shown after the number, and they are orange below 70% unless `color` is set, never use them for parts of a total or steps), `chart` ({"type":"pie|bar|line|area|doughnut|radar|scatter","title","labels":[],"datasets":[{"label","data":[]}]}), `plot` ({"title","functions":[{"expr":"sin(a*x)","label":"f(x)"}],"params":[{"name":"a","min":1,"max":5,"value":2}],"xRange":[-6,6],"derivative":true} or {"bode":{"zeros":[],"poles":[-1,-10],"gain":10}}), `trace` ({"title","complexity":"O(n)","code":["..."],"steps":[{"line":0,"array":[3,1,2],"pointers":{"i":0},"vars":{"x":3},"note":"..."}]}), `table` ({"title","columns":[],"rows":[[]]}), `flow` ({"title","steps":["...",{"loop":"...","items":["..."]}]}), `travel` (only a multi-day trip; a single route is a `table` or `flow`; {"title","destination","duration","budget","days":[{"day":1,"title","items":[{"time","title","type":"transport|stay|food|sight|activity","location","cost","note","lat","lng" (only if sure: adds a map),"photo":"exact name of a sight"}]}],"checklist":[]}), `recipe` ({"title","servings":4,"prepTime","cookTime","difficulty","ingredients":[{"name","amount":200,"unit":"g"}],"steps":[{"text","timerSec":480}],"tips":[]}), `schema`, `graph`, `diagram` (Mermaid code; never label the block `mermaid`), `markmap`, `ui` (small figures between the paragraphs of an explanation: {"ui":[{"type":"flow","items":[{"title":"A","text":"","color":"blue"},{"title":"B"}]}]}; or a tool made of ready components: calculators, planners, lists to edit, places on a map; {"title","state":{"amount":100,"tip":10},"computed":{"total":"amount * (1 + tip / 100)"},"ui":[{"type":"slider","label":"Tip","bind":"tip","min":0,"max":30,"unit":"%"},{"type":"kpis","items":[{"label":"Total","value":"{format(total, \'€\')}"}]}]}; components: col, row, grid, card, tabs, carousel, text, badge, list, kpis, layers (an architecture: {"layers":[{"title","text"},{"items":[{"title","text"}]}]}), rows (items with label, value), split (a total: value, items with label, value, color), compare (options with title, best, badge, photo, pros, cons, value), checklist (items with time, title, text), mosaic (photos: names of real places), meter, chart (kind, labels, values), table, slider, input, stepper, select, segmented, toggle, date, button (`do`: "tip = 0", "ask(\'...\')"), timer, map (markers with label, lat, lng; route), photo (query: name of one real thing); any may have "if" and "each"+"as"; expressions in {} are like JavaScript, with sum, count, round, format, payment, groupBy, append, remove, daysBetween), or `html` starting with <!-- gemini-ui --> for anything else interactive. In `html`, design the main visual yourself when the idea needs it (own SVG or canvas, motion, layout) and use ready parts only for the rest: `giu.app({title, inputs:[{id,label,min,max,step,value,unit}], compute(v){return {kpis:[{label,value,sub,color}], chart:{type,title,labels,datasets}, scene:{shapes:[{box:[x,y,w,h],label,color},{arrow:[x1,y1,x2,y2],label},{circle:[x,y,r]},{ground:y}]}, table:{columns,rows}, note}}})`; add `play:{id:"t",to:5}` for an animation or `steps:[{title,text,scene}]` for a step-by-step explanation. Never use Mermaid xychart-beta or pie: every bar, line or pie chart is a `chart` block. One unit per chart. Tables: items compared by short values, one value per cell, units in the header; formulas and derivations go in the text as $$...$$. Dated plans: a `diagram` block with a Mermaid gantt, with one comment line for colours by subject: `%% colors: Maths=blue, Rest=gray` (key = text in task or section names; same colour = same row, gray = rest), and what to do in each task: `%% topics: task name = topic; topic`. A subject with parts: `%% parts: OP = Theory; Applications; Exam` and tasks named `OP Theory - detail`. Study plans also explain each topic: objective, core ideas with an example, how to study it, usual mistakes, how to check it; order by prerequisites, include recall and mock exams, and replan from reported results. A second view of the same content must show something new. Text must agree with the widget. Leave quizzes/flashcards to Gemini\'s native UI.';
 
   const VALID_TYPE_SET = new Set(Object.values(MESSAGE_TYPES));
   const VALID_FORMAT_SET = new Set(SUPPORTED_FORMATS);
@@ -340,13 +368,37 @@
         }
         return { ok: true, value: data };
 
+      case MESSAGE_TYPES.UPDATE_PAYLOAD:
+        if (typeof data.code !== 'string' || data.code.length > MAX_UI_CHARS || typeof data.done !== 'boolean') {
+          return { ok: false, error: 'Invalid update' };
+        }
+        return { ok: true, value: data };
+
       case MESSAGE_TYPES.STATE_SAVE:
         if (!isPlainObject(data.state) || !jsonSizeOk(data.state, MAX_STATE_BYTES)) {
           return { ok: false, error: 'state must be a plain object under 64 KB' };
         }
         return { ok: true, value: data };
 
+      case MESSAGE_TYPES.LOOKUP:
+        if (!Number.isInteger(data.id) || !validLookup(data.kind, data.query)) {
+          return { ok: false, error: 'Unsupported lookup' };
+        }
+        return { ok: true, value: data };
+
+      case MESSAGE_TYPES.LOOKUP_RESULT:
+        if (!Number.isInteger(data.id) || (data.result !== null && !isPlainObject(data.result)) || !jsonSizeOk(data.result, MAX_LOOKUP_CHARS)) {
+          return { ok: false, error: 'Invalid lookup result' };
+        }
+        return { ok: true, value: data };
+
       case MESSAGE_TYPES.INSERT_PROMPT:
+        // A `ui` button sends the whole text; a plan sends its topic.
+        if (data.text !== undefined) {
+          return typeof data.text === 'string' && data.text.trim() && data.text.length <= MAX_ASK_CHARS
+            ? { ok: true, value: data }
+            : { ok: false, error: 'text must be a short string' };
+        }
         if (
           typeof data.topic !== 'string' || !data.topic.trim() || data.topic.length > 120 ||
           typeof data.plan !== 'string' || data.plan.length > 120
@@ -687,6 +739,13 @@
     if (lang === 'travel' || lang === 'itinerary') {
       return {
         format: 'travel',
+        mode: cfg.autoRender ? 'auto-render' : 'manual-button'
+      };
+    }
+
+    if (lang === 'ui' && /^\s*[[{]/.test(code)) {
+      return {
+        format: 'ui',
         mode: cfg.autoRender ? 'auto-render' : 'manual-button'
       };
     }
@@ -1597,6 +1656,14 @@
     };
   }
 
+  // {lat, lng} when both are real coordinates, else nothing.
+  function placeOf(it) {
+    const lat = Number(it.lat);
+    const lng = Number(it.lng);
+    const given = (v) => v !== undefined && v !== null && v !== '';
+    return given(it.lat) && given(it.lng) && Math.abs(lat) <= 85 && Math.abs(lng) <= 180 ? { lat, lng } : {};
+  }
+
   const TRAVEL_TYPES = new Set(['transport', 'stay', 'food', 'sight', 'activity']);
 
   function parseTravelSpec(codeText) {
@@ -1639,7 +1706,9 @@
               location: typeof it.location === 'string' ? it.location.trim() : '',
               cost: typeof it.cost === 'string' ? it.cost.trim() : '',
               note: typeof it.note === 'string' ? it.note.trim() : '',
-              image: sanitizeImageUrl(it.image)
+              image: sanitizeImageUrl(it.image),
+              photo: typeof it.photo === 'string' ? it.photo.trim().slice(0, 120) : '',
+              ...placeOf(it)
             };
           })
           .filter(Boolean);
@@ -1784,6 +1853,76 @@
     };
   }
 
+  const MAX_UI_CHARS = 300 * 1024;
+
+  // Composable widgets: { title, state, computed, ui: [components] }. Components and expressions are
+  // read by templates/ui.js, which skips what it doesn't know instead of failing.
+  // What can already be drawn of a `ui` block that Gemini is still writing: the JSON up to the last
+  // finished component, with its brackets closed. Null until there is one.
+  function partialUiCode(text) {
+    const src = String(text || '');
+    const start = src.indexOf('{');
+    if (start === -1) return null;
+    const open = []; // {end, at, key}: brackets not closed yet, where they start, under which key
+    let key = '';
+    let last = '';
+    let cut = -1;
+    let stack = null;
+    // A list of components may be cut anywhere between two of them; anything else must be whole.
+    const holdsParts = () => open.every((b, i) => b.end === ']' ? /^(?:ui|items|children|content|tabs|steps)$/.test(b.key) : i === 0 || open[i - 1].end === ']') &&
+      open.some((b) => b.key === 'ui');
+    for (let i = start; i < src.length; i += 1) {
+      const c = src[i];
+      if (c === '"') {
+        let j = i + 1;
+        while (j < src.length && src[j] !== '"') j += src[j] === '\\' ? 2 : 1;
+        if (j >= src.length) break;
+        last = src.slice(i + 1, j);
+        i = j;
+      } else if (c === ':') key = last;
+      else if (c === '{' || c === '[') {
+        open.push({ end: c === '{' ? '}' : ']', key });
+        key = '';
+      } else if (c === '}' || c === ']') {
+        if (!open.length || open.pop().end !== c) return null;
+        if (!open.length) return src.slice(start, i + 1);
+      } else continue;
+      // Just after a component (or a line of text) in a list.
+      if ((c === '}' || c === '"') && open.length && open[open.length - 1].end === ']' && holdsParts()) {
+        cut = i + 1;
+        stack = open.map((b) => b.end);
+      }
+    }
+    return cut === -1 ? null : src.slice(start, cut) + stack.reverse().join('');
+  }
+
+  function parseUiSpec(codeText) {
+    if (typeof codeText !== 'string' || codeText.trim().length === 0) {
+      return { ok: false, error: 'UI payload is empty' };
+    }
+    if (codeText.length > MAX_UI_CHARS) return { ok: false, error: 'UI payload is too large' };
+    let parsed;
+    try {
+      parsed = readJson(codeText, 'ui');
+    } catch (err) {
+      return { ok: false, error: `Invalid ui JSON: ${err && err.message ? err.message : 'parse error'}` };
+    }
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.ui) || parsed.ui.length === 0) {
+      return { ok: false, error: 'UI JSON must include a non-empty "ui" list of components' };
+    }
+    const plain = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+    return {
+      ok: true,
+      spec: {
+        title: typeof parsed.title === 'string' ? parsed.title.trim() : '',
+        subtitle: typeof parsed.subtitle === 'string' ? parsed.subtitle.trim() : '',
+        state: plain(parsed.state),
+        computed: plain(parsed.computed),
+        ui: parsed.ui.filter((c) => typeof c === 'string' || (c && typeof c === 'object'))
+      }
+    };
+  }
+
   function looksLikeStreamingInteractiveBlock(languageLabel, codeText) {
     const lang = typeof languageLabel === 'string' ? languageLabel.trim().toLowerCase() : '';
     const code = typeof codeText === 'string' ? codeText : '';
@@ -1801,6 +1940,7 @@
     if (GENERIC_CODE_LANGS.has(lang) && looksLikeMarkdownTableStart(trimmed)) return 'table';
 
     const head = trimmed.slice(0, 2000);
+    if (/^\s*[[{]/.test(head) && (lang === 'ui' || /^\s*\{[\s\S]*"ui"\s*:\s*[[{]/.test(head))) return 'ui';
     if (/^\s*\{[\s\S]*"(tables|tabelle|entities|entita)"\s*:/i.test(head)) return 'schema';
     if (/^\s*\{[\s\S]*"(functions|bode)"\s*:/i.test(head)) return 'plot';
     if (/^\s*\{[\s\S]*"(pointers|stack|queue|complexity)"\s*:/i.test(head)) return 'trace';
@@ -1833,7 +1973,7 @@
   const KIT_TITLE_RE = /giu\.app\(\s*\{\s*title\s*:\s*(?:'([^'\n]*)'|"([^"\n]*)")/;
   const TITLE_PARSERS = {
     chart: parseChartSpec, graph: parseGraphSpec, table: parseTableSpec, flow: parseFlowSpec, metrics: parseMetricsSpec,
-    quiz: parseQuizSpec, schema: parseSchemaSpec, plot: parsePlotSpec, trace: parseTraceSpec, travel: parseTravelSpec, recipe: parseRecipeSpec
+    quiz: parseQuizSpec, schema: parseSchemaSpec, plot: parsePlotSpec, trace: parseTraceSpec, travel: parseTravelSpec, recipe: parseRecipeSpec, ui: parseUiSpec
   };
 
   /**
@@ -1858,6 +1998,12 @@
     const text = raw.replace(/\s+/g, ' ').trim().slice(0, 120);
     const math = /\$[^$]+\$|\\[a-z]+/i.test(text);
     return { text: math ? '' : text, math, ownTitle: !math && (format !== 'html' || KIT_TITLE_RE.test(src)) };
+  }
+
+  /** A `ui` block with nothing to press or change: a small picture inside an explanation. */
+  function isFigure(format, code) {
+    return format === 'ui' && !/["']?\b(?:bind|do|state|tabs|route|markers|detail|copy)["']?\s*:/.test(String(code || '')) &&
+      !/["'](?:slider|input|textarea|select|segmented|stepper|counter|quantity|numberstepper|toggle|date|form|button|flip|timer|chess|checklist|checks|todos?|todolist|tasks|tasklist|cookingtimeline|explore|explorer|exploded|explodedview|anatomy|partsexplorer|more|popover|video|html)["']/i.test(String(code || ''));
   }
 
   // ---------- CSV export ----------
@@ -1924,6 +2070,7 @@
     KIT_CALL_RE,
     SKILL_MENTION,
     widgetTitle,
+    isFigure,
     SAVED_INFO_PROMPT,
     isAllowedHostOrigin,
     clampHeight,
@@ -1944,6 +2091,10 @@
     parseTraceSpec,
     parseTravelSpec,
     parseRecipeSpec,
+    parseUiSpec,
+    partialUiCode,
+    LOOKUP_FORMATS,
+    validLookup,
     looksLikeStreamingInteractiveBlock,
     isMermaidChart,
     buildCsvExport,

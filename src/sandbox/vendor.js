@@ -27,7 +27,8 @@
     { file: 'katex.min.css', url: `${CDN}katex@0.16.11/dist/katex.min.css`, also: /\/katex@0\.16(?:\.\d+)?\/dist\/katex(?:\.min)?\.css$|\/ajax\/libs\/KaTeX\/0\.16[\d.]*\/katex(?:\.min)?\.css$/i },
     { file: 'markmap-lib.js', url: `${CDN}markmap-lib@0.17.2/dist/browser/index.iife.js` },
     { file: 'markmap-view.js', url: `${CDN}markmap-view@0.17.2/dist/browser/index.js` },
-    { file: 'html-to-image.js', url: `${CDN}html-to-image@1.11.13/dist/html-to-image.js` }
+    { file: 'html-to-image.js', url: `${CDN}html-to-image@1.11.13/dist/html-to-image.js` },
+    { file: 'lucide.min.js', url: `${CDN}lucide@0.562.0/dist/umd/lucide.min.js`, also: /\/lucide@0\.\d+(?:\.\d+)?\/dist\/umd\/lucide(?:\.min)?\.js$/i }
   ];
 
   function findLib(url) {

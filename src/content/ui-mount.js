@@ -27,7 +27,8 @@
     plot: 'Math & Bode Plot',
     trace: 'Algorithm Trace',
     travel: 'Travel Itinerary',
-    recipe: 'Recipe Card'
+    recipe: 'Recipe Card',
+    ui: 'Interactive Tool'
   };
 
   // Covers bridge load -> sandbox render on a slow machine (mermaid is ~3.5 MB to parse).
@@ -55,7 +56,8 @@
     quiz: 320,
     flashcards: 300,
     travel: 420,
-    recipe: 400
+    recipe: 400,
+    ui: 420
   };
   const DEFAULT_IFRAME_HEIGHT = 320;
 
@@ -65,10 +67,10 @@
 
   const FRAME_SHADOW_CSS = [
     ':host { display: block; position: relative; }',
-    'iframe { width: 100%; min-height: 160px; height: var(--giu-frame-h, 320px); border: 0; display: block; background: #131314; color-scheme: dark; transition: height 150ms ease; }',
-    '.giu-frozen-img { width: 100%; display: block; object-fit: cover; object-position: top left; border: 0; background: #131314; }',
+    'iframe { width: 100%; min-height: 160px; height: var(--giu-frame-h, 320px); border: 0; display: block; background: transparent; color-scheme: dark; transition: height 150ms ease; }',
+    ':host-context(.giu-figure) iframe { min-height: 40px; }',
+    '.giu-frozen-img { width: 100%; display: block; object-fit: cover; object-position: top left; border: 0; }',
     '.giu-frozen-img.giu-frozen-overlay { position: absolute; inset: 0; height: 100%; z-index: 1; pointer-events: none; }',
-    ':host-context(html.giu-theme-light) iframe, :host-context(html.giu-theme-light) .giu-frozen-img { background: #ffffff; }',
     // Same scheme as the pages inside (host.js, sandbox.js), or Chrome paints an opaque canvas.
     ':host-context(html.giu-theme-light) iframe { color-scheme: light; }',
     '.giu-away { box-sizing: border-box; min-height: 160px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; font: 13px/1.5 var(--giu-font, system-ui, sans-serif); color: #c4c7c5; }',
@@ -550,7 +552,35 @@
     return `${base} \u00b7 ~${tokens.toLocaleString()} tokens`;
   }
 
-  function setStreamingBadge(blockRoot, isStreaming, format, charCount) {
+  // `ui` widgets appear while Gemini writes them: block -> widget record.
+  const growing = new WeakMap();
+  function growWidget(blockRoot, isStreaming, format, code) {
+    const live = growing.get(blockRoot);
+    if (live && !live.wrapper.isConnected) growing.delete(blockRoot);
+    else if (live) {
+      if (isStreaming && format === 'ui') live.grow(code);
+      else if (!isStreaming && !format) {
+        // It turned out not to be a widget.
+        growing.delete(blockRoot);
+        live.dispose();
+        activeWidgets.delete(live.instanceId);
+        live.wrapper.remove();
+        delete blockRoot.dataset.giuMounted;
+        blockRoot.classList.remove('giu-hidden-code');
+      }
+      return true;
+    }
+    if (!isStreaming || format !== 'ui' || !code || blockRoot.dataset.giuMounted === '1') return false;
+    const part = protocol.partialUiCode(code);
+    if (!part || !protocol.parseUiSpec(part).ok) return false;
+    setStreamingBadge(blockRoot, false, 'ui');
+    const record = mountWidget({ blockRoot, format: 'ui', code: part, streaming: true });
+    if (record) growing.set(blockRoot, record);
+    return Boolean(record);
+  }
+
+  function setStreamingBadge(blockRoot, isStreaming, format, charCount, code) {
+    if (growWidget(blockRoot, isStreaming, format, code)) return;
     const existing = streamingCards.get(blockRoot);
 
     if (!isStreaming) {
@@ -709,6 +739,14 @@
 
   function mountWidget(options) {
     const { blockRoot, format, code, buildBridgeUrl } = options;
+    const live = blockRoot && growing.get(blockRoot);
+    if (live) {
+      growing.delete(blockRoot);
+      if (live.wrapper.isConnected && format === 'ui') {
+        live.finish(code);
+        return live;
+      }
+    }
     if (!blockRoot || (blockRoot.dataset.giuMounted === '1' && !resetIfStale(blockRoot))) {
       return null;
     }
@@ -727,7 +765,12 @@
     let title = '';
     function showTitle(source) {
       const P = root.GeminiInlineUIProtocol;
-      title = (P && P.widgetTitle && P.widgetTitle(format, source).text) || FORMAT_LABELS[format] || 'Interactive UI';
+      const own = (P && P.widgetTitle && P.widgetTitle(format, source).text) || '';
+      title = own || FORMAT_LABELS[format] || 'Interactive UI';
+      // An untitled `ui` widget has its headings inside: a generic name above them says nothing.
+      const figure = Boolean(P && P.isFigure && P.isFigure(format, source)) || (format === 'ui' && !own);
+      wrapper.classList.toggle('giu-figure', figure);
+      wrapper.classList.toggle('giu-untitled', figure && !own);
       badge.textContent = title;
       badge.title = title;
       wrapper.setAttribute('aria-label', title);
@@ -868,7 +911,7 @@
     iframe.setAttribute('title', `Gemini Inline UI (${format})`);
     iframe.setAttribute('loading', 'lazy');
     iframe.src = bridgeUrl;
-    iframe.style.setProperty('--giu-frame-h', `${iframeHeight(format)}px`);
+    iframe.style.setProperty('--giu-frame-h', `${wrapper.classList.contains('giu-figure') ? 200 : iframeHeight(format)}px`);
 
     // The frame lives in a closed shadow root: something on gemini.google.com strips iframes
     // it finds in the page (observed live: every widget frame removed at once, the widget
@@ -904,7 +947,7 @@
     let loadTimeout = null;
     let bridgeReady = false;
     let renderedOnce = false;
-    let lastHeight = iframeHeight(format);
+    let lastHeight = wrapper.classList.contains('giu-figure') ? 200 : iframeHeight(format);
     let awayTimer = null; // waiting to put back a frame the page removed
     let isOffscreen = false;
     let frozen = false;
@@ -917,7 +960,8 @@
     let renderedPalette = null;
     let renderedFont = null;
     const progressStore = root.GeminiInlineProgressStore;
-    const progressKey = progressStore ? progressStore.widgetKey(format, currentCode) : null;
+    let streaming = Boolean(options.streaming);
+    let progressKey = progressStore && !streaming ? progressStore.widgetKey(format, currentCode) : null;
 
     let loading = true;
     // Set when a failed render revealed the original code on its own (see showError).
@@ -946,6 +990,7 @@
       return (
         renderedOnce &&
         bridgeReady &&
+        !streaming &&
         !frozen &&
         wrapper.isConnected &&
         !collapsed &&
@@ -1187,7 +1232,8 @@
         theme: renderedTheme,
         palette: renderedPalette,
         font: renderedFont,
-        savedState
+        savedState,
+        streaming
       });
       iframe.contentWindow.postMessage(msg, '*');
     }
@@ -1365,7 +1411,42 @@
       triggerPngExport();
     });
 
+    let growTimer = null;
+    function sendUpdate(done) {
+      if (growTimer) clearTimeout(growTimer);
+      growTimer = null;
+      // Before the bridge is ready there is nothing to update: sendPayload sends the latest code.
+      if (bridgeReady && iframe.contentWindow) {
+        iframe.contentWindow.postMessage(createMessage(MESSAGE_TYPES.UPDATE_PAYLOAD, { instanceId, code: currentCode, done }), '*');
+      }
+    }
     const widgetRecord = {
+      grow(text) {
+        const part = protocol.partialUiCode(text);
+        if (!part || part === currentCode || !protocol.parseUiSpec(part).ok) return;
+        currentCode = part;
+        if (!growTimer) {
+          growTimer = setTimeout(() => {
+            showTitle(currentCode);
+            if (wrapper.dataset.giuState === 'ok') statusText.textContent = 'Writing…';
+            sendUpdate(false);
+          }, 200);
+        }
+      },
+      async finish(text) {
+        streaming = false;
+        currentCode = text;
+        progressKey = progressStore ? progressStore.widgetKey(format, text) : null;
+        showTitle(text);
+        if (wrapper.dataset.giuState === 'ok') setStatus('ok');
+        const saved = progressKey ? await progressStore.load(progressKey) : null;
+        // Saved progress, or a block that can't be read: draw it again from the start.
+        if (bridgeReady && (saved || !protocol.parseUiSpec(text).ok)) {
+          if (growTimer) clearTimeout(growTimer);
+          growTimer = null;
+          sendPayload();
+        } else sendUpdate(true);
+      },
       instanceId,
       format,
       iframe,
@@ -1435,11 +1516,15 @@
           return;
         }
         if (msg.type === MESSAGE_TYPES.INSERT_PROMPT) {
-          // Only our plan template asks for this; html widgets are Gemini's own code.
+          // Only our own templates ask for this; html widgets are Gemini's own code. The text is
+          // written in the message box for the user to read and send, never sent.
           const chips = root.GeminiInlineUIChips;
-          if (format === 'mermaid' && chips) {
+          const text = format === 'ui' && msg.text
+            ? msg.text.trim()
+            : format === 'mermaid' && msg.topic ? protocol.planDetailPrompt(msg.topic, msg.plan) : '';
+          if (text && chips) {
             closeFullscreenModal();
-            chips.insertIntoComposer(protocol.planDetailPrompt(msg.topic, msg.plan));
+            chips.insertIntoComposer(text);
           }
           return;
         }

@@ -49,8 +49,8 @@
     font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.5;
     padding: 2px 6px; border-radius: 4px; white-space: pre; color: #c4c7c5;
   }
-  .tr-code-line.active { background: rgba(139, 92, 246, 0.24); color: #ede9fe; border-left: 2px solid #8b5cf6; }
-  .tr-array { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; padding-top: 18px; }
+  .tr-code-line.active { background: rgba(139, 92, 246, 0.24); color: #ede9fe; }
+  .tr-array { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; justify-content: center; padding-top: 18px; }
   .tr-cell-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; }
   .tr-ptr {
     font-size: 12px; font-weight: 700; font-family: ui-monospace, monospace;

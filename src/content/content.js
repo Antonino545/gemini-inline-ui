@@ -261,8 +261,8 @@
     getSettings: () => currentSettings,
     onRunOnBlock: (blockRoot, parts) => mountMod.mountRepaired(blockRoot, parts),
     isUiAlive: (blockRoot) => (mountMod.hasLiveUi ? mountMod.hasLiveUi(blockRoot) : true),
-    onStreamingState(blockRoot, isStreaming, format, charCount) {
-      mountMod.setStreamingBadge(blockRoot, isStreaming, format, charCount);
+    onStreamingState(blockRoot, isStreaming, format, charCount, code) {
+      mountMod.setStreamingBadge(blockRoot, isStreaming, format, charCount, code);
     },
     onBlockReady(info) {
       if (info.mode === 'auto-render' || currentSettings.autoConvertAll) {

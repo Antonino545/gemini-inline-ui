@@ -63,7 +63,8 @@
   .flow-step-title { font-size: 14px; font-weight: 600; color: #e3e3e3; overflow-wrap: anywhere; }
   .flow-step-desc { font-size: 13px; line-height: 1.55; color: #9aa0a6; margin-top: 4px; overflow-wrap: anywhere; }
   .flow-step-photo { margin-top: 8px; text-align: left; }
-  .flow-arrow { padding-left: 16px; color: #9aa0a6; font-size: 13px; line-height: 1; user-select: none; }
+  .flow-shell.short .flow-step { text-align: center; }
+  .flow-arrow { text-align: center; color: #9aa0a6; font-size: 13px; line-height: 1; user-select: none; }
   .flow-loop, .flow-group {
     background: transparent;
     border: 1px solid #37393b;
@@ -74,26 +75,13 @@
     display: inline-block;
     font-size: 12px;
     font-weight: 600;
-    color: #38bdf8;
-    background: rgba(56, 189, 248, 0.14);
-    border: 1px solid rgba(56, 189, 248, 0.28);
-    border-radius: 8px;
-    padding: 2px 8px;
-    margin-bottom: 10px;
+    color: #c4c7c5;
+    background: #282a2c;
+    border-radius: 999px;
+    padding: 3px 10px;
+    margin-bottom: 12px;
   }
-  .group-badge {
-    color: #c4b5fd;
-    background: rgba(139, 92, 246, 0.14);
-    border-color: rgba(139, 92, 246, 0.28);
-  }
-  .loop-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    border-left: 1px solid #37393b;
-    margin-left: 8px;
-    padding-left: 14px;
-  }
+  .loop-list { display: flex; flex-direction: column; gap: 10px; padding-left: 24px; }
   .loop-item { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.55; color: #e3e3e3; position: relative; }
   .loop-item b { color: #e3e3e3; }
   .loop-sub { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: #c4c7c5; }
@@ -103,12 +91,9 @@
   .flow-item-photo .giu-photo-img { max-height: 170px; }
   .loop-num {
     position: absolute;
-    left: -21px;
-    background: #1b1c1d;
+    left: -24px;
     color: #9aa0a6;
-    font-size: 12px;
-    font-family: ui-monospace, monospace;
-    padding: 1px 4px;
+    font-variant-numeric: tabular-nums;
   }
   ${PHOTO_BANNER_CSS}
 </style>
@@ -234,6 +219,8 @@ ${KATEX_HEAD}
         box.appendChild(list);
       }
 
+      // Steps that are only a few words read best in the middle, under the arrows.
+      if (spec.steps.every(function (s) { return s.kind !== 'loop' && s.kind !== 'group' && !s.desc && !s.image; })) root.classList.add('short');
       spec.steps.forEach(function (step, idx) {
         if (idx > 0) {
           var arr = document.createElement('div');
