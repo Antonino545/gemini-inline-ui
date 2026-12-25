@@ -1014,6 +1014,56 @@ test('base.js PHOTO_BANNER_JS: a Wikipedia photo takes the place of an image fro
   }
 });
 
+test('base.js PHOTO_BANNER_JS: a recipe without an image, or with one that does not load, gets a Wikipedia photo', async () => {
+  const { doc } = createMockDom();
+  const { PHOTO_BANNER_JS } = globalThis.GeminiInlineTemplates;
+  const asked = [];
+  const found = { url: 'data:image/jpeg;base64,AA==', title: 'Carbonara', page: 'https://it.wikipedia.org/wiki/Carbonara', source: 'Wikipedia' };
+  let answer = found;
+  const win = { giuLookup: (kind, query) => { asked.push([kind, query]); return Promise.resolve(answer); } };
+  vm.runInNewContext(PHOTO_BANNER_JS.replace(/^<script>/, '').replace(/<\/script>$/, ''), { window: win, document: doc, URL });
+  const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
+  const find = async (name) => {
+    const host = doc.createElement('div');
+    win.giuFindBannerPhoto(host, name);
+    await settle();
+    return host;
+  };
+  assert.equal((await find('Pasta alla Carbonara')).children.length, 0);
+  assert.deepEqual(asked, [], 'setting off: nothing is looked up');
+
+  doc.documentElement.classList.add('giu-auto-images');
+  try {
+    let host = await find('Pasta alla Carbonara');
+    assert.deepEqual(asked, [['photo', 'Pasta alla Carbonara']]);
+    assert.equal(host.querySelector('img').src, found.url);
+    assert.equal(host.querySelector('a').href, found.page, 'says where the photo is from');
+
+    answer = null;
+    assert.equal((await find('Pasta alla Carbonara')).children.length, 0, 'none found: no empty box');
+    answer = { ...found, title: 'Door' };
+    assert.equal((await find('Pasta alla Carbonara')).children.length, 0, 'a photo of something else is refused');
+    asked.length = 0;
+    assert.equal((await find('')).children.length, 0);
+    assert.deepEqual(asked, [], 'no title, no search');
+
+    answer = found;
+    host = doc.createElement('div');
+    win.giuRenderBannerPhoto(host, 'https://upload.wikimedia.org/invented.jpg', 'Pasta alla Carbonara');
+    host.querySelector('img').dispatchEvent({ type: 'error' });
+    await settle();
+    assert.equal(host.querySelector('img').src, found.url, 'an address that does not exist');
+
+    asked.length = 0;
+    host.querySelector('img').dispatchEvent({ type: 'error' });
+    await settle();
+    assert.equal(host.querySelector('img'), null);
+    assert.deepEqual(asked, [], 'it does not search again and again');
+  } finally {
+    doc.documentElement.classList.remove('giu-auto-images');
+  }
+});
+
 test('photos: half of the words that matter must agree, and recipes may look up photos only', () => {
   const { photoFits } = globalThis.GeminiInlineTemplates;
   assert.ok(photoFits('Carbonara', 'Spaghetti alla carbonara'));

@@ -320,6 +320,8 @@
 
       if (spec.image && window.giuRenderBannerPhoto) {
         window.giuRenderBannerPhoto(root, spec.image, spec.title);
+      } else if (window.giuFindBannerPhoto) {
+        window.giuFindBannerPhoto(root, spec.title);
       }
 
       root.appendChild(scaler);
