@@ -928,6 +928,34 @@ test('base.js PHOTO_BANNER_JS: gates https images behind click and loads data:im
   assert.ok(dataHost.querySelector('img'));
 });
 
+test('base.js PHOTO_BANNER_JS: with autoImages, photo sites load by themselves and other addresses still ask', () => {
+  const { doc } = createMockDom();
+  const { PHOTO_BANNER_JS } = globalThis.GeminiInlineTemplates;
+  const win = {};
+  vm.runInNewContext(PHOTO_BANNER_JS.replace(/^<script>/, '').replace(/<\/script>$/, ''), { window: win, document: doc, URL });
+  const loads = (url) => {
+    const host = doc.createElement('div');
+    win.giuRenderBannerPhoto(host, url, 'Kyoto');
+    return Boolean(host.querySelector('img'));
+  };
+  const photo = 'https://upload.wikimedia.org/wikipedia/commons/a/a1/Kyoto.jpg';
+  assert.equal(loads(photo), false, 'setting off: asks');
+  doc.documentElement.classList.add('giu-auto-images');
+  try {
+    assert.equal(loads(photo), true);
+    assert.equal(loads('https://images.unsplash.com/photo-1?w=800'), true);
+    for (const url of [
+      'https://evil.example/x.png?chat=secret',
+      'https://upload.wikimedia.org.evil.example/a.png',
+      'https://evil.example/upload.wikimedia.org/a.png',
+      'https://upload.wikimedia.org@evil.example/a.png',
+      'https://evilwikimedia.org/a.png'
+    ]) assert.equal(loads(url), false, url);
+  } finally {
+    doc.documentElement.classList.remove('giu-auto-images');
+  }
+});
+
 test('detector.js: restores KaTeX / math-inline formulas cleanly in structured flows and tables', () => {
   const { doc } = createMockDom();
   const prevDoc = globalThis.document;
@@ -1250,7 +1278,12 @@ test('content.js: autoConvertAll mounts tables and manual blocks, while text flo
     delete require.cache[require.resolve('../src/content/content.js')];
     require('../src/content/detector.js');
     require('../src/content/ui-mount.js');
+    const imageSettings = [];
+    globalThis.GeminiInlineUIMount.setAutoImages = (on) => imageSettings.push(on);
     require('../src/content/content.js');
+    assert.equal(imageSettings.at(-1), true, 'photos load by themselves by default');
+    onChangedListener({ autoImages: { oldValue: true, newValue: false } }, 'local');
+    assert.equal(imageSettings.at(-1), false, 'the popup switch reaches the widgets');
 
     // Default (autoConvertAll: false): manual enhancer buttons appear, no widgets mounted yet.
     assert.equal(doc.querySelectorAll('.giu-manual-render-btn').length, 2);
@@ -1321,16 +1354,16 @@ test('prompt-chips.js: rebuilding the chips bar leaves no stale menus or extra l
     assert.equal(chipsMenus(), 0, 'the old bar menu was removed');
 
     // A Gemini tool picked in the composer pauses Auto-UI; the chip says so, then recovers.
-    const chipText = () => doc.querySelectorAll('.giu-chip').find((b) => /Auto-UI/.test(b.textContent)).textContent;
+    const chipText = () => doc.querySelectorAll('.giu-chip').find((b) => /idgets/.test(b.textContent)).textContent;
     const realQuery = doc.querySelectorAll;
     const S = globalThis.GeminiInlineUISelectors;
     const tool = { querySelector: () => ({ getAttribute: () => 'canvas' }) };
     doc.querySelectorAll = (sel) => (sel === S.SELECTED_TOOL ? [tool] : realQuery.call(doc, sel));
     C.syncPromptChips(true, true, () => {});
     doc.querySelectorAll = realQuery;
-    assert.equal(chipText(), 'Auto-UI paused');
+    assert.equal(chipText(), 'Widgets paused');
     C.syncPromptChips(true, true, () => {});
-    assert.equal(chipText(), 'Auto-UI on');
+    assert.equal(chipText(), 'Widgets on');
     openInsertMenu();
     assert.equal(chipsMenus(), 1);
 
@@ -1490,6 +1523,61 @@ test('setStreamingBadge transitions status phases and slow animation class for l
     globalThis.document = prev.document;
     globalThis.window = prev.window;
     globalThis.Node = prev.Node;
+  }
+});
+
+test('prompt-chips.js: shows whether widgets will be added while the user types', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { doc, win } = createMockDom();
+  const prev = { document: globalThis.document, window: globalThis.window };
+  globalThis.document = doc;
+  globalThis.window = win;
+  try {
+    const composer = doc.createElement('rich-textarea');
+    const box = doc.createElement('textarea');
+    composer.appendChild(box);
+    const holder = doc.createElement('div');
+    holder.appendChild(composer);
+    doc.body.appendChild(holder);
+    delete require.cache[require.resolve('../src/content/prompt-chips.js')];
+    require('../src/content/prompt-chips.js');
+    const C = globalThis.GeminiInlineUIChips;
+    C.syncPromptChips(true, true, () => {});
+    C.installAutoRouter(() => P.DEFAULT_SETTINGS);
+
+    const chip = doc.querySelectorAll('.giu-auto-chip')[0];
+    const shown = () => [chip.textContent, chip.classList.contains('giu-chip-active')];
+    const type = (text) => {
+      box.value = text;
+      (doc.listeners.get('input') || []).forEach((fn) => (fn.handler || fn)({ target: box }));
+    };
+    assert.deepEqual(shown(), ['Widgets on', true], 'nothing to say about an empty message');
+
+    type('Quiz me on the French Revolution');
+    C.syncPromptChips(true, true, () => {}); // a scan while typing doesn't cut the pause short
+    t.mock.timers.tick(200);
+    assert.deepEqual(shown(), ['Widgets on', true]);
+    t.mock.timers.tick(100);
+    assert.deepEqual(shown(), ['No widgets', false]);
+    assert.equal(chip.title, 'No widgets: Gemini has its own quizzes');
+    assert.equal(chip.getAttribute('aria-pressed'), 'true', 'the switch itself is still on');
+
+    type('Compare electric and petrol cars');
+    t.mock.timers.tick(300);
+    assert.deepEqual(shown(), ['Widgets on', true]);
+    assert.equal(chip.title, 'Will add widgets where they help');
+
+    box.value = ''; // sent
+    C.syncPromptChips(true, true, () => {});
+    assert.deepEqual(shown(), ['Widgets on', true]);
+
+    type('Compare electric and petrol cars');
+    t.mock.timers.tick(300);
+    C.syncPromptChips(true, false, () => {});
+    assert.deepEqual(shown(), ['Widgets off', false], 'off, whatever the message');
+  } finally {
+    globalThis.document = prev.document;
+    globalThis.window = prev.window;
   }
 });
 

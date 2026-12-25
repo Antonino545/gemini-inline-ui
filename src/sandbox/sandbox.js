@@ -135,7 +135,8 @@
     // around it, or Chrome paints an opaque page. Saved pages and pictures keep the background.
     // A page that paints its own background needs it: its text colours are chosen for it.
     const own = payload.format === 'html' && /(?:^|[\s,}>])(?:html|body)\b[^{}]*\{[^}]*\bbackground(?:-color)?\s*:\s*(?!#131314|transparent|none)/i.test(payload.code);
-    const names = [own ? '' : 'giu-bare', protocol.widgetTitle(payload.format, payload.code).ownTitle ? 'giu-embedded' : ''].filter(Boolean).join(' ');
+    // giu-auto-images: photos and maps load without a click. Only here, so a saved page still asks.
+    const names = [own ? '' : 'giu-bare', payload.autoImages ? 'giu-auto-images' : '', protocol.widgetTitle(payload.format, payload.code).ownTitle ? 'giu-embedded' : ''].filter(Boolean).join(' ');
     if (!names) return html;
     const marked = /<html\s[^>]*\bclass=["']/i.test(html)
       ? html.replace(/(<html\s[^>]*\bclass=["'])/i, `$1${names} `)
