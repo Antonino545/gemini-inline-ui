@@ -235,6 +235,7 @@ function createMockDom() {
       list.forEach((fn) => fn(evt));
       return true;
     }
+    focus() {}
     click() {
       this.dispatchEvent({ type: 'click', target: this, stopPropagation() {} });
     }
@@ -349,7 +350,7 @@ function createMockDom() {
       (winListeners.get('message') || []).forEach((fn) => fn({ data, source }));
     },
     dispatchKeydown(key) {
-      (winListeners.get('keydown') || []).forEach((fn) => fn({ key }));
+      (winListeners.get('keydown') || []).slice().forEach((fn) => fn({ key, preventDefault() {}, stopPropagation() {} }));
     }
   };
 
@@ -562,14 +563,14 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
     assert.equal(rec.iframe.contentWindow.posted.at(-1).palette, 'emerald');
     assert.equal(rec.iframe.contentWindow.posted.at(-1).font, 'dyslexic');
 
-    // RENDER_ERROR shows error banner
+    // RENDER_ERROR shows error banner (the line is one of our own document's, so it is not shown)
     win.dispatchMessage(
       P.createMessage(P.MESSAGE_TYPES.RENDER_ERROR, { instanceId: rec.instanceId, message: 'Bad JSON', line: 3 }),
       rec.iframe.contentWindow
     );
     const errBanner = rec.wrapper.querySelector('.giu-error-banner');
     assert.equal(errBanner.classList.contains('giu-hidden'), false);
-    assert.match(rec.wrapper.querySelector('.giu-error-text').textContent, /Bad JSON \(line 3\)/);
+    assert.match(rec.wrapper.querySelector('.giu-error-text').textContent, /^Bad JSON$/);
     // A failed render shows Gemini's original code instead of leaving an empty box...
     assert.equal(blockRoot.classList.contains('giu-hidden-code'), false, 'code shown on error');
     assert.equal(rec.wrapper.querySelector('.giu-viewport').classList.contains('giu-hidden'), true);
@@ -603,7 +604,7 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
     assert.deepEqual(menuItems.map((b) => b.textContent), ['Show code', 'Edit code', 'Copy code', 'Reload']);
     const [toggleBtn, editBtn, , reloadBtn] = menuItems;
 
-    // Edit -> Apply & Re-render sends updated payload
+    // Edit -> Apply sends updated payload
     editBtn.click();
     rec.wrapper.querySelector('.giu-editor-input').value = '{"type":"pie","labels":["a"],"datasets":[{"label":"x","data":[2]}]}';
     rec.wrapper.querySelector('.giu-btn-primary').click();
@@ -615,15 +616,49 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
     await Promise.resolve();
     assert.equal(rec.iframe.contentWindow.posted.at(-1).type, P.MESSAGE_TYPES.RENDER_PAYLOAD);
 
+    // Collapsing hides the open editor and expanding brings it back with its unsaved text.
+    const editor = rec.wrapper.querySelector('.giu-editor');
+    editBtn.click();
+    rec.wrapper.querySelector('.giu-editor-input').value = 'unsaved';
+    collapseBtn.click();
+    assert.equal(editor.classList.contains('giu-hidden'), true);
+    collapseBtn.click();
+    assert.equal(editor.classList.contains('giu-hidden'), false);
+    assert.equal(rec.wrapper.querySelector('.giu-editor-input').value, 'unsaved');
+    editBtn.click();
+
     // Fullscreen modal open & Escape close
     collapseBtn.click();
     assert.equal(rec.wrapper.classList.contains('giu-collapsed'), true);
     assert.equal(collapseBtn.getAttribute('aria-label'), 'Expand widget');
     toggleBtn.click();
     assert.equal(blockRoot.classList.contains('giu-hidden-code'), false);
+    collapseBtn.click();
+    assert.equal(blockRoot.classList.contains('giu-hidden-code'), true, 'collapsing hides the code too');
+    collapseBtn.click();
+    assert.equal(blockRoot.classList.contains('giu-hidden-code'), false);
+    const fromFrame = (type, extra) => win.dispatchMessage(
+      P.createMessage(type, Object.assign({ instanceId: rec.instanceId }, extra)), rec.iframe.contentWindow
+    );
     fullscreenBtn.click();
     assert.ok(doc.body.querySelector('.giu-modal-overlay'));
+    assert.equal(doc.body.querySelectorAll('.giu-badge').length, 1, 'one title, in the widget toolbar');
+    assert.equal(fullscreenBtn.getAttribute('aria-label'), 'Exit fullscreen');
+    const chatHeight = rec.iframe.style.height;
+    fromFrame(P.MESSAGE_TYPES.RESIZE, { height: 1200 });
+    assert.equal(rec.iframe.style.height, chatHeight, 'the fullscreen height is not kept for the chat');
+    // An open menu takes the first Escape, the window the next one.
+    moreBtn.click();
     win.dispatchKeydown('Escape');
+    assert.ok(doc.body.querySelector('.giu-modal-overlay'));
+    (doc.listeners.get('keydown') || []).forEach((fn) => fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} }));
+    assert.equal(moreBtn.getAttribute('aria-expanded'), 'false');
+    win.dispatchKeydown('Escape');
+    assert.equal(doc.body.querySelector('.giu-modal-overlay'), null);
+    assert.equal(fullscreenBtn.getAttribute('aria-label'), 'Fullscreen');
+    // Pressed inside the widget's frame, Escape arrives as a message.
+    fullscreenBtn.click();
+    fromFrame(P.MESSAGE_TYPES.ESCAPE_PRESSED);
     assert.equal(doc.body.querySelector('.giu-modal-overlay'), null);
 
     // Table & Flow enhancer buttons
@@ -682,6 +717,88 @@ test('ui-mount.js: mounts widget, relays bridge messages, heals iframes, toggles
     globalThis.Node = prevNode;
     globalThis.getComputedStyle = prevGetComputedStyle;
   }
+});
+
+test('ui-mount.js: a late script error keeps an html widget, but not a built-in one that failed to draw', async (t) => {
+  const { doc, win } = createMockDom();
+  const prev = { document: globalThis.document, window: globalThis.window, Node: globalThis.Node, getComputedStyle: globalThis.getComputedStyle };
+  Object.assign(globalThis, { document: doc, window: win, Node: { ELEMENT_NODE: 1 }, getComputedStyle: () => ({ marginLeft: '0px', marginRight: '0px' }) });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    delete require.cache[require.resolve('../src/content/ui-mount.js')];
+    require('../src/content/ui-mount.js');
+    const M = globalThis.GeminiInlineUIMount;
+    const run = async (format) => {
+      const blockRoot = doc.createElement('code-block');
+      doc.body.appendChild(blockRoot);
+      const rec = M.mountWidget({ blockRoot, format, code: '<p>x</p>', buildBridgeUrl: (id) => `https://example.test/?${id}` });
+      const send = (type, extra) => win.dispatchMessage(P.createMessage(type, Object.assign({ instanceId: rec.instanceId }, extra)), rec.iframe.contentWindow);
+      send(P.MESSAGE_TYPES.BRIDGE_READY);
+      await Promise.resolve();
+      send(P.MESSAGE_TYPES.RENDER_OK, { renderMs: 1 });
+      send(P.MESSAGE_TYPES.RENDER_ERROR, { message: 'Uncaught Error: oops', line: 385 });
+      return { rec, codeHidden: blockRoot.classList.contains('giu-hidden-code'), text: rec.wrapper.querySelector('.giu-error-text').textContent };
+    };
+    const html = await run('html');
+    assert.equal(html.codeHidden, true, 'the widget stays');
+    assert.equal(html.rec.wrapper.dataset.giuState, 'ok');
+    assert.equal(html.text, 'Something in this widget failed: oops');
+    const diagram = await run('mermaid');
+    assert.equal(diagram.codeHidden, false, 'the code is shown');
+    assert.equal(diagram.rec.wrapper.dataset.giuState, 'error');
+    assert.match(M.buildFixRequest('html', '<p>', 'oops', true), /has a script error: oops/);
+  } finally {
+    t.mock.timers.reset();
+    Object.assign(globalThis, prev);
+  }
+});
+
+test('detector.js: a table whose widget vanished is shown and offered again', () => {
+  const { doc, win } = createMockDom();
+  const prev = { document: globalThis.document, window: globalThis.window };
+  Object.assign(globalThis, { document: doc, window: win });
+  try {
+    delete require.cache[require.resolve('../src/content/detector.js')];
+    require('../src/content/detector.js');
+    const resp = doc.createElement('model-response');
+    const tbl = doc.createElement('table');
+    [['th', 'Plan', 'Price'], ['td', 'Free', '0']].forEach(([tag, ...cells]) => {
+      const tr = doc.createElement('tr');
+      cells.forEach((text) => {
+        const cell = doc.createElement(tag);
+        cell.textContent = text;
+        tr.appendChild(cell);
+      });
+      tbl.appendChild(tr);
+    });
+    resp.appendChild(tbl);
+    doc.body.appendChild(resp);
+    let alive = true;
+    let offers = 0;
+    const detector = globalThis.GeminiInlineUIDetector.createDetector({
+      getSettings: () => P.DEFAULT_SETTINGS,
+      isUiAlive: () => alive,
+      onTableReady: ({ tableEl }) => { offers += 1; tableEl.dataset.giuTableAttached = '1'; }
+    });
+    detector.scan();
+    tbl.dataset.giuMounted = '1'; // the user opened the widget, which hides the table
+    tbl.classList.add('giu-hidden-code');
+    detector.scan();
+    assert.equal(offers, 1, 'left alone while its widget is there');
+    alive = false;
+    detector.scan();
+    assert.equal(tbl.classList.contains('giu-hidden-code'), false, 'the table is readable again');
+    assert.equal(offers, 2);
+  } finally {
+    Object.assign(globalThis, prev);
+  }
+});
+
+test('runtime-shim.js: a skipped ResizeObserver notification is not an error', () => {
+  const shim = globalThis.GeminiInlineRuntimeShim.getShimScript('i');
+  const handler = shim.slice(shim.indexOf("addEventListener('error'"), shim.indexOf("addEventListener('unhandledrejection'"));
+  assert.ok(handler.indexOf('ResizeObserver loop') < handler.indexOf('hasError = true'));
+  assert.match(shim, /ESCAPE_PRESSED/);
 });
 
 test('runtime-shim.js: generated shim reports state, resize, render ok, errors and PNG export', async (t) => {

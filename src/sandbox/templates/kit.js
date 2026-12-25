@@ -35,10 +35,11 @@
   .giu-pill.bad { background: #4a1f28; color: #f87171; }
   .giu-pill.warn { background: #4a3812; color: #fbbf24; }
   .giu-pill.info { background: #1f3350; color: #60a5fa; }
-  .giu-meter { margin-bottom: 8px; font-size: 12px; color: #9aa0a6; }
-  .giu-meter > div { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
-  .giu-meter > div b { color: #e3e3e3; font-variant-numeric: tabular-nums; }
-  .giu-meter > span { display: block; height: 8px; border-radius: 999px; background: #37393b; overflow: hidden; }
+  .giu-meter { margin-bottom: 14px; font-size: 13px; color: #9aa0a6; }
+  .giu-meter:last-child { margin-bottom: 0; }
+  .giu-meter > div { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+  .giu-meter > div b { font-size: 14px; color: #e3e3e3; font-variant-numeric: tabular-nums; }
+  .giu-meter > span { display: block; height: 8px; border-radius: 999px; background: #282a2c; overflow: hidden; }
   .giu-meter i { display: block; height: 100%; border-radius: 999px; background: #8b5cf6; }
   .giu-svg { display: block; width: 100%; height: auto; background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px; }
   /* Only what the author left open: a CSS rule would beat fill="..." and font-size="...". */
@@ -52,17 +53,15 @@
   .giu-app { display: flex; flex-direction: column; gap: 18px; }
   .giu-title { font-size: 16px; font-weight: 600; color: #e3e3e3; margin: 0; }
   .giu-sub, .giu-note { font-size: 12px; color: #9aa0a6; margin: 3px 0 0; }
-  .giu-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-  .giu-card { background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px; padding: 12px 14px; min-width: 0; }
-  .giu-kpi { background: #1b1c1d; border-radius: 12px; padding: 10px 14px; min-width: 0; }
+  .giu-card, .giu-kpi { background: transparent; border: 1px solid #37393b; border-radius: 12px; padding: 12px 16px; min-width: 0; }
+  ${T.kpiPanelCss({ box: '.giu-kpis', cell: '.giu-kpi', label: '.giu-kpi-label', value: '.giu-kpi-value', sub: '.giu-kpi-sub', dot: '.giu-dot' })}
   .giu-inputs { border-top: 1px solid #37393b; padding-top: 16px; }
-  .giu-kpi-label { font-size: 12px; color: #9aa0a6; }
-  .giu-kpi-value { font-size: 20px; font-weight: 700; color: #e3e3e3; margin-top: 2px; overflow-wrap: anywhere; }
-  .giu-kpi-sub { font-size: 12px; color: #9aa0a6; margin-top: 2px; }
-  .giu-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 18px; }
+  /* Two columns at most; one left over takes the whole row. */
+  .giu-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(210px, 50% - 12px), 1fr)); gap: 16px 24px; align-items: center; }
+  .giu-sliders > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .giu-slider { display: block; font-size: 13px; color: #c4c7c5; }
-  .giu-slider-top { display: flex; justify-content: space-between; gap: 8px; }
-  .giu-slider-value { font-weight: 600; color: #ddd6fe; font-variant-numeric: tabular-nums; }
+  .giu-slider-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .giu-slider-value { font-size: 14px; font-weight: 700; color: #e3e3e3; font-variant-numeric: tabular-nums; }
   .giu-slider input { width: 100%; margin: 6px 0 0; accent-color: #8b5cf6; }
   .giu-slider select { width: 100%; margin-top: 6px; background: #1b1c1d; color: #e3e3e3; border: 1px solid #37393b; border-radius: 8px; padding: 6px 8px; font: inherit; }
   .giu-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #c4c7c5; cursor: pointer; }
@@ -73,18 +72,19 @@
   .giu-btn.main { background: #8b5cf6; border-color: #8b5cf6; color: #ffffff; }
   .giu-play { display: flex; align-items: center; gap: 8px; }
   .giu-play input { flex: 1; min-width: 60px; accent-color: #8b5cf6; }
-  .giu-play span { font-size: 13px; color: #ddd6fe; font-variant-numeric: tabular-nums; min-width: 60px; text-align: right; }
-  .giu-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
-  .giu-cards .giu-card { border-left: 3px solid #8b5cf6; border-radius: 8px; }
-  .giu-card-title { font-size: 12px; color: #9aa0a6; margin-bottom: 3px; }
+  .giu-play span { font-size: 14px; font-weight: 700; color: #e3e3e3; font-variant-numeric: tabular-nums; min-width: 60px; text-align: right; }
+  ${T.splitPanelCss('.giu-cards', '.giu-card', { max: 3, two: 400, three: 500 })}
+  .giu-card-title { font-size: 14px; font-weight: 600; color: #e3e3e3; margin-bottom: 4px; overflow-wrap: anywhere; }
   .giu-text { font-size: 13px; line-height: 1.5; color: #c4c7c5; overflow-wrap: anywhere; }
   .giu-text p { margin: 0 0 8px; }
   .giu-text p:last-child { margin-bottom: 0; }
   .giu-text ul { margin: 0 0 8px; padding-left: 18px; }
+  .giu-text ul:last-child { margin-bottom: 0; }
   .giu-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
-  .giu-tab { display: flex; flex-direction: column; justify-content: flex-start; background: #1b1c1d; border: 1px solid #37393b; border-radius: 8px; padding: 7px 9px; text-align: left; cursor: pointer; font: inherit; min-width: 0; color: #9aa0a6; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
-  .giu-tab b { display: block; font-size: 12px; color: #c4b5fd; }
+  .giu-tab { display: flex; flex-direction: column; justify-content: flex-start; background: #1b1c1d; border: 1px solid #37393b; border-radius: 8px; min-height: 36px; padding: 8px 12px; text-align: left; cursor: pointer; font: inherit; min-width: 0; color: #9aa0a6; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+  .giu-tab b { display: block; font-size: 12px; color: #9aa0a6; }
   .giu-tab.on { background: #251e3e; border-color: #8b5cf6; color: #e3e3e3; }
+  .giu-tab.on b { color: #c4b5fd; }
   .giu-steps { display: flex; flex-direction: column; gap: 12px; }
   .giu-steps-nav { display: flex; justify-content: space-between; gap: 8px; }
   @media (max-width: 520px) { .giu-tab span { display: none; } .giu-tab { text-align: center; } }
@@ -94,7 +94,7 @@
   .giu-chart-box.split { height: 190px; }
   .giu-table-wrap { overflow-x: auto; border: 1px solid #37393b; border-radius: 12px; }
   .giu-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .giu-table th { background: #1b1c1d; color: #c4b5fd; text-align: left; padding: 8px 12px; border-bottom: 1px solid #37393b; }
+  .giu-table th { color: #9aa0a6; font-weight: 600; text-align: left; padding: 8px 12px; border-bottom: 1px solid #37393b; }
   .giu-table td { padding: 7px 12px; border-bottom: 1px solid #282a2c; color: #e3e3e3; }
   .giu-table tr:last-child td { border-bottom: 0; }`;
 
@@ -181,6 +181,18 @@
       });
     }
 
+    // The given colour is a small dot before the text, never a stripe on the card.
+    function dotted(el, value) {
+      if (!value) return el;
+      const dot = node('span', 'giu-dot');
+      dot.style.background = color(value);
+      const words = el.textContent;
+      el.textContent = '';
+      el.appendChild(dot);
+      el.appendChild(document.createTextNode(words));
+      return el;
+    }
+
     // [{title, text, color}]
     function cards(el, list) {
       const box = target(el);
@@ -188,8 +200,7 @@
       box.classList.add('giu-cards');
       (list || []).forEach(function (c) {
         const card = node('div', 'giu-card');
-        if (c.color) card.style.borderLeftColor = color(c.color);
-        if (c.title) card.appendChild(node('div', 'giu-card-title', c.title));
+        if (c.title || c.color) card.appendChild(dotted(node('div', 'giu-card-title', c.title), c.color));
         const body = node('div');
         text(body, c.text);
         card.appendChild(body);
@@ -329,11 +340,11 @@
       box.classList.add('giu-kpis');
       (list || []).forEach(function (k) {
         const card = node('div', 'giu-kpi');
-        card.appendChild(node('div', 'giu-kpi-label', k.label));
-        const value = node('div', 'giu-kpi-value', show(k.value));
-        if (k.color) value.style.color = color(k.color);
-        card.appendChild(value);
-        if (k.sub) card.appendChild(node('div', 'giu-kpi-sub', k.sub));
+        // A `sub` that is only a unit belongs to the number.
+        const unit = k.unit || (typeof k.value === 'number' && /^(?:[%°€$£]|°C|[mckµμnMG]?(?:m|g|s|W|V|A|J|N|Hz|Pa|bps|B)|kWh|km\/h|m\/s²?|min|h|L|ms|rad)$/.test(k.sub) ? k.sub : '');
+        card.appendChild(dotted(node('div', 'giu-kpi-label', k.label), k.color));
+        card.appendChild(node('div', 'giu-kpi-value', show(k.value) + (unit ? (/^[%°]$/.test(unit) ? '' : ' ') + unit : '')));
+        if (k.sub && k.sub !== unit) card.appendChild(node('div', 'giu-kpi-sub', k.sub));
         box.appendChild(card);
       });
     }
@@ -568,7 +579,7 @@
             animation: false,
             interaction: hoverMode(jsType),
             plugins: {
-              legend: { labels: { color: '#e3e3e3', boxWidth: 12, font: { size: 12 } } },
+              legend: { display: round || styled.some(function (d) { return d.label; }), labels: { color: '#e3e3e3', boxWidth: 12, font: { size: 12 } } },
               tooltip: { backgroundColor: '#282a2c', borderColor: '#8b5cf6', borderWidth: 1, titleColor: '#e3e3e3', bodyColor: '#c4c7c5' }
             },
             scales: round ? {} : jsType === 'radar'
@@ -842,9 +853,10 @@
     return Boolean(P && P.KIT_CALL_RE.test(String(code || ''))) || /class=["'][^"']*\bgiu-[a-z]/.test(String(code || ''));
   }
 
-  function kitHead() {
+  // `options.chart: false` leaves out Chart.js, for our own pages that have no chart.
+  function kitHead(options) {
     return `<style>${T.BASE_DARK_CSS} body { padding: 14px; } ${KIT_CSS} ${T.RANGE_CSS} ${T.SCENE_CSS}</style>
-${CHART_JS}
+${options && options.chart === false ? '' : CHART_JS}
 <script>
 (function () {
 ${T.sceneSource()}
@@ -882,4 +894,5 @@ ${html}
   T.giuKit = giuKit;
   T.usesKit = usesKit;
   T.addKit = addKit;
+  T.kitHead = kitHead;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

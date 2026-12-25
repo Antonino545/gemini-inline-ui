@@ -46,7 +46,9 @@
           else body += s[j];
           j += 1;
         }
-        out += `"${body}"`;
+        // "Tip (" + "{tip}%)": Gemini adds strings as in JavaScript.
+        if (/"\s*\+\s*$/.test(out)) out = `${out.replace(/"\s*\+\s*$/, '')}${body}"`;
+        else out += `"${body}"`;
         i = j + 1;
         continue;
       }
@@ -102,7 +104,41 @@
     return end > start ? text.slice(start, end + 1) : null;
   }
 
-  function parseLooseJson(text) {
+  // Gemini loses count of its brackets in deep lists: adds the ones it forgot, at the end or
+  // before a bracket that closes something further out, and drops the ones too many.
+  function closeBrackets(text) {
+    const start = text.search(/[[{]/);
+    if (start === -1) return null;
+    const open = [];
+    let out = '';
+    for (let i = start; i < text.length; i += 1) {
+      const c = text[i];
+      if (c === '"') {
+        let j = i + 1;
+        while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+        if (j >= text.length) return null;
+        out += text.slice(i, j + 1);
+        i = j;
+        continue;
+      }
+      if (c === '{' || c === '[') open.push(c === '{' ? '}' : ']');
+      else if (c === '}' || c === ']') {
+        const at = open.lastIndexOf(c);
+        // One too many: nothing to close, or it would end the whole block with more to come.
+        if (at === -1 || (at === 0 && /[^\s\]}]/.test(text.slice(i + 1)))) continue;
+        out += open.splice(at + 1).reverse().join('');
+        open.pop();
+        out += c;
+        if (!open.length) return out;
+        continue;
+      }
+      out += c;
+    }
+    return out.replace(/,\s*$/, '') + open.reverse().join('');
+  }
+
+  // `whole`: refuses a payload whose brackets don't match, because more of it may still arrive.
+  function parseLooseJson(text, whole) {
     const raw = String(text || '');
     try {
       return JSON.parse(raw);
@@ -112,6 +148,8 @@
       candidates.push(unwrapped, repair(unwrapped));
       const span = extractJsonSpan(unwrapped);
       if (span) candidates.push(span, repair(span));
+      const closed = whole ? null : closeBrackets(repair(unwrapped));
+      if (closed) candidates.push(closed);
       for (let i = 0; i < candidates.length; i += 1) {
         try {
           return JSON.parse(candidates[i]);
@@ -120,6 +158,15 @@
         }
       }
       throw firstError;
+    }
+  }
+
+  function isWholeJson(text) {
+    try {
+      parseLooseJson(text, true);
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -390,8 +437,8 @@
       out.kpis = kpis.map((k) => (k && typeof k === 'object' ? {
         label: asText(pick(k, ['label', 'name', 'title', 'metric'])),
         value: pick(k, ['value', 'val', 'number', 'amount', 'score']),
-        sub: asText(pick(k, ['sub', 'subtitle', 'delta', 'change', 'note', 'description']))
-        ,unit: asText(pick(k, ['unit', 'units', 'suffix'])),
+        sub: [pick(k, ['delta', 'change']), pick(k, ['sub', 'subtitle', 'note', 'description'])].map(asText).filter(Boolean).join(' · '),
+        unit: asText(pick(k, ['unit', 'units', 'suffix'])),
         color: pick(k, ['color', 'colour'])
       } : k));
     }
@@ -440,7 +487,11 @@
       type: asText(pick(it, ['type', 'category', 'kind', 'categoria', 'tipo'])),
       location: asText(pick(it, ['location', 'place', 'area', 'neighborhood', 'luogo', 'zona', 'address'])),
       cost: asText(pick(it, ['cost', 'price', 'budget', 'costo', 'prezzo'])),
-      note: asText(pick(it, ['note', 'notes', 'desc', 'description', 'tip', 'details', 'consiglio']))
+      note: asText(pick(it, ['note', 'notes', 'desc', 'description', 'tip', 'details', 'consiglio'])),
+      image: pick(it, ['image', 'imageUrl', 'immagine']),
+      photo: asText(pick(it, ['photo', 'photoQuery', 'foto'])),
+      lat: pick(it, ['lat', 'latitude', 'latitudine']) ?? pick(pick(it, ['coordinates', 'coords', 'position']), ['lat', 'latitude']),
+      lng: pick(it, ['lng', 'lon', 'long', 'longitude', 'longitudine']) ?? pick(pick(it, ['coordinates', 'coords', 'position']), ['lng', 'lon', 'longitude'])
     };
   }
 
@@ -521,7 +572,27 @@
     });
   }
 
+  const UI_LIST_KEYS = ['ui', 'components', 'layout', 'view', 'body', 'children', 'items', 'content', 'root'];
+
+  function normalizeUi(value) {
+    if (Array.isArray(value)) return { ui: value };
+    if (!value || typeof value !== 'object') return value;
+    // {"widget": {...}}, or one component without the outer object.
+    const v = value.ui || value.state ? value : unwrap(value, ['widget', 'app', 'data']);
+    if (Array.isArray(v)) return { ui: v };
+    if (!v || typeof v !== 'object') return v;
+    const list = v.type && !v.ui ? v : pick(v, UI_LIST_KEYS);
+    return {
+      title: v.type && !v.ui ? undefined : asText(pick(v, ['title', 'name', 'titolo'])),
+      subtitle: v.type && !v.ui ? undefined : asText(pick(v, ['subtitle', 'description', 'sottotitolo'])),
+      state: pick(v, ['state', 'variables', 'vars', 'data']),
+      computed: pick(v, ['computed', 'let', 'derived', 'formulas']),
+      ui: Array.isArray(list) ? list : list ? [list] : list
+    };
+  }
+
   const NORMALIZERS = {
+    ui: normalizeUi,
     quiz: normalizeQuiz,
     flashcards: normalizeFlashcards,
     chart: normalizeChart,
@@ -549,6 +620,7 @@
       return null;
     }
     if (!v || typeof v !== 'object') return null;
+    if (v.ui && typeof v.ui === 'object') return 'ui';
     const inner = unwrap(v, ['quiz', 'flashcards', 'deck', 'chart', 'table', 'flow', 'graph', 'network', 'travel', 'itinerary', 'trip', 'recipe', 'ricetta', 'data']);
     if (inner !== v) return guessJsonFormat(inner) || (pick(v, ['quiz']) ? 'quiz' : pick(v, ['flashcards', 'deck']) ? 'flashcards' : pick(v, ['chart']) ? 'chart' : pick(v, ['table']) ? 'table' : pick(v, ['flow']) ? 'flow' : pick(v, ['graph', 'network']) ? 'graph' : pick(v, ['travel', 'itinerary', 'trip']) ? 'travel' : pick(v, ['recipe', 'ricetta']) ? 'recipe' : null);
     if (Array.isArray(v.functions) || (v.bode && typeof v.bode === 'object')) return 'plot';
@@ -766,7 +838,7 @@
     };
   }
 
-  const api = { parseLooseJson, normalizeSpec, guessJsonFormat, parseTextFlow, parseTextQuiz, isMermaidChart, parseMermaidChart };
+  const api = { parseLooseJson, isWholeJson, normalizeSpec, guessJsonFormat, parseTextFlow, parseTextQuiz, isMermaidChart, parseMermaidChart };
   root.GeminiInlineLenient = api;
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

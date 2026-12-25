@@ -17,13 +17,9 @@
 
 .giu-widget,
 .giu-widget *:not(.giu-editor-input),
-.giu-streaming-pill,
-.giu-streaming-pill *,
 .giu-manual-bar,
 .giu-manual-render-btn,
 .giu-modal-dialog,
-.giu-modal-header,
-.giu-modal-header *,
 .giu-chips-bar,
 .giu-chips-bar *,
 .giu-menu,
@@ -34,25 +30,64 @@
 }
 
 .giu-widget {
+  /* No frame and no background: a widget is part of the reply, like Gemini's own elements. */
   margin: 12px 0;
-  border: 1px solid #37393b;
-  border-radius: 12px;
-  background: #131314;
   overflow: hidden;
+  isolation: isolate; /* our layers must not rise above Gemini's message box */
 }
 
 .giu-toolbar {
   height: 40px;
-  padding: 0 6px 0 12px;
+  padding: 0 8px 0 14px; /* in line with the content, which has 14px too */
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: #131314;
-  border-bottom: 1px solid #282a2c;
   font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
   font-size: 12px;
   color: #e3e3e3;
+}
+
+/* A small figure between two paragraphs: its buttons wait for the pointer, and without a title
+   the bar takes no room. */
+.giu-figure:not(.giu-in-modal) .giu-toolbar-right {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.giu-figure:hover .giu-toolbar-right,
+.giu-figure:focus-within .giu-toolbar-right,
+.giu-figure .giu-toolbar-right:has([aria-expanded="true"][aria-haspopup]) {
+  opacity: 1 !important;
+}
+
+.giu-widget.giu-untitled:not(.giu-in-modal, .giu-collapsed) {
+  position: relative;
+}
+
+.giu-untitled:not(.giu-in-modal, .giu-collapsed) .giu-toolbar {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  height: 34px;
+  padding: 0 2px;
+  border-radius: 8px;
+}
+
+.giu-untitled:not(.giu-in-modal, .giu-collapsed) .giu-badge {
+  display: none;
+}
+
+.giu-untitled:not(.giu-in-modal, .giu-collapsed):is(:hover, :focus-within) .giu-toolbar-right {
+  background: #282a2c;
+  border-radius: 8px;
+}
+
+@media (hover: none) {
+  .giu-figure .giu-toolbar-right {
+    opacity: 1 !important;
+  }
 }
 
 .giu-toolbar-left,
@@ -84,6 +119,7 @@
 }
 
 .giu-toolbar-left .giu-status-text {
+  flex-shrink: 20; /* the title is worth more than the status */
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -127,7 +163,7 @@
 
 .giu-status-text {
   color: #9aa0a6;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .giu-btn {
@@ -135,12 +171,15 @@
   color: #e3e3e3;
   border: 1px solid #37393b;
   border-radius: 8px;
-  padding: 4px 8px;
-  font-size: 11px;
+  padding: 4px 10px;
+  font-size: 12px;
+  line-height: 18px;
   font-family: inherit;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .giu-btn:hover {
@@ -149,7 +188,7 @@
 }
 
 /* The toolbar's icon buttons: no box until pointed at, so the widget itself stands out. */
-.giu-toolbar .giu-btn.giu-icon-btn {
+.giu-widget .giu-btn.giu-icon-btn {
   width: 30px;
   height: 30px;
   padding: 0;
@@ -162,8 +201,8 @@
   color: #9aa0a6;
 }
 
-.giu-toolbar .giu-btn.giu-icon-btn:hover,
-.giu-toolbar .giu-btn.giu-icon-btn[aria-expanded="true"][aria-haspopup] {
+.giu-widget .giu-btn.giu-icon-btn:hover,
+.giu-widget .giu-btn.giu-icon-btn[aria-expanded="true"][aria-haspopup] {
   background: #37393b;
   border-color: transparent;
   color: #e3e3e3;
@@ -201,65 +240,45 @@
   outline-offset: 1px;
 }
 
-.giu-btn-danger {
-  border-color: rgba(248, 113, 113, 0.45);
-  color: #fecaca;
-}
-
 .giu-viewport {
   width: 100%;
-  background: #131314;
+  border-radius: 12px; /* for html pages that paint their own background */
+  overflow: hidden;
 }
 
-.giu-iframe {
-  width: 100%;
-  min-height: 160px;
-  height: 240px;
-  border: 0;
-  display: block;
-  background: #131314;
-  color-scheme: dark;
+/* The widget is see-through, so it stays hidden while the placeholder lies over it. */
+.giu-skeleton-slot:not(.giu-hidden) ~ .giu-viewport {
   opacity: 0;
-  transition: height 150ms ease, opacity 140ms ease;
-}
-
-.giu-iframe.giu-ready {
-  opacity: 1;
 }
 
 .giu-error-banner {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 12px;
+  gap: 8px;
+  padding: 8px 6px 8px 12px;
   background: rgba(127, 29, 29, 0.35);
-  border-bottom: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 12px;
   color: #fecaca;
   font-size: 12px;
+  line-height: 1.45;
 }
 
-.giu-streaming-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 11px;
-  margin: 8px 0 4px;
-  border-radius: 999px;
+.giu-error-text {
+  flex: 1;
+  min-width: 0;
+  max-height: 88px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+/* An error in a widget that still works: worth knowing, not alarming. */
+.giu-error-banner.giu-error-soft {
   background: #1b1c1d;
-  border: 1px solid #37393b;
-  color: var(--giu-accent-muted, #d8d4f0);
-  font-size: 12px;
-  font-family: var(--giu-font, Inter, system-ui, sans-serif);
-  letter-spacing: var(--giu-letter-spacing, normal);
-  word-spacing: var(--giu-word-spacing, normal);
+  color: #c4c7c5;
 }
 
 .giu-loading-card {
   margin: 12px 0;
-  border: 1px solid #37393b;
-  border-radius: 12px;
-  background: #131314;
   overflow: hidden;
   contain: layout style;
 }
@@ -278,7 +297,6 @@
   flex-direction: column;
   gap: 12px;
   overflow: hidden;
-  background: #131314;
   contain: layout style paint;
 }
 
@@ -325,13 +343,12 @@
   gap: 8px;
   padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(13, 13, 18, 0.88);
+  background: #1b1c1d;
   border: 1px solid #37393b;
   color: #e3e3e3;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 
 /* Title line plus generic body (html and unknown formats). */
@@ -377,7 +394,8 @@
 @media (prefers-reduced-motion: reduce) {
   .giu-skel::after { animation: none; display: none; }
   .giu-dot-pulse { animation: none; }
-  .giu-btn, .giu-chip, .giu-icon-btn svg, .giu-iframe { transition: none; }
+  .giu-btn, .giu-chip, .giu-manual-render-btn, .giu-menu-item, .giu-icon-btn svg { transition: none; }
+  .giu-menu, .giu-modal-dialog { animation: none; }
 }
 
 .giu-manual-bar {
@@ -386,43 +404,42 @@
   margin: 6px 0 10px;
 }
 
-.giu-manual-bar .giu-manual-render-btn {
-  margin-left: 0;
-}
-
+/* Offers on Gemini's own content stay as quiet as its buttons. */
 .giu-manual-render-btn {
-  background: rgba(var(--giu-accent-rgb, 139, 92, 246), 0.16);
-  color: var(--giu-accent-muted, #ddd6fe);
-  border: 1px solid rgba(var(--giu-accent-rgb, 139, 92, 246), 0.4);
+  background: transparent;
+  color: #c4c7c5;
+  border: 1px solid #4a4d50;
   border-radius: 999px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
   letter-spacing: var(--giu-letter-spacing, normal);
   word-spacing: var(--giu-word-spacing, normal);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
   cursor: pointer;
-  margin-left: 8px;
+  transition: background 120ms ease, color 120ms ease;
 }
 
 .giu-manual-render-btn:hover {
-  background: rgba(var(--giu-accent-rgb, 139, 92, 246), 0.28);
+  background: #282a2c;
+  color: #e3e3e3;
 }
 
 .giu-modal-overlay {
   position: fixed;
   inset: 0;
   z-index: 999999;
-  background: rgba(5, 5, 10, 0.78);
-  backdrop-filter: blur(6px);
+  background: rgba(0, 0, 0, 0.7);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .giu-modal-dialog {
-  width: 92vw;
-  height: 90vh;
+  width: min(1600px, 94vw);
+  height: 92vh;
+  animation: giuAppear 140ms ease-out;
   background: #131314;
   border: 1px solid #37393b;
   border-radius: 12px;
@@ -432,49 +449,48 @@
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
 }
 
-.giu-modal-header {
-  height: 42px;
-  padding: 0 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: #1b1c1d;
-  border-bottom: 1px solid #37393b;
-  color: #e3e3e3;
-  font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
-  letter-spacing: var(--giu-letter-spacing, normal);
-  word-spacing: var(--giu-word-spacing, normal);
-  font-size: 13px;
-  font-weight: 600;
+@media (max-width: 720px) {
+  .giu-modal-dialog {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
 }
 
-.giu-modal-body {
+@keyframes giuAppear {
+  from { opacity: 0; transform: translateY(4px); }
+}
+
+
+.giu-widget.giu-in-modal {
   flex: 1;
-  overflow: auto;
-  padding: 0;
-}
-
-.giu-in-modal {
-  border: 0;
-  border-radius: 0;
-  margin: 0;
-  height: 100%;
+  min-height: 0;
+  max-width: none !important; /* the chat column's width, set on the element */
+  margin: 0 !important;
   display: flex;
   flex-direction: column;
 }
 
+.giu-in-modal .giu-toolbar {
+  flex-shrink: 0;
+  height: 48px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid #282a2c;
+}
+
+/* Collapsing makes no sense here, and the way out belongs in the corner. */
+.giu-in-modal .giu-toolbar .giu-btn.giu-icon-collapse { display: none; }
+.giu-in-modal .giu-icon-fullscreen { order: 1; }
+
 .giu-in-modal .giu-viewport {
+  border-radius: 0;
   flex: 1;
   min-height: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-}
-
-.giu-in-modal .giu-iframe {
-  flex: 1;
-  height: 100% !important;
-  min-height: 100%;
 }
 
 .giu-chips-bar {
@@ -492,21 +508,34 @@
   color: #c4c7c5;
   border: 1px solid #37393b;
   border-radius: 999px;
-  padding: 4px 10px;
+  padding: 4px 12px;
   font-family: inherit;
   font-size: 12px;
+  line-height: 18px;
   font-weight: 500;
   cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
-.giu-chip:hover {
-  background: #37393b;
-  border-color: var(--giu-accent, #8b5cf6);
-  color: var(--giu-accent-tint, #ede9fe);
+.giu-chip:hover,
+.giu-chip[aria-expanded="true"] {
+  background: #282a2c;
+  border-color: #4a4d50;
+  color: #e3e3e3;
 }
 
-.giu-chip-active {
+.giu-chip[aria-haspopup]::after {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 1px 3px 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.giu-chips-bar .giu-chip.giu-chip-active {
   background: rgba(16, 185, 129, 0.16);
   border-color: rgba(16, 185, 129, 0.5);
   color: #6ee7b7;
@@ -519,7 +548,7 @@
 
 .giu-menu {
   position: fixed;
-  z-index: 999999;
+  z-index: 1000000; /* above the fullscreen window */
   min-width: 176px;
   padding: 5px;
   border-radius: 12px;
@@ -531,6 +560,7 @@
   gap: 2px;
   overflow-y: auto;
   box-sizing: border-box;
+  animation: giuAppear 100ms ease-out;
   font-family: var(--giu-font, Inter, system-ui, -apple-system, sans-serif);
   letter-spacing: var(--giu-letter-spacing, normal);
   word-spacing: var(--giu-word-spacing, normal);
@@ -545,10 +575,11 @@
   border-radius: 8px;
   padding: 8px 10px;
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  transition: background 80ms ease, color 80ms ease;
 }
 
 .giu-menu.giu-menu-wide:not(.giu-hidden) {
@@ -562,18 +593,15 @@
 }
 
 .giu-menu-item:hover {
-  background: rgba(var(--giu-accent-rgb, 139, 92, 246), 0.2);
-  color: var(--giu-accent-tint, #ede9fe);
-}
-
-.giu-widget.giu-collapsed .giu-toolbar {
-  border-bottom: 0;
+  background: #282a2c;
+  color: #e3e3e3;
 }
 
 .giu-editor {
   padding: 10px 12px;
   background: #1b1c1d;
-  border-bottom: 1px solid #37393b;
+  border-radius: 12px;
+  margin-bottom: 8px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -606,7 +634,7 @@
   gap: 8px;
 }
 
-.giu-btn-primary {
+.giu-widget .giu-btn.giu-btn-primary {
   background: rgba(var(--giu-accent-rgb, 139, 92, 246), 0.24);
   border-color: var(--giu-accent, #8b5cf6);
   color: var(--giu-accent-tint, #ede9fe);
@@ -621,15 +649,14 @@ html.giu-wider-chat [class*="conversation"] {
 }
 
 /* ---- Light theme: generated by scripts/gen-light-css.mjs, do not edit below ---- */
-html.giu-theme-light .giu-widget {
-  border: 1px solid #d8d9da;
-  background: #ffffff;
+html.giu-theme-light .giu-toolbar {
+  color: #212121;
 }
 
-html.giu-theme-light .giu-toolbar {
-  background: #ffffff;
-  border-bottom: 1px solid #e7e8e9;
-  color: #212121;
+html.giu-theme-light .giu-untitled:not(.giu-in-modal,
+html.giu-theme-light .giu-collapsed):is(:hover,
+html.giu-theme-light :focus-within) .giu-toolbar-right {
+  background: #e7e8e9;
 }
 
 html.giu-theme-light .giu-dot-loading {
@@ -667,12 +694,12 @@ html.giu-theme-light .giu-btn:hover {
   border-color: #c3c5c7;
 }
 
-html.giu-theme-light .giu-toolbar .giu-btn.giu-icon-btn {
+html.giu-theme-light .giu-widget .giu-btn.giu-icon-btn {
   color: #5e646a;
 }
 
-html.giu-theme-light .giu-toolbar .giu-btn.giu-icon-btn:hover,
-html.giu-theme-light .giu-toolbar .giu-btn.giu-icon-btn[aria-expanded="true"][aria-haspopup] {
+html.giu-theme-light .giu-widget .giu-btn.giu-icon-btn:hover,
+html.giu-theme-light .giu-widget .giu-btn.giu-icon-btn[aria-expanded="true"][aria-haspopup] {
   background: #d8d9da;
   color: #212121;
 }
@@ -684,37 +711,14 @@ html.giu-theme-light .giu-manual-render-btn:focus-visible {
   outline: 2px solid var(--giu-accent-soft, #4019b3) !important;
 }
 
-html.giu-theme-light .giu-btn-danger {
-  color: #b31919;
-}
-
-html.giu-theme-light .giu-viewport {
-  background: #ffffff;
-}
-
-html.giu-theme-light .giu-iframe {
-  background: #ffffff;
-  color-scheme: light;
-}
-
 html.giu-theme-light .giu-error-banner {
   background: rgba(211, 163, 163, 0.35);
   color: #b31919;
 }
 
-html.giu-theme-light .giu-streaming-pill {
+html.giu-theme-light .giu-error-banner.giu-error-soft {
   background: #f6f6f6;
-  border: 1px solid #d8d9da;
-  color: var(--giu-accent-muted, #433597);
-}
-
-html.giu-theme-light .giu-loading-card {
-  border: 1px solid #d8d9da;
-  background: #ffffff;
-}
-
-html.giu-theme-light .giu-skeleton {
-  background: #ffffff;
+  color: #3d403e;
 }
 
 html.giu-theme-light .giu-skel {
@@ -726,18 +730,23 @@ html.giu-theme-light .giu-skel::after {
 }
 
 html.giu-theme-light .giu-loading-caption {
-  background: rgba(249, 249, 251, 0.88);
+  background: #f6f6f6;
   border: 1px solid #d8d9da;
   color: #212121;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
 }
 
 html.giu-theme-light .giu-manual-render-btn {
-  color: var(--giu-accent-muted, #3419b3);
+  color: #3d403e;
+  border: 1px solid #c3c5c7;
+}
+
+html.giu-theme-light .giu-manual-render-btn:hover {
+  background: #e7e8e9;
+  color: #212121;
 }
 
 html.giu-theme-light .giu-modal-overlay {
-  background: rgba(5, 5, 10, 0.31);
+  background: rgba(0, 0, 0, 0.28);
 }
 
 html.giu-theme-light .giu-modal-dialog {
@@ -746,10 +755,8 @@ html.giu-theme-light .giu-modal-dialog {
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.26);
 }
 
-html.giu-theme-light .giu-modal-header {
-  background: #f6f6f6;
-  border-bottom: 1px solid #d8d9da;
-  color: #212121;
+html.giu-theme-light .giu-in-modal .giu-toolbar {
+  border-bottom: 1px solid #e7e8e9;
 }
 
 html.giu-theme-light .giu-chip {
@@ -758,13 +765,14 @@ html.giu-theme-light .giu-chip {
   border: 1px solid #d8d9da;
 }
 
-html.giu-theme-light .giu-chip:hover {
-  background: #d8d9da;
-  border-color: var(--giu-accent, #6222f3);
-  color: var(--giu-accent-tint, #3719b3);
+html.giu-theme-light .giu-chip:hover,
+html.giu-theme-light .giu-chip[aria-expanded="true"] {
+  background: #e7e8e9;
+  border-color: #c3c5c7;
+  color: #212121;
 }
 
-html.giu-theme-light .giu-chip-active {
+html.giu-theme-light .giu-chips-bar .giu-chip.giu-chip-active {
   color: #168358;
 }
 
@@ -779,12 +787,12 @@ html.giu-theme-light .giu-menu-item {
 }
 
 html.giu-theme-light .giu-menu-item:hover {
-  color: var(--giu-accent-tint, #3719b3);
+  background: #e7e8e9;
+  color: #212121;
 }
 
 html.giu-theme-light .giu-editor {
   background: #f6f6f6;
-  border-bottom: 1px solid #d8d9da;
 }
 
 html.giu-theme-light .giu-editor-input {
@@ -797,7 +805,7 @@ html.giu-theme-light .giu-editor-input:focus {
   border-color: var(--giu-accent, #6222f3);
 }
 
-html.giu-theme-light .giu-btn-primary {
+html.giu-theme-light .giu-widget .giu-btn.giu-btn-primary {
   border-color: var(--giu-accent, #6222f3);
   color: var(--giu-accent-tint, #3719b3);
 }

@@ -16,6 +16,13 @@
         '`html` block starting with <!-- gemini-ui -->, dark #0d0d12, no alert or localStorage; the giu parts of the Skill for controls and styling'
     },
     {
+      label: 'Tool',
+      ask:
+        'Answer with a small tool I can use on my own numbers or list: controls for what I would change, and the result updating as I do.',
+      format:
+        '`ui` block {"title":"...","state":{"a":10},"computed":{"total":"a * 2"},"ui":[{"type":"slider","label":"...","bind":"a","min":0,"max":100},{"type":"kpis","items":[{"label":"...","value":"{total}"}]}]}, with the components of the Skill'
+    },
+    {
       label: 'Chart',
       ask:
         'Answer with a chart: choose the type that shows the main point of my question best, and say in one sentence what to notice.',
@@ -55,7 +62,7 @@
       ask:
         'Plan this trip day by day, with realistic times, places, costs and travel between them.',
       format:
-        '`travel` block {"title":"...","destination":"...","duration":"5 days","budget":"...","days":[{"day":1,"title":"...","items":[{"time":"09:00","title":"...","type":"transport|stay|food|sight|activity","location":"...","cost":"...","note":"..."}]}],"checklist":["..."]}'
+        '`travel` block {"title":"...","destination":"...","duration":"5 days","budget":"...","days":[{"day":1,"title":"...","items":[{"time":"09:00","title":"...","type":"transport|stay|food|sight|activity","location":"...","cost":"...","note":"...","lat":0,"lng":0,"photo":"exact name of a sight"}]}],"checklist":["..."]}; lat and lng only if you are sure'
     },
     {
       label: 'Recipe',
@@ -237,7 +244,7 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'giu-chip';
-    btn.textContent = `${label} ▾`;
+    btn.textContent = label;
     btn.title = title;
 
     const menu = document.createElement('div');
@@ -251,7 +258,7 @@
       opt.textContent = item.label;
       opt.addEventListener('click', (e) => {
         e.stopPropagation();
-        menu.classList.add('giu-hidden');
+        root.GeminiInlineUIMount.closeMenus();
         item.onSelect();
       });
       menu.appendChild(opt);
@@ -287,7 +294,7 @@
       if (!menuBtn) return;
       menuBtn.textContent = text;
       setTimeout(() => {
-        menuBtn.textContent = 'Notebook ▾';
+        menuBtn.textContent = 'Notebook';
       }, 3500);
     }
     const { wrap, btn } = createPillMenu(

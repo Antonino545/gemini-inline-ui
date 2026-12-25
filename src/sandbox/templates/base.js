@@ -16,6 +16,52 @@
     }
   `;
 
+  // One outlined panel split into equal cells by thin lines. The number of cells picks the number of
+  // columns, so no row is left with a single cell where that can be avoided; a narrow panel drops to
+  // two columns (even counts) or one. Only CSS, so it works however the cells are made. `max` is the
+  // most columns, `three` and `four` the widths those need, `two` the width two columns need.
+  function splitPanelCss(box, cell, options) {
+    const o = Object.assign({ max: 4, two: 280, three: 420, four: 500 }, options);
+    const count = (n) => `${box}:has(> :last-child:nth-child(${n}))`;
+    return `
+  ${box} {
+    --n: ${o.max > 3 ? 4 : 2}; --w: ${o.max > 3 ? o.four : 0}px; --less: 100%;
+    display: grid; gap: 1px; width: 100%; box-sizing: border-box; overflow: hidden;
+    grid-template-columns: repeat(auto-fit, minmax(max(100% / var(--n) - 1px, clamp(0px, (var(--w) - 100%) * 999, var(--less)), clamp(0px, (${o.two}px - 100%) * 999, 100%)), 1fr));
+    background: transparent; border: 1px solid #37393b; border-radius: 12px;
+  }
+  ${count('2n')} { --less: calc(50% - 1px); }
+  ${count('3n')}, ${count(5)} { --n: 3; --w: ${o.three}px; }
+  ${count(2)} { --n: 2; --w: 0px; }
+  ${count(1)} { --n: 1; }
+  /* The lines are in the gaps; the ones along the panel's edge are cut off by it. */
+  ${box} > ${cell} { min-width: 0; margin: 0; background: transparent; border: 0; border-radius: 0; box-shadow: 1px 0 0 #37393b, 0 1px 0 #37393b, 1px 1px 0 #37393b; }`;
+  }
+
+  // Numbers with a label: in one column the number moves to the right of its label.
+  function kpiPanelCss(c) {
+    const row = (cells) => `
+    ${cells} { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(60%); column-gap: 16px; align-items: center; }
+    ${cells} > ${c.value} { grid-column: 2; grid-row: 1; margin: 0; text-align: right; }
+    ${cells}:has(> ${c.sub}) > ${c.value} { grid-row: 1 / span 2; }
+    ${cells} > ${c.sub} { grid-column: 1; }`;
+    const odd = (list) => `${c.box}:not(:has(> :last-child:is(${list}))) > ${c.cell}`;
+    return `${splitPanelCss(c.box, c.cell)}
+  ${c.box} { container: giu-kpis / inline-size; }
+  ${c.cell} { padding: 12px 16px; min-width: 0; }
+  ${c.label} { font-size: 13px; line-height: 1.4; color: #9aa0a6; overflow-wrap: anywhere; }
+  ${c.value} { font-size: 20px; line-height: 1.3; font-weight: 700; color: #e3e3e3; margin-top: 4px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  ${c.sub} { font-size: 12px; line-height: 1.4; color: #9aa0a6; margin-top: 2px; overflow-wrap: anywhere; }
+  ${c.dot} { display: inline-block; width: 8px; height: 8px; border-radius: 999px; margin-right: 7px; }
+  ${row(`${c.box} > ${c.cell}:only-child`)}
+  @container giu-kpis (width < 500px) {${row(odd(':nth-child(2n), :nth-child(3n), :nth-child(5)'))}
+  }
+  @container giu-kpis (width < 420px) {${row(odd(':nth-child(2n)'))}
+  }
+  @container giu-kpis (width < 280px) {${row(`${c.box} > ${c.cell}`)}
+  }`;
+  }
+
   function escapeHtml(str) {
     return String(str)
       .replace(/&/g, '&amp;')
@@ -477,6 +523,8 @@
     PHOTO_BANNER_CSS,
     PHOTO_BANNER_JS,
     escapeHtml,
+    splitPanelCss,
+    kpiPanelCss,
     buildSvgHtml,
     buildErrorHtml
   };

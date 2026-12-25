@@ -32,7 +32,8 @@
     quiz: 'parseQuizSpec',
     schema: 'parseSchemaSpec',
     travel: 'parseTravelSpec',
-    recipe: 'parseRecipeSpec'
+    recipe: 'parseRecipeSpec',
+    ui: 'parseUiSpec'
   };
 
   function hasMeaningfulContent(node) {
@@ -90,7 +91,9 @@
     }
     const parserName = FORMAT_PARSERS[format];
     if (parserName && typeof protocol[parserName] === 'function') {
-      return /[}\]]\s*$/.test(trimmed) && Boolean(protocol[parserName](trimmed).ok);
+      // The parsers also close brackets Gemini forgot: here a missing one means more is coming.
+      const whole = root.GeminiInlineLenient ? root.GeminiInlineLenient.isWholeJson(trimmed) : true;
+      return /[}\]]\s*$/.test(trimmed) && whole && Boolean(protocol[parserName](trimmed).ok);
     }
     return false;
   }
@@ -117,7 +120,8 @@
       format === 'quiz' ||
       format === 'flashcards' ||
       format === 'travel' ||
-      format === 'recipe'
+      format === 'recipe' ||
+      format === 'ui'
     ) {
       return /[}\]]\s*$/.test(trimmed);
     }
@@ -785,7 +789,7 @@
       }
 
       if (streamingFormat && active && onStreamingState) {
-        onStreamingState(blockRoot, true, streamingFormat, codeText.length);
+        onStreamingState(blockRoot, true, streamingFormat, codeText.length, codeText);
         state.streamingShown = true;
       }
 
@@ -851,7 +855,7 @@
       const elapsed = Date.now() - state.changedAt;
       if (!hasAfter && !isBlockLikelyComplete(classification.format, currentText) && elapsed < STUCK_FINALIZE_MS) {
         if (classification.mode === 'auto-render' && onStreamingState) {
-          onStreamingState(blockRoot, true, classification.format, currentText.length);
+          onStreamingState(blockRoot, true, classification.format, currentText.length, currentText);
           state.streamingShown = true;
         }
         state.timer = setTimeout(() => checkStable(blockRoot, codeEl, state), STREAM_DEBOUNCE_MS);
@@ -967,6 +971,29 @@
       }
     }
 
+    // Tables and text we attached a button or widget to, whose UI is gone (Gemini re-rendered around
+    // them): show them again and let the scans below treat them as new. A hidden table without its
+    // widget would otherwise be lost to the user.
+    const ENHANCED = '[data-giu-table-attached], [data-giu-flow-attached], table[data-giu-mounted], p[data-giu-mounted], .giu-table-group';
+    function releaseLost(containers) {
+      containers.forEach((container) => {
+        container.querySelectorAll(ENHANCED).forEach((el) => {
+          if (!(el.dataset.giuTableAttached || el.dataset.giuFlowAttached || el.dataset.giuMounted) || isUiAlive(el)) return;
+          delete el.dataset.giuTableAttached;
+          delete el.dataset.giuFlowAttached;
+          delete el.dataset.giuMounted;
+          el.classList.remove('giu-hidden-code');
+          trackedTables.delete(el);
+          trackedFlows.delete(el);
+          checkedFlows.delete(el);
+          checkedTableCounts.delete(container);
+          checkedBrokenTables.delete(el.parentElement);
+          // Our own box around the lines of a broken table: give the lines back.
+          if (el.classList.contains('giu-table-group')) el.replaceWith(...el.childNodes);
+        });
+      });
+    }
+
     function scanTables(containers, stopVisible) {
       if (!onTableReady) return;
       containers.forEach((container) => {
@@ -1078,6 +1105,7 @@
       }
       if (onTableReady || onFlowReady) {
         const containers = scopeList || document.querySelectorAll(S.MODEL_RESPONSE);
+        releaseLost(containers);
         scanTables(containers, stopVisible);
         scanStructuredFlows(containers, stopVisible);
       }
