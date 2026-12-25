@@ -566,7 +566,7 @@ ${T.MORE_VIEWS_JS}
           var none = document.createElement('td');
           none.className = 'tbl-empty';
           none.colSpan = spec.columns.length;
-          none.textContent = 'No rows match “' + query + '”';
+          none.textContent = query ? 'No rows match “' + query + '”' : 'This table has no rows';
           bodyEl.appendChild(document.createElement('tr')).appendChild(none);
         }
         filtered.forEach(function (rowIdx) {

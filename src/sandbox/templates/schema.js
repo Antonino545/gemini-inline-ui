@@ -36,10 +36,10 @@
   .sc-title { font-size: 16px; font-weight: 700; color: #e3e3e3; margin: 0; }
   .sc-sub { font-size: 12px; color: #9aa0a6; margin: 3px 0 0; }
   .sc-legend { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: #c4c7c5; }
-  .sc-badge { padding: 1px 6px; border-radius: 4px; font-size: 12px; font-weight: 700; font-family: ui-monospace, monospace; }
+  .sc-badge { flex: 0 1 auto; max-width: 60%; padding: 1px 6px; border-radius: 4px; font-size: 12px; font-weight: 700; font-family: ui-monospace, monospace; }
   .sc-pk { background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.35); }
   .sc-fk { background: rgba(56,189,248,0.18); color: #38bdf8; border: 1px solid rgba(56,189,248,0.35); }
-  .sc-req { background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
+  .sc-req { background: rgba(16,185,129,0.16); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.3); }
   .sc-opt { background: rgba(148,163,184,0.14); color: #9aa0a6; border: 1px solid rgba(148,163,184,0.28); }
   .sc-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .sc-search {
@@ -97,6 +97,7 @@
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
     cursor: pointer; font-family: ui-monospace, monospace; color: #c4c7c5;
   }
+  .sc-field > span:first-child { min-width: 0; overflow-wrap: anywhere; }
   .sc-field:last-child { border-bottom: 0; }
   .sc-field:hover { background: rgba(139,92,246,0.12); }
   .sc-field.active { background: rgba(139,92,246,0.22); color: #fff; }

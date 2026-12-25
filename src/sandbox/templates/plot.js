@@ -19,6 +19,117 @@
     return out;
   }
 
+  // Turns "-x^2 + 2sin(x)" into a function of {x, …}, without eval. `names` are the letters it may use.
+  // It throws when it can't read something: a curve that is drawn is the one that was written.
+  // Embedded in the widget as source.
+  function compileExpr(src, names) {
+    var FUNCS = {
+      sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan, arcsin: Math.asin, arccos: Math.acos, arctan: Math.atan,
+      sec: function (v) { return 1 / Math.cos(v); }, csc: function (v) { return 1 / Math.sin(v); }, cot: function (v) { return 1 / Math.tan(v); },
+      sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh, asinh: Math.asinh, acosh: Math.acosh, atanh: Math.atanh,
+      exp: Math.exp, log: Math.log, ln: Math.log, log10: Math.log10, log2: Math.log2,
+      sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, floor: Math.floor, ceil: Math.ceil, round: Math.round, sign: Math.sign, sgn: Math.sign,
+      min: Math.min, max: Math.max, pow: Math.pow, atan2: Math.atan2
+    };
+    var CONSTS = { pi: Math.PI, e: Math.E };
+    var UP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+    var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+    var text = String(src || '').replace(/\*\*/g, '^').replace(/[−–]/g, '-').replace(/[·×⋅]/g, '*').replace(/÷/g, '/').replace(/π/g, ' pi ').replace(/√\s*(?=\()/g, 'sqrt').replace(/\bMath\./g, '')
+      .replace(/⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, function (m) { return '^(' + m.replace('⁻', '-').replace(/[⁰-⁹¹²³]/g, function (c) { return UP.indexOf(c); }) + ')'; })
+      .replace(/^\s*(?:y|[a-zA-Z]\s*\(\s*x\s*\))\s*=(?!=)/, '');
+    var tokens = text.match(/(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[a-zA-Z_]\w*|[^\s]/g) || [];
+    var pos = 0;
+    var bars = 0;
+    function next(v) {
+      if (tokens[pos] !== v) return false;
+      pos += 1;
+      return true;
+    }
+    function need(v) {
+      if (!next(v)) throw new Error(tokens[pos] === undefined ? '"' + v + '" is missing at the end' : 'unexpected "' + tokens[pos] + '"');
+    }
+    function sum() {
+      var left = product();
+      for (;;) {
+        if (next('+')) left = join(left, product(), function (a, b) { return a + b; });
+        else if (next('-')) left = join(left, product(), function (a, b) { return a - b; });
+        else return left;
+      }
+    }
+    function join(a, b, op) { return function (env) { return op(a(env), b(env)); }; }
+    function product() {
+      var left = signed();
+      for (;;) {
+        var t = tokens[pos];
+        if (next('*')) left = join(left, signed(), function (a, b) { return a * b; });
+        else if (next('/')) left = join(left, signed(), function (a, b) { return a / b; });
+        // 2x, 2(x + 1), x sin(x), 2|x|
+        else if (t !== undefined && (/^[a-zA-Z_(\d.]/.test(t) || (t === '|' && !bars))) left = join(left, power(), function (a, b) { return a * b; });
+        else return left;
+      }
+    }
+    // The minus of -x^2 comes after the power, as on paper.
+    function signed() {
+      if (next('-')) {
+        var v = signed();
+        return function (env) { return -v(env); };
+      }
+      return next('+') ? signed() : power();
+    }
+    function power() {
+      var base = atom();
+      return next('^') ? join(base, signed(), Math.pow) : base;
+    }
+    function atom() {
+      var t = tokens[pos];
+      if (t === undefined) throw new Error('it ends too early');
+      pos += 1;
+      if (/^[\d.]/.test(t) && t !== '.') {
+        var n = parseFloat(t);
+        return function () { return n; };
+      }
+      var inner;
+      if (t === '(') {
+        var around = bars;
+        bars = 0;
+        inner = sum();
+        need(')');
+        bars = around;
+        return inner;
+      }
+      if (t === '|') {
+        bars += 1;
+        inner = sum();
+        need('|');
+        bars -= 1;
+        return function (env) { return Math.abs(inner(env)); };
+      }
+      if (!/^[a-zA-Z_]/.test(t)) throw new Error('unexpected "' + t + '"');
+      if (names.indexOf(t) !== -1) return function (env) { return env[t]; };
+      var key = t.toLowerCase();
+      if (has(FUNCS, key)) {
+        // sin^2(x) is sin(x)^2.
+        var by = next('^') ? atom() : null;
+        need('(');
+        var before = bars;
+        bars = 0;
+        var args = [sum()];
+        while (next(',')) args.push(sum());
+        need(')');
+        bars = before;
+        return function (env) {
+          var v = FUNCS[key].apply(null, args.map(function (g) { return g(env); }));
+          return by ? Math.pow(v, by(env)) : v;
+        };
+      }
+      if (has(CONSTS, key)) return function () { return CONSTS[key]; };
+      throw new Error('unknown name "' + t + '"');
+    }
+    var out = sum();
+    if (pos < tokens.length) throw new Error('unexpected "' + tokens[pos] + '"');
+    return out;
+  }
+
   function buildPlotHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
     return `<!DOCTYPE html>
@@ -61,6 +172,9 @@
   }
   .pl-legend { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
   .pl-leg-item { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #e3e3e3; }
+  .pl-note { margin: 8px 0 0; font-size: 12px; color: #fbbf24; overflow-wrap: anywhere; }
+  .pl-leg-item, #pl-coords { overflow-wrap: anywhere; min-width: 0; }
+  .pl-param-row span { min-width: 0; overflow-wrap: anywhere; }
   .pl-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 </style>
 </head>
@@ -81,6 +195,7 @@
       <div class="pl-legend" id="pl-legend"></div>
       <div id="pl-coords">Hover to inspect</div>
     </div>
+    <p class="pl-note" id="pl-note" hidden></p>
   </div>
   <script>
     (function () {
@@ -98,122 +213,7 @@
       titleEl.textContent = spec.title || (spec.mode === 'bode' ? 'Bode Plot' : 'Function Plot');
       if (spec.subtitle) { subEl.textContent = spec.subtitle; } else { subEl.style.display = 'none'; }
 
-      // CSP-safe recursive-descent math expression evaluator (no eval / new Function).
-      var FUNCS = {
-        sin: Math.sin, cos: Math.cos, tan: Math.tan,
-        asin: Math.asin, acos: Math.acos, atan: Math.atan,
-        sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
-        exp: Math.exp, log: Math.log, ln: Math.log, log10: Math.log10,
-        sqrt: Math.sqrt, abs: Math.abs, floor: Math.floor, ceil: Math.ceil
-      };
-      var CONSTS = { pi: Math.PI, e: Math.E };
-
-      function compileExpr(src) {
-        var tokens = [];
-        var i = 0;
-        var s = String(src || '').replace(/\\*\\*/g, '^');
-        while (i < s.length) {
-          var ch = s[i];
-          if (/\\s/.test(ch)) { i += 1; continue; }
-          if (/[0-9.]/.test(ch)) {
-            var numStr = '';
-            while (i < s.length && /[0-9.eE]/.test(s[i])) {
-              if ((s[i] === 'e' || s[i] === 'E') && (s[i + 1] === '+' || s[i + 1] === '-')) {
-                numStr += s[i] + s[i + 1]; i += 2; continue;
-              }
-              numStr += s[i]; i += 1;
-            }
-            tokens.push({ t: 'num', v: parseFloat(numStr) });
-            continue;
-          }
-          if (/[a-zA-Z_]/.test(ch)) {
-            var id = '';
-            while (i < s.length && /[a-zA-Z0-9_]/.test(s[i])) { id += s[i]; i += 1; }
-            tokens.push({ t: 'id', v: id });
-            continue;
-          }
-          if ('+-*/^(),'.indexOf(ch) !== -1) {
-            tokens.push({ t: 'op', v: ch });
-            i += 1;
-            continue;
-          }
-          i += 1;
-        }
-
-        return function evalWith(env) {
-          var pos = 0;
-          function peek() { return tokens[pos]; }
-          function consume() { return tokens[pos++]; }
-
-          function parseAdd() {
-            var left = parseMul();
-            while (peek() && peek().t === 'op' && (peek().v === '+' || peek().v === '-')) {
-              var op = consume().v;
-              var right = parseMul();
-              left = op === '+' ? left + right : left - right;
-            }
-            return left;
-          }
-          function parseMul() {
-            var left = parsePow();
-            while (peek() && (
-              (peek().t === 'op' && (peek().v === '*' || peek().v === '/')) ||
-              (peek().t === 'id' || (peek().t === 'op' && peek().v === '('))
-            )) {
-              if (peek().t === 'op' && (peek().v === '*' || peek().v === '/')) {
-                var op = consume().v;
-                var right = parsePow();
-                left = op === '*' ? left * right : left / right;
-              } else {
-                left = left * parsePow();
-              }
-            }
-            return left;
-          }
-          function parsePow() {
-            var base = parseUnary();
-            if (peek() && peek().t === 'op' && peek().v === '^') {
-              consume();
-              return Math.pow(base, parsePow());
-            }
-            return base;
-          }
-          function parseUnary() {
-            if (peek() && peek().t === 'op' && (peek().v === '-' || peek().v === '+')) {
-              var op = consume().v;
-              return op === '-' ? -parseUnary() : parseUnary();
-            }
-            return parsePrimary();
-          }
-          function parsePrimary() {
-            var tok = peek();
-            if (!tok) return NaN;
-            if (tok.t === 'num') { consume(); return tok.v; }
-            if (tok.t === 'op' && tok.v === '(') {
-              consume();
-              var val = parseAdd();
-              if (peek() && peek().t === 'op' && peek().v === ')') consume();
-              return val;
-            }
-            if (tok.t === 'id') {
-              consume();
-              var name = tok.v;
-              if (peek() && peek().t === 'op' && peek().v === '(') {
-                consume();
-                var arg = parseAdd();
-                if (peek() && peek().t === 'op' && peek().v === ')') consume();
-                var fn = FUNCS[name.toLowerCase()];
-                return fn ? fn(arg) : NaN;
-              }
-              if (Object.prototype.hasOwnProperty.call(env, name)) return env[name];
-              if (Object.prototype.hasOwnProperty.call(CONSTS, name.toLowerCase())) return CONSTS[name.toLowerCase()];
-              return NaN;
-            }
-            return NaN;
-          }
-          return parseAdd();
-        };
-      }
+      ${compileExpr.toString()}
 
       var showDeriv = Boolean(spec.derivative);
       var showIntegral = Boolean(spec.integral);
@@ -280,13 +280,23 @@
         wrapEl.classList.add('bode');
       }
 
+      var names = ['x'].concat(Object.keys(paramValues));
+      var wrong = [];
       var compiled = (spec.functions || []).map(function (f, i) {
-        return {
-          label: f.label || f.expr,
-          color: f.color || PALETTE[i % PALETTE.length],
-          fn: compileExpr(f.expr)
-        };
-      });
+        try {
+          return { label: f.label || f.expr, color: f.color || PALETTE[i % PALETTE.length], fn: compileExpr(f.expr, names) };
+        } catch (err) {
+          wrong.push('"' + f.expr + '": ' + err.message);
+          return null;
+        }
+      }).filter(Boolean);
+      // Nothing to draw is an error; one bad function among good ones is a line under them.
+      if (wrong.length && !compiled.length) throw new Error('Cannot read the function. ' + wrong.join('; '));
+      if (wrong.length) {
+        var noteEl = document.getElementById('pl-note');
+        noteEl.textContent = 'Not drawn: ' + wrong.join('; ');
+        noteEl.hidden = false;
+      }
 
       // Evaluate H(j*w) = gain * prod(j*w - z_k) / prod(j*w - p_k) or num(jw)/den(jw)
       function evalBode(w) {
@@ -656,5 +666,6 @@
   }
 
   T.niceTicks = niceTicks;
+  T.compileExpr = compileExpr;
   T.buildPlotHtml = buildPlotHtml;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

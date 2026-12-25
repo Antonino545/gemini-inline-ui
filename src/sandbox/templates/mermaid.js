@@ -132,6 +132,29 @@
     }).join('\n');
   }
 
+  // "A[Call f(x)]" doesn't parse: Mermaid wants quotes around a label with brackets in it. Tried only
+  // when the diagram as written fails.
+  function quoteLabels(code) {
+    if (!/^\s*(?:%%[^\n]*\n\s*)*(?:flowchart|graph)\b/.test(String(code || ''))) return String(code || '');
+    const quote = function (s) { return '"' + s.trim().replace(/"/g, '#quot;') + '"'; };
+    return String(code).split('\n').map(function (line) {
+      if (/^\s*(?:%%|subgraph\b|end\b|style\b|classDef\b|class\b|click\b|linkStyle\b|direction\b)/.test(line)) return line;
+      return line
+        // The label ends at the bracket before an arrow, a separator or the end of the line. Not the
+        // brackets of other shapes: [(database)], [[box]], [/slanted/], {{hexagon}}.
+        .replace(/([\w-]+)\[(?!["([/\\])([^\n]*?)\](?=\s*(?:$|;|&|:::|--|==|-\.|<|~~~))/g, function (m, id, s) { return /[(){}[\]"<>|]/.test(s) ? id + '[' + quote(s) + ']' : m; })
+        .replace(/([\w-]+)\{(?!["{])([^\n]*?)\}(?=\s*(?:$|;|&|:::|--|==|-\.|<|~~~))/g, function (m, id, s) { return /[()[\]"<>|]/.test(s) ? id + '{' + quote(s) + '}' : m; })
+        .replace(/\|(?!")([^|\n]*)\|/g, function (m, s) { return /[(){}[\]"]/.test(s) ? '|' + quote(s) + '|' : m; });
+    }).join('\n');
+  }
+
+  // Whether a gantt has at least one task: a line with a name and its data.
+  function ganttHasTasks(code) {
+    return String(code || '').split('\n').some(function (l) {
+      return /\S\s*:\s*\S/.test(l) && !/^\s*(?:%%|title\b|dateFormat\b|axisFormat\b|tickInterval\b|excludes\b|includes\b|todayMarker\b|section\b|acc\w+|click\b)/.test(l);
+    });
+  }
+
   // Puts each task's data in the order Mermaid needs (tags, id, start, end): it crashes on
   // ":Maths, crit, milestone, 2027-01-15, 0d" because the tags aren't first. An id used as a
   // label on many tasks is returned in `groups` (one entry per task, in order) and dropped,
@@ -589,6 +612,8 @@
       ${fixGanttData.toString()}
       ${showColons.toString()}
       ${ganttDateError.toString()}
+      ${ganttHasTasks.toString()}
+      ${quoteLabels.toString()}
       ${ganttDays.toString()}
       ${ganttInfo.toString()}
       ${ganttCountdowns.toString()}
@@ -664,6 +689,7 @@
       }
       var fixed = isGantt ? fixGanttData(fixGanttColons(code)) : { code: code, groups: [] };
       var source = fixed.code;
+      if (isGantt && !ganttHasTasks(code)) throw new Error('This plan has no tasks. A task looks like: Task name :2026-12-02, 10d');
       // Plans that name their subjects also get a row per subject and a week agenda (plan.js).
       var plan = null;
       var planView = document.getElementById('plan-view');
@@ -761,7 +787,19 @@
           // it has a size again instead of reporting an error for a valid diagram.
           var dateError = isGantt ? ganttDateError(err && err.message, code) : null;
           if (dateError) throw new Error(dateError);
-          if (!LAYOUT_ERROR_RE.test(String(err && err.message))) throw err;
+          if (!LAYOUT_ERROR_RE.test(String(err && err.message))) {
+            var quoted = isGantt ? source : quoteLabels(source);
+            if (quoted === source) throw err;
+            var written = source;
+            source = quoted;
+            try {
+              await renderNow();
+              return;
+            } catch (_) {
+              source = written;
+              throw err; // the message about what Gemini wrote
+            }
+          }
           await new Promise(function (resolve) { setTimeout(resolve, 50); });
           await waitForLayout();
           await renderNow();
@@ -774,6 +812,7 @@
         window.mermaid.initialize({
           startOnLoad: false,
           securityLevel: 'strict',
+          suppressErrorRendering: true, // no drawing of a bomb: the error shows the code
           theme: 'base',
           look: sketch ? 'handDrawn' : 'classic',
           themeVariables: themeVariables,
@@ -786,7 +825,14 @@
         });
         renderedWidth = viewport.clientWidth;
         renderCount += 1;
-        var out = await window.mermaid.render('mermaid-svg-' + renderCount, source);
+        var out;
+        try {
+          out = await window.mermaid.render('mermaid-svg-' + renderCount, source);
+        } catch (err) {
+          // The library comes from another origin than this page, and the browser never reports such a
+          // script's failed promises: without an error of our own the box would stay empty.
+          throw new Error(String((err && err.message) || err));
+        }
         stage.innerHTML = out.svg;
         var svg = stage.querySelector('svg');
         var box = svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width ? svg.viewBox.baseVal : svg.getBBox();
@@ -797,6 +843,14 @@
             if (!el.children.length && /\\u2236/.test(el.textContent)) el.textContent = showColons(el.textContent);
           });
           placeGanttLabels(svg, svgW, layout.leftPadding);
+          // The first and the last date stay whole.
+          var frame = svg.getBoundingClientRect();
+          var scale = frame.width ? svgW / frame.width : 1;
+          Array.prototype.forEach.call(svg.querySelectorAll('.grid .tick text'), function (t) {
+            var r = t.getBoundingClientRect();
+            var by = Math.max(0, frame.left - r.left) - Math.max(0, r.right - frame.right);
+            if (by) t.setAttribute('x', Number(t.getAttribute('x') || 0) + by * scale);
+          });
           // The title is drawn above the diagram, so its empty space goes.
           svgH -= GANTT_TOP;
           svg.setAttribute('height', svgH);
@@ -940,6 +994,8 @@
 
   T.fixGanttColons = fixGanttColons;
   T.fixGanttData = fixGanttData;
+  T.ganttHasTasks = ganttHasTasks;
+  T.quoteLabels = quoteLabels;
   T.ganttKeyIn = ganttKeyIn;
   T.ganttDateError = ganttDateError;
   T.ganttLayout = ganttLayout;

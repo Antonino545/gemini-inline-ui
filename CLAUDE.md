@@ -141,6 +141,13 @@ Both are attached by dispatching a synthetic `paste` with a `DataTransfer` on th
 - Add a format only when three different real prompts need it and no existing format fits.
 - The replay can't see streaming flicker, stuck cards, or widgets lost on a chat switch: check those by hand.
 
+### Stress suite
+`npm run stress` drives a headless Chrome (system Chrome, or `CHROME`; no dependency) through the real path (classifier, `ui-mount.js`, bridge, sandbox, widget) and writes `dist/stress/report.html` with a screenshot of each problem. Requests to other sites are answered locally.
+- `tests/stress/cases.mjs` holds the content (every format and `ui` component, bare, overloaded and malformed), `flows.mjs` the interactions, `mutate.mjs` breaks good payloads the way an LLM does, `audit.mjs` inspects the page (clipped, overlapping or unnamed things, contrast, stray `null`/`NaN`, blank widgets, console errors).
+- Options: `-- --full` (320 to 1280px, both themes), `--mutate`, `--only <regex>` (`flow-test/` for flows), `--shots` (all screenshots). It isn't part of `npm run check`.
+- A bug found there gets a case or a flow, plus a test in `tests/stress-fixes.test.mjs` when it can be checked without a browser.
+- **A promise that fails inside a bundled library is never reported**: those scripts are from another origin than the widget's frame, so no `unhandledrejection` fires and the box stays empty. Catch it and throw an `Error` of our own (`renderNow` in `mermaid.js`).
+
 ### Gemini DOM coupling
 Every selector that depends on Gemini's markup lives in `src/content/selectors.js`: Stop and Send button labels per UI language, response containers, code blocks, language labels and the composer. When detection breaks after a Gemini UI update, fix it there. `content.js` logs a one-time console warning when code blocks exist but no response container matches for 5 s (code in the user's own message, `NOT_REPLY`, doesn't count). The popup shows the same thing: it sends `GIU_HEALTH` to the tab, `content.js` answers with counts and settings (never chat text), and `src/shared/health.js` turns that into a status line and the "Copy diagnostics" text.
 

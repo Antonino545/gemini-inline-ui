@@ -28,8 +28,10 @@
   .ui-pop-panel { margin-top: 8px; background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px; padding: 12px 16px; max-width: 420px; display: flex; flex-direction: column; gap: 8px; }
   .ui-error { font-size: 12px; color: #f87171; }
   .ui-required { color: #f87171; }
-  .ui-codebox { position: relative; min-width: 0; }
-  .ui-codebox > .ui-btn { position: absolute; top: 6px; right: 6px; padding: 2px 8px; font-size: 12px; }
+  /* The button is beside the code, which scrolls. */
+  .ui-codebox { display: flex; align-items: flex-start; min-width: 0; background: #282a2c; border-radius: 8px; }
+  .ui-codebox > .ui-code { flex: 1; min-width: 0; background: transparent; }
+  .ui-codebox > .ui-btn { flex: none; min-height: 0; margin: 6px; padding: 2px 8px; font-size: 12px; }
   .ui-html { width: 100%; border: 0; display: block; border-radius: 12px; background: transparent; }
   .ui-video { display: flex; gap: 14px; align-items: center; border: 1px solid #37393b; border-radius: 12px; padding: 12px; overflow: hidden; }
   .ui-video-pic { position: relative; display: flex; align-items: center; justify-content: center; width: 148px; aspect-ratio: 16 / 9; flex-shrink: 0; padding: 0; border: 0; border-radius: 8px; background: #282a2c; color: #c4c7c5; font: inherit; font-size: 12px; text-decoration: none; overflow: hidden; cursor: pointer; }
@@ -68,7 +70,7 @@
   .ui-todo-body .ui-text { margin-top: 2px; line-height: 1.5; }
   .ui-todo .done .ui-todo-body, .ui-todo .done .ui-todo-body * { color: #9aa0a6; text-decoration: line-through; }
   .ui-tags { display: flex; flex-wrap: wrap; gap: 8px; }
-  .ui-tag { padding: 4px 11px; border-radius: 999px; background: #282a2c; color: #c4c7c5; font-size: 13px; }
+  .ui-tag { max-width: 100%; overflow-wrap: anywhere; padding: 4px 11px; border-radius: 999px; background: #282a2c; color: #c4c7c5; font-size: 13px; }
   .ui-explore { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .ui-explore-canvas { background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px; overflow: hidden; }
   .ui-explore-canvas svg { display: block; width: 100%; height: auto; max-height: 380px; cursor: pointer; }
@@ -181,7 +183,15 @@
         const props = {};
         allowed.forEach(function (k) {
           const x = Array.isArray(v[k]) ? v[k].join(' ') : v[k];
-          if (x !== undefined && x !== null) props[k] = k === 'd' || k === 'points' ? show(x).slice(0, 20000) : api.num(x);
+          if (x === undefined || x === null) return;
+          if (k === 'd' || k === 'points') {
+            const s = show(x).slice(0, 20000);
+            if (k === 'points' ? /\d/.test(s) && !/[a-z]/i.test(s.replace(/e[-+]?\d/gi, '')) : /^\s*M/i.test(s)) props[k] = s;
+          } else {
+            const at = api.num(x);
+            // The browser rejects a size below zero and what isn't a number.
+            if (isFinite(at)) props[k] = /^(?:r|rx|ry|width|height)$/.test(k) ? Math.max(0, at) : at;
+          }
         });
         PAINT.forEach(function (k) {
           const x = v[k] === undefined ? v[k.replace(/-(\w)/g, function (_, c) { return c.toUpperCase(); })] : v[k];
@@ -511,7 +521,9 @@
         const Y = span('y');
         const tall = X.size ? Math.min(260, Math.max(110, wide * Y.size / X.size)) : 220;
         nodes.forEach(function (n) { at[n.id] = { x: X.size ? 40 + wide * (n.x - X.lo) / X.size : 40 + wide / 2, y: 46 + (Y.size ? tall * (n.y - Y.lo) / Y.size : 0) }; });
-        return { at: at, height: 46 + (Y.size ? tall : 0) + 58 };
+        // Nodes on top of each other can't be read: then the places given are left out.
+        const hidden = nodes.some(function (a, i) { return nodes.slice(0, i).some(function (b) { return Math.hypot(at[a.id].x - at[b.id].x, at[a.id].y - at[b.id].y) < 20; }); });
+        if (!hidden) return { at: at, height: 46 + (Y.size ? tall : 0) + 58 };
       }
       const depth = {};
       nodes.forEach(function (n) {
@@ -537,6 +549,7 @@
     }
     // Where an edge's label goes: beside the line, away from nodes and other labels.
     function netLabel(a, b, taken) {
+      if (a.x === b.x && a.y === b.y) return { x: a.x, y: a.y - 32 }; // from a node to itself
       const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
       const nx = -(b.y - a.y) / d;
       const ny = (b.x - a.x) / d;
@@ -555,13 +568,13 @@
     const components = {
       // {nodes: [{id, label, x, y}], edges: [["A", "B", 4]], steps: [{title, text, active, done, path, values}]}
       network: function (n, scope, path) {
-        const edges = listOf(val(n.edges || n.links, scope)).map(function (e) {
+        const edges = listOf(val(n.edges || n.links, scope)).filter(function (e) { return e && typeof e === 'object'; }).map(function (e) {
           const l = Array.isArray(e) ? { from: e[0], to: e[1], label: e[2] } : { from: e.from === undefined ? e.source : e.from, to: e.to === undefined ? e.target : e.to, label: [e.label, e.weight, e.cost].find(function (x) { return x !== undefined; }) };
           return { from: show(l.from), to: show(l.to), label: l.label === undefined || l.label === null ? '' : show(l.label) };
-        });
-        const nodes = listOf(val(n.nodes, scope)).map(function (x) {
+        }).filter(function (e) { return e.from && e.to; });
+        const nodes = listOf(val(n.nodes, scope)).filter(function (x) { return x !== null && x !== undefined && x !== ''; }).map(function (x) {
           return x && typeof x === 'object' ? Object.assign({}, x, { id: show(x.id === undefined ? x.label : x.id), label: show(x.label === undefined ? x.id : x.label) }) : { id: show(x), label: show(x) };
-        });
+        }).filter(function (x, i, all) { return x.id && all.findIndex(function (y) { return y.id === x.id; }) === i; });
         edges.forEach(function (e) {
           [e.from, e.to].forEach(function (id) { if (!nodes.some(function (x) { return x.id === id; })) nodes.push({ id: id, label: id }); });
         });
@@ -635,8 +648,8 @@
         return v;
       },
       svg: function (n, scope, path) {
-        const w = Number(val(n.width, scope)) || 400;
-        const t = Number(val(n.height, scope)) || 200;
+        const w = Math.abs(Number(val(n.width, scope))) || 400;
+        const t = Math.abs(Number(val(n.height, scope))) || 200;
         const box = /^[-\d.\s,]+$/.test(String(n.viewBox || '')) ? n.viewBox : '0 0 ' + w + ' ' + t;
         return svg('svg', { class: 'ui-svg ui-wide', viewBox: box, role: 'img', 'aria-label': show(val(n.label || n.title, scope)) || 'Drawing', style: { 'max-width': Math.max(w, 260) * 1.6 + 'px' } }, drawing(listOf(n.shapes || n.items || n.children), scope, path));
       },
@@ -725,8 +738,8 @@
       },
       // {title, parts: [{name, text, shapes, move: [x, y]}], text, all}: a drawing, one part at a time.
       explore: function (n, scope, path) {
-        const w = Number(val(n.width, scope)) || 400;
-        const t = Number(val(n.height, scope)) || 200;
+        const w = Math.abs(Number(val(n.width, scope))) || 400;
+        const t = Math.abs(Number(val(n.height, scope))) || 200;
         const parts = entries(n.parts || n.items || n.children || [], scope, path).filter(function (s) { return isObj(s.node); }).map(function (s, i) {
           const x = s.node;
           const list = [x.shapes, x.paths, x.items, x.children, x.shape].find(function (y) { return y && typeof y === 'object'; }) || (x.d ? [{ type: 'path', d: x.d }] : typeof x.path === 'string' ? [x.path] : []);
@@ -796,7 +809,8 @@
         }, [api.heading(n, scope), n.text ? h('div', { class: 'ui-text' }, api.blocks(val(n.text, scope))) : null, kids, h('button', { type: 'submit', class: 'ui-btn main' }, show(val(typeof n.submit === 'string' ? n.submit : 'Done', scope)))]);
       },
       code: function (n) {
-        const text = String(n.code !== undefined ? n.code : n.text || '');
+        const src = n.code !== undefined ? n.code : n.text;
+        const text = src && typeof src === 'object' ? JSON.stringify(src, null, 2) : src === null || src === undefined ? '' : String(src);
         return h('div', { class: 'ui-codebox ui-wide' }, [h('pre', { class: 'ui-code' }, text), h('button', { type: 'button', class: 'ui-btn', on: { click: function () { api.copy(text); } } }, 'Copy')]);
       },
       video: function (n, scope) {

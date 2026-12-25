@@ -193,7 +193,7 @@
     function face(n, scope, open, id, toggle, text) {
       const name = pick(n, TITLE);
       const inside = [
-        set(name) ? h('b', {}, [icon(n, scope), words(name, scope)]) : null,
+        set(name) ? h('b', {}, [icon(n, scope), words(name, scope)]) : set(text) ? null : h('b', {}, 'Details'),
         set(text) ? h('span', { class: 'say' }, words(text, scope)) : null
       ];
       if (!set(n.detail)) return h('div', { class: 'ui-layer-face' }, inside);

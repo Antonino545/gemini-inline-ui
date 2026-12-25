@@ -30,15 +30,16 @@
   .giu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
   .giu-stack { display: flex; flex-direction: column; gap: 12px; }
   .giu-muted { font-size: 12px; color: #9aa0a6; }
-  .giu-pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #251e3e; color: #c4b5fd; }
+  .giu-pill { display: inline-block; max-width: 100%; overflow-wrap: anywhere; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #251e3e; color: #c4b5fd; }
   .giu-pill.good { background: #143d30; color: #34d399; }
   .giu-pill.bad { background: #4a1f28; color: #f87171; }
   .giu-pill.warn { background: #4a3812; color: #fbbf24; }
-  .giu-pill.info { background: #1f3350; color: #60a5fa; }
+  .giu-pill.info { background: #1f3350; color: #93c5fd; }
   .giu-meter { margin-bottom: 14px; font-size: 13px; color: #9aa0a6; }
   .giu-meter:last-child { margin-bottom: 0; }
   .giu-meter > div { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
-  .giu-meter > div b { font-size: 14px; color: #e3e3e3; font-variant-numeric: tabular-nums; }
+  .giu-meter > div > * { min-width: 0; overflow-wrap: anywhere; }
+  .giu-meter > div b { flex-shrink: 0; max-width: 60%; text-align: right; font-size: 14px; color: #e3e3e3; font-variant-numeric: tabular-nums; }
   .giu-meter > span { display: block; height: 8px; border-radius: 999px; background: #282a2c; overflow: hidden; }
   .giu-meter i { display: block; height: 100%; border-radius: 999px; background: #8b5cf6; }
   .giu-svg { display: block; width: 100%; height: auto; background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px; }
@@ -137,7 +138,7 @@
     function show(value) {
       return typeof value === 'number' && Number.isFinite(value)
         ? value.toLocaleString(undefined, { maximumFractionDigits: 2 })
-        : value === undefined || value === null ? '' : String(value);
+        : value === undefined || value === null ? '' : typeof value === 'number' ? '–' : typeof value === 'object' ? JSON.stringify(value) : String(value);
     }
 
     // One store for what the widget remembers: a part never overwrites another's.
@@ -565,6 +566,9 @@
       const title = node('div', 'giu-chart-title', draw && draw.text ? draw.text(spec.title) : spec.title);
       box.appendChild(title);
       const axis = { grid: { color: 'rgba(255,255,255,0.06)' }, ticks: { color: '#9aa0a6', font: { size: 11 } } };
+      // Long names are cut on the drawing; the box under the pointer has them whole.
+      const short = function (text, max) { return draw && draw.short ? draw.short(text, max) : text; };
+      const names = Object.assign({}, axis, { ticks: Object.assign({}, axis.ticks, { callback: function (v) { return short(this.getLabelForValue ? this.getLabelForValue(v) : v, 22); } }) });
       const list = groups.map(function (group) {
         const holder = node('div', 'giu-chart-box' + (groups.length > 1 ? ' split' : ''));
         const canvas = node('canvas');
@@ -579,12 +583,12 @@
             animation: false,
             interaction: hoverMode(jsType),
             plugins: {
-              legend: { display: round || styled.some(function (d) { return d.label; }), labels: { color: '#e3e3e3', boxWidth: 12, font: { size: 12 } } },
+              legend: { display: round || styled.some(function (d) { return d.label; }), labels: { color: '#e3e3e3', boxWidth: 12, font: { size: 12 }, filter: function (item) { item.text = short(item.text, 40); return true; } } },
               tooltip: { backgroundColor: '#282a2c', borderColor: '#8b5cf6', borderWidth: 1, titleColor: '#e3e3e3', bodyColor: '#c4c7c5' }
             },
             scales: round ? {} : jsType === 'radar'
-              ? { r: { grid: { color: 'rgba(255,255,255,0.12)' }, angleLines: { color: 'rgba(255,255,255,0.12)' }, pointLabels: { color: '#c4c7c5' }, ticks: { color: '#9aa0a6', showLabelBackdrop: false } } }
-              : { x: axis, y: Object.assign({ beginAtZero: jsType === 'bar' }, axis) }
+              ? { r: { grid: { color: 'rgba(255,255,255,0.12)' }, angleLines: { color: 'rgba(255,255,255,0.12)' }, pointLabels: { color: '#c4c7c5', callback: function (l) { return short(l, 22); } }, ticks: { color: '#9aa0a6', showLabelBackdrop: false } } }
+              : { x: jsType === 'scatter' || jsType === 'bubble' ? axis : names, y: Object.assign({ beginAtZero: jsType === 'bar' }, axis) }
           },
           plugins: [markerPlugin, hoverLine()]
         });
@@ -713,6 +717,7 @@
       toggle.title = 'Play / pause';
       again.title = 'Restart';
       range.type = 'range';
+      range.setAttribute('aria-label', spec.label || spec.id || 'Time');
       range.min = from;
       range.max = to;
       range.step = (to - from) / 400;
@@ -864,7 +869,7 @@ ${T.texToPlain.toString()}
 ${T.unicodeScripts.toString()}
 ${T.mathToText.toString()}
 window.giu = (${giuKit.toString()})(window, document, ${T.unitOfLabel.toString()}, ${T.groupByUnit.toString()}, ${T.hoverLine.toString()}, ${T.hoverMode.toString()}, {
-  text: mathToText, layout: sceneLayout, fit: sceneFit, draw: sceneDraw, bounds: sceneBounds, wrap: graphWrap, place: graphPlaceLabels, plainMath: plainMath
+  text: mathToText, short: ${T.shortLabel.toString()}, layout: sceneLayout, fit: sceneFit, draw: sceneDraw, bounds: sceneBounds, wrap: graphWrap, place: graphPlaceLabels, plainMath: plainMath
 });
 })();
 </script>`;

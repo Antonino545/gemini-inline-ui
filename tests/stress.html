@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stress harness</title>
+    <link rel="stylesheet" href="../src/content/content.css" />
+    <style>
+      body { margin: 0; background: #131314; color: #e3e3e3; font: 16px/1.5 system-ui, sans-serif; }
+      html.giu-theme-light body { background: #fff; color: #1f1f1f; }
+      #chat { display: block; }
+      code-block { display: block; }
+      pre { margin: 0; overflow-x: auto; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <button id="stop" type="button" aria-label="Stop generating" style="display: none">Stop</button>
+    <model-response id="chat"></model-response>
+    <rich-textarea><div class="ql-editor" contenteditable="true" role="textbox"></div></rich-textarea>
+    <script>
+      // The widget's frame sits in a closed shadow root: the suite has to look into it.
+      const attach = Element.prototype.attachShadow;
+      Element.prototype.attachShadow = function (options) { return (this.stressRoot = attach.call(this, Object.assign({}, options, { mode: 'open' }))); };
+    </script>
+    <script src="../src/shared/lenient-json.js"></script>
+    <script src="../src/shared/protocol.js"></script>
+    <script src="../src/content/selectors.js"></script>
+    <script src="../src/content/detector.js"></script>
+    <script src="../src/content/progress-store.js"></script>
+    <script src="../src/content/ui-mount.js"></script>
+    <script>
+      (function () {
+        const P = globalThis.GeminiInlineUIProtocol;
+        const M = globalThis.GeminiInlineUIMount;
+        const chat = document.getElementById('chat');
+        let detector = null;
+        let watch = null;
+
+        function block(lang, code) {
+          const root = document.createElement('code-block');
+          const head = document.createElement('div');
+          head.className = 'code-block-decoration';
+          head.appendChild(document.createElement('span')).textContent = lang;
+          const pre = document.createElement('pre');
+          const text = pre.appendChild(document.createElement('code'));
+          text.textContent = code;
+          root.append(head, pre);
+          return { root, text };
+        }
+        function clear() {
+          if (watch) watch.disconnect();
+          watch = null;
+          detector = null;
+          chat.textContent = '';
+          M.pruneDetachedWidgets(true);
+          document.getElementById('stop').style.display = 'none';
+        }
+        function mounted(info) {
+          M.mountWidget({ blockRoot: info.blockRoot, format: info.format, code: info.code });
+        }
+        window.stress = {
+          // One block, as the detector would hand it over once the reply is complete.
+          mount(lang, code, options) {
+            clear();
+            M.setAppearance({ theme: options.theme, palette: 'violet', font: 'sans' });
+            M.setAutoImages(options.autoImages !== false);
+            const found = P.classifyCodeBlock(lang, code, P.DEFAULT_SETTINGS);
+            const b = block(lang, code);
+            chat.appendChild(b.root);
+            if (found.mode === 'ignore') return { format: null };
+            mounted({ blockRoot: b.root, format: found.format, code });
+            return { format: found.format };
+          },
+          // The same through the detector, a piece at a time, as Gemini writes.
+          async stream(blocks, options) {
+            clear();
+            M.setAppearance({ theme: options.theme, palette: 'violet', font: 'sans' });
+            const stop = document.getElementById('stop');
+            stop.style.display = 'inline-block';
+            chat.setAttribute('aria-busy', 'true');
+            detector = globalThis.GeminiInlineUIDetector.createDetector({
+              getSettings: () => P.DEFAULT_SETTINGS,
+              onStreamingState: (root, on, format, count, code) => M.setStreamingBadge(root, on, format, count, code),
+              onBlockReady: (info) => { if (info.mode === 'auto-render') mounted(info); }
+            });
+            watch = new MutationObserver(() => detector && detector.scan());
+            watch.observe(chat, { childList: true, subtree: true, characterData: true });
+            for (const [lang, code] of blocks) {
+              const b = block(lang, '');
+              chat.appendChild(b.root);
+              const size = Math.max(1, Math.ceil(code.length / (options.pieces || 12)));
+              for (let i = size; i < code.length + size; i += size) {
+                b.text.textContent = code.slice(0, i);
+                await new Promise((r) => setTimeout(r, options.delay || 40));
+              }
+            }
+            stop.style.display = 'none';
+            chat.removeAttribute('aria-busy');
+            detector.scan();
+          },
+          status() {
+            return [...document.querySelectorAll('.giu-widget')].map((w) => {
+              const frame = w.querySelector('.giu-viewport').stressRoot.querySelector('iframe');
+              const banner = w.querySelector('.giu-error-banner');
+              const bar = w.querySelector('.giu-toolbar').getBoundingClientRect();
+              return {
+                state: w.dataset.giuState, error: banner.classList.contains('giu-hidden') ? '' : banner.querySelector('.giu-error-text').textContent,
+                height: frame ? Math.round(frame.getBoundingClientRect().height) : 0, wide: Math.round(w.getBoundingClientRect().right - innerWidth),
+                toolbarOver: Math.round(bar.right - innerWidth), code: !w.nextElementSibling || !w.nextElementSibling.classList.contains('giu-hidden-code')
+              };
+            });
+          },
+          composer: () => document.querySelector('.ql-editor').textContent,
+          clear
+        };
+      })();
+    </script>
+  </body>
+</html>

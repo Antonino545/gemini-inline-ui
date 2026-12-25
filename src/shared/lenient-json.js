@@ -94,6 +94,48 @@
     return out;
   }
 
+  // What may follow the quote that really closes a string: a bracket that ends the payload or is
+  // followed by more of it, a comma before another key or value, a "+" that adds strings, a comment.
+  const AFTER_STRING_RE = /\s*(?:$|[\]}][\s\]}]*(?:,|\n|$)|,\s*(?:$|["'{[\]}]|-?\d|(?:true|false|null|True|False|None)\b|[\w$-]+\s*:|\/[/*])|\+\s*["']|\/[/*])/y;
+  const AFTER_KEY_RE = /\s*:/y;
+
+  // "text":"check that "Connected" appears": quotes Gemini left bare inside a string.
+  function escapeInnerQuotes(text) {
+    const s = text.replace(/[“”„″]/g, '"');
+    const follows = (re, at) => {
+      re.lastIndex = at;
+      return re.test(s);
+    };
+    let out = '';
+    let i = 0;
+    while (i < s.length) {
+      if (s[i] !== '"') {
+        out += s[i];
+        i += 1;
+        continue;
+      }
+      const maybeKey = /[{,]\s*$/.test(out.slice(-200));
+      out += '"';
+      i += 1;
+      while (i < s.length) {
+        if (s[i] === '\\') {
+          out += s.slice(i, i + 2);
+          i += 2;
+          continue;
+        }
+        if (s[i] === '"') {
+          if (follows(AFTER_STRING_RE, i + 1) || (maybeKey && follows(AFTER_KEY_RE, i + 1))) break;
+          out += '\\';
+        }
+        out += s[i];
+        i += 1;
+      }
+      if (i < s.length) out += '"';
+      i += 1;
+    }
+    return out;
+  }
+
   // The outermost {...} or [...] when the JSON is surrounded by prose.
   function extractJsonSpan(text) {
     const start = text.search(/[[{]/);
@@ -150,6 +192,11 @@
       if (span) candidates.push(span, repair(span));
       const closed = whole ? null : closeBrackets(repair(unwrapped));
       if (closed) candidates.push(closed);
+      // Last, because it guesses which quotes are text.
+      const requoted = repair(escapeInnerQuotes(span || unwrapped));
+      candidates.push(requoted);
+      const reclosed = whole ? null : closeBrackets(requoted);
+      if (reclosed) candidates.push(reclosed);
       for (let i = 0; i < candidates.length; i += 1) {
         try {
           return JSON.parse(candidates[i]);
@@ -212,6 +259,16 @@
     return String(v);
   }
 
+  // What a value looks like as text, whatever Gemini put there: never "null" or "[object Object]".
+  function plainText(v) {
+    if (v === undefined || v === null) return '';
+    if (typeof v !== 'object') return String(v);
+    if (Array.isArray(v)) return v.map(plainText).filter(Boolean).join(', ');
+    const own = asText(v);
+    if (own !== undefined) return plainText(own);
+    return Object.keys(v).length ? JSON.stringify(v) : '';
+  }
+
   const QUIZ_ITEM_KEYS = {
     q: ['q', 'question', 'prompt', 'text', 'stem', 'title'],
     options: ['options', 'choices', 'alternatives', 'answerOptions', 'answer_options'],
@@ -231,11 +288,11 @@
       if (v !== undefined) out[k] = v;
     });
     // Options given as objects ({text, correct}) carry the answer themselves.
-    if (Array.isArray(out.options) && out.options.length && typeof out.options[0] === 'object') {
+    if (Array.isArray(out.options) && out.options.some((o) => !o || typeof o === 'object')) {
       const correct = [];
       out.options = out.options.map((o, i) => {
         if (o && (o.correct === true || o.isCorrect === true || o.is_correct === true)) correct.push(i);
-        return asText(o);
+        return plainText(o) || '–';
       });
       if (out.answer === undefined && correct.length === 1) out.answer = correct[0];
       if (out.answers === undefined && correct.length > 1) out.answers = correct;
@@ -284,7 +341,7 @@
       }
     }
     if (!Array.isArray(v)) return v;
-    return v.map((c) => {
+    const cards = v.map((c) => {
       if (Array.isArray(c) && c.length >= 2) return { front: String(c[0]), back: String(c[1]) };
       if (!c || typeof c !== 'object') return c;
       return {
@@ -293,6 +350,14 @@
         tag: asText(pick(c, ['tag', 'category', 'topic', 'group']))
       };
     });
+    const said = (c, k) => c && typeof c === 'object' && typeof c[k] === 'string' && c[k].trim() !== '';
+    if (!cards.some((c) => said(c, 'front') && said(c, 'back'))) return cards;
+    // One card with nothing on it doesn't take the others away; one with a side missing says so.
+    return cards.filter((c) => said(c, 'front') || said(c, 'back')).map((c) => ({
+      front: said(c, 'front') ? c.front : '(question missing)',
+      back: said(c, 'back') ? c.back : '(answer missing)',
+      tag: c.tag
+    }));
   }
 
   const CHART_TYPE_ALIASES = { column: 'bar', columns: 'bar', horizontalbar: 'bar', 'horizontal-bar': 'bar', bars: 'bar', histogram: 'bar', spline: 'line', lines: 'line', 'area-line': 'area', donut: 'doughnut', ring: 'doughnut', 'pie-chart': 'pie', spider: 'radar', polar: 'radar', point: 'scatter', points: 'scatter' };
@@ -339,7 +404,10 @@
         };
       });
     }
-    if (Array.isArray(labels)) out.labels = labels.map((l) => asText(l));
+    if (Array.isArray(labels)) out.labels = labels.map(plainText);
+    // Chart.js leaves out the values past the last label.
+    const longest = Array.isArray(out.datasets) ? Math.max(0, ...out.datasets.map((d) => (d && Array.isArray(d.data) && d.data.every((x) => !x || typeof x !== 'object') ? d.data.length : 0))) : 0;
+    if (Array.isArray(out.labels) && out.type !== 'scatter') while (out.labels.length < longest) out.labels.push(`#${out.labels.length + 1}`);
     return out;
   }
 
@@ -348,26 +416,45 @@
     let rows = Array.isArray(v) ? v : pick(v, ['rows', 'data', 'body', 'values', 'records', 'items']);
     let columns = v && !Array.isArray(v) ? pick(v, ['columns', 'headers', 'header', 'cols', 'fields', 'head']) : undefined;
     if (!Array.isArray(rows)) return v;
-    if (Array.isArray(columns)) columns = columns.map((c) => (c && typeof c === 'object' ? asText(pick(c, ['label', 'title', 'name', 'key', 'header'])) : String(c)));
-    if (rows.length && rows[0] && typeof rows[0] === 'object' && !Array.isArray(rows[0])) {
-      // Row objects: columns come from the keys.
-      const keys = Array.isArray(columns) && columns.length ? columns : Object.keys(rows[0]);
-      rows = rows.map((r) => keys.map((k) => (r[k] === undefined ? '' : r[k])));
-      columns = keys;
+    const isRecord = (r) => Boolean(r) && typeof r === 'object' && !Array.isArray(r);
+    rows = rows.filter((r) => r !== null && r !== undefined);
+    // {key, label} columns: the rows use the key.
+    const keys = Array.isArray(columns) ? columns.map((c) => (isRecord(c) ? [c.key, c.id, c.field, c.accessor, c.name, c.label, c.title, c.header].filter((k) => typeof k === 'string' && k) : [plainText(c)])) : [];
+    if (Array.isArray(columns)) columns = columns.map((c) => (isRecord(c) ? plainText(pick(c, ['label', 'title', 'name', 'key', 'header'])) : plainText(c)));
+    if (rows.some(isRecord)) {
+      if (!keys.length) {
+        // Columns from the keys of every row: the first may lack some.
+        rows.filter(isRecord).forEach((r) => Object.keys(r).forEach((k) => { if (!keys.some((x) => x[0] === k)) keys.push([k]); }));
+        columns = keys.map((k) => k[0]);
+      }
+      rows = rows.map((r) => (isRecord(r) ? keys.map((k) => pick(r, k)) : r));
     } else if (!Array.isArray(columns) && rows.length > 1 && Array.isArray(rows[0])) {
-      columns = rows[0].map(String); // first row is the header
+      columns = rows[0].map(plainText); // first row is the header
       rows = rows.slice(1);
     }
+    rows = rows.map((r) => (Array.isArray(r) ? r : [r]).map(plainText));
+    // A row longer than the header keeps its last cells.
+    if (Array.isArray(columns) && columns.length) while (columns.length < Math.max(0, ...rows.map((r) => r.length))) columns.push('');
     return Object.assign({}, Array.isArray(v) ? {} : v, { columns, rows });
+  }
+
+  // The points of a loop inside a loop, as one list.
+  function flatPoints(list) {
+    return list.reduce((out, x) => {
+      const inner = x && typeof x === 'object' ? pick(x, ['items', 'sub', 'substeps', 'sub_steps', 'children', 'steps']) : null;
+      const own = x && typeof x === 'object' ? asText(x) || asText(pick(x, ['loop', 'repeat'])) : asText(x);
+      return out.concat(own || [], Array.isArray(inner) ? flatPoints(inner) : []);
+    }, []);
   }
 
   function normalizeFlowItem(it) {
     if (!it || typeof it !== 'object') return asText(it);
-    const text = asText(it) || '';
+    const text = asText(it) || asText(pick(it, ['loop', 'repeat', 'desc', 'description'])) || '';
     const img = pick(it, ['image', 'img', 'photo', 'thumbnail', 'url']);
     // A bold label and sub-points, as read from Gemini's own lists.
     const lead = typeof it.lead === 'string' && it.lead.trim() ? it.lead.trim() : '';
-    const sub = Array.isArray(it.sub) ? it.sub.map(asText).filter(Boolean) : [];
+    const points = pick(it, ['sub', 'items', 'substeps', 'sub_steps', 'children', 'steps']);
+    const sub = Array.isArray(points) ? flatPoints(points) : [];
     if ((typeof img === 'string' && img.trim()) || lead || sub.length) {
       const out = { text };
       if (typeof img === 'string' && img.trim()) out.image = img.trim();
@@ -417,7 +504,10 @@
     const steps = Array.isArray(v) ? v : pick(v, ['steps', 'stages', 'items', 'pipeline', 'phases', 'nodes']);
     if (!Array.isArray(steps)) return v;
     const base = Array.isArray(v) ? {} : v;
-    const extra = { steps: steps.map(normalizeFlowStep) };
+    // An empty step says nothing: it doesn't take the others away.
+    const said = steps.map(normalizeFlowStep).map((s) => (s && typeof s === 'object' && !s.title && s.desc && !s.items ? Object.assign({}, s, { title: s.desc, desc: '' }) : s))
+      .filter((s) => (typeof s === 'string' ? s.trim() : s && typeof s === 'object' && (s.title || s.image || (s.items && s.items.length))));
+    const extra = { steps: said };
     if (!Array.isArray(v)) {
       const img = pick(v, ['image', 'img', 'photo', 'banner']);
       if (typeof img === 'string' && img.trim()) {
@@ -436,7 +526,7 @@
     if (Array.isArray(kpis)) {
       out.kpis = kpis.map((k) => (k && typeof k === 'object' ? {
         label: asText(pick(k, ['label', 'name', 'title', 'metric'])),
-        value: pick(k, ['value', 'val', 'number', 'amount', 'score']),
+        value: plainText(pick(k, ['value', 'val', 'number', 'amount', 'score'])) || '–',
         sub: [pick(k, ['delta', 'change']), pick(k, ['sub', 'subtitle', 'note', 'description'])].map(asText).filter(Boolean).join(' · '),
         unit: asText(pick(k, ['unit', 'units', 'suffix'])),
         color: pick(k, ['color', 'colour'])
@@ -450,6 +540,12 @@
         unit: pick(b, ['unit', 'units', 'suffix']),
         color: pick(b, ['color', 'colour'])
       } : b));
+      // A bar can only show a number: a value in words is a figure of its own.
+      const words = out.bars.filter((b) => b && b.label !== undefined && b.value !== undefined && typeof b.value !== 'number');
+      if (words.length) {
+        out.bars = out.bars.filter((b) => !words.includes(b));
+        out.kpis = (Array.isArray(out.kpis) ? out.kpis : []).concat(words.map((b) => ({ label: b.label, value: plainText(b.value) || '–', sub: '', color: b.color })));
+      }
     }
     return out;
   }
@@ -838,7 +934,7 @@
     };
   }
 
-  const api = { parseLooseJson, isWholeJson, normalizeSpec, guessJsonFormat, parseTextFlow, parseTextQuiz, isMermaidChart, parseMermaidChart };
+  const api = { plainText, parseLooseJson, isWholeJson, normalizeSpec, guessJsonFormat, parseTextFlow, parseTextQuiz, isMermaidChart, parseMermaidChart };
   root.GeminiInlineLenient = api;
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

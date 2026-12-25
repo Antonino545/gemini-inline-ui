@@ -75,6 +75,14 @@
   border-radius: 8px;
 }
 
+.giu-pressable:not(.giu-in-modal, .giu-collapsed) {
+  overflow: visible;
+}
+
+.giu-pressable:not(.giu-in-modal, .giu-collapsed) .giu-toolbar {
+  top: -34px;
+}
+
 .giu-untitled:not(.giu-in-modal, .giu-collapsed) .giu-badge {
   display: none;
 }
@@ -94,6 +102,10 @@
 @media (hover: none) {
   .giu-figure .giu-toolbar-right {
     opacity: 1 !important;
+  }
+
+  .giu-pressable:not(.giu-in-modal, .giu-collapsed) {
+    margin-top: 40px;
   }
 }
 

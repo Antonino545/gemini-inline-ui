@@ -13,6 +13,7 @@
       font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       overflow-x: hidden;
       line-height: 1.5;
+      overflow-wrap: break-word; /* a word longer than the widget goes on the next line */
     }
   `;
 
@@ -136,7 +137,7 @@
           var tex = restoreTex(display ? m[1] : m[2]);
           var span = document.createElement('span');
           try {
-            window.katex.render(tex, span, { throwOnError: false, displayMode: display });
+            window.katex.render(tex, span, { throwOnError: false, errorColor: '#f87171', displayMode: display });
           } catch (_) {
             span.textContent = m[0];
           }

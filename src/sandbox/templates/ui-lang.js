@@ -1005,7 +1005,65 @@
         add: function (more) { Object.assign(F, more); }, problems: function () { return Array.from(wrong.values()).filter(function (p) { return /^\w+$/.test(p.name || p.fn); }); } };
     }
 
-    return { create: create, parse: parse, parseActions: parseActions, show: show, num: num };
+    // ---------- which old node each new one continues ----------
+
+    // For each node of `after`, the index in `before` of the one it takes the place of, or -1. A
+    // component is the one of the same `key` (its place in the spec), so one that appears or goes away
+    // leaves the others alone. A `group` (questions in one panel) is the one it shares a question with:
+    // `held(node)` says which question the user is in. The rest go in order. Indexes only grow, so
+    // nothing in the page ever moves: moving an input or a frame would lose its focus or its content.
+    function match(before, after, alike, held) {
+      const keyed = new Map();
+      const groups = new Map();
+      before.forEach(function (o, i) {
+        if (o.key !== undefined) keyed.set(o.key, i);
+        if (o.group) (o.kids || []).forEach(function (k) { if (k.key !== undefined) groups.set(k.key, i); });
+      });
+      const holds = function (v, key) { return (v.kids || []).some(function (k) { return k.key === key; }); };
+      const taken = new Set();
+      const out = after.map(function (v) {
+        let i;
+        if (v.key !== undefined) i = keyed.get(v.key);
+        else if (v.group) {
+          const k = (v.kids || []).find(function (x) { return groups.has(x.key); });
+          i = k && groups.get(k.key);
+          if (i !== undefined && held) {
+            const mine = held(before[i]);
+            if (mine !== undefined && !holds(v, mine) && after.some(function (x) { return x.group && holds(x, mine); })) i = undefined;
+          }
+        }
+        if (i === undefined || taken.has(i) || !alike(before[i], v)) return -1;
+        taken.add(i);
+        return i;
+      });
+      let last = -1;
+      out.forEach(function (i, k) {
+        if (i === -1) return;
+        if (i < last) out[k] = -1;
+        else last = i;
+      });
+      let next = before.length;
+      const until = out.slice();
+      for (let k = after.length - 1; k >= 0; k -= 1) {
+        until[k] = next;
+        if (out[k] !== -1) next = out[k];
+      }
+      last = -1;
+      after.forEach(function (v, k) {
+        if (out[k] === -1 && v.key === undefined && !v.group) {
+          for (let i = last + 1; i < until[k]; i += 1) {
+            if (before[i].key === undefined && !before[i].group && alike(before[i], v)) {
+              out[k] = i;
+              break;
+            }
+          }
+        }
+        if (out[k] !== -1) last = out[k];
+      });
+      return out;
+    }
+
+    return { create: create, parse: parse, parseActions: parseActions, show: show, num: num, match: match };
   }
 
   T.giuUiLang = giuUiLang;

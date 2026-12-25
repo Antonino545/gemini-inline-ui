@@ -57,7 +57,7 @@
   .giu-map-photo button:hover { text-decoration: underline; }
   .giu-photo { margin: 0; }
   .giu-photo-frame { position: relative; container-type: inline-size; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; width: 100%; box-sizing: border-box; aspect-ratio: 16 / 9; border-radius: 12px; background: #282a2c; overflow: hidden; color: #9aa0a6; font-size: 13px; text-align: center; }
-  .giu-photo-frame > span { padding: 0 12px; overflow-wrap: anywhere; }
+  .giu-photo-frame > span { padding: 0 12px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
   .giu-photo-frame > svg { width: 22px; height: 22px; opacity: 0.7; }
   .giu-photo-frame:has(> button) > svg { display: none; }
   .giu-photo-frame.ask, .giu-mosaic.ask { cursor: pointer; }
@@ -70,7 +70,7 @@
   }
   .giu-mosaic { position: relative; display: grid; gap: 2px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-auto-rows: minmax(0, 1fr); aspect-ratio: 2 / 1; border-radius: 12px; overflow: hidden; }
   .giu-mosaic > div { position: relative; min-width: 0; min-height: 0; background: #282a2c; overflow: hidden; }
-  .giu-mosaic > div > span { position: absolute; left: 12px; right: 12px; bottom: 10px; font-size: 13px; line-height: 1.3; color: #9aa0a6; overflow-wrap: anywhere; }
+  .giu-mosaic > div > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; position: absolute; left: 12px; right: 12px; bottom: 10px; font-size: 13px; line-height: 1.3; color: #9aa0a6; overflow-wrap: anywhere; }
   .giu-mosaic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
   .giu-mosaic .giu-photo-load { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
   .giu-mosaic.n1, .giu-mosaic.n2 { aspect-ratio: 5 / 2; }
@@ -306,9 +306,11 @@
     function map(box, spec) {
       const given = Array.isArray(spec.markers) ? spec.markers : [];
       const places = given.filter(function (m) {
-        return m && m.lat !== null && m.lng !== null && m.lat !== '' && m.lng !== '' && Math.abs(Number(m.lat)) <= 85 && Math.abs(Number(m.lng)) <= 180;
+        // Number([]) and Number(true) would be places too.
+        const said = function (v) { return typeof v === 'number' || (typeof v === 'string' && v.trim() !== ''); };
+        return m && said(m.lat) && said(m.lng) && Math.abs(Number(m.lat)) <= 85 && Math.abs(Number(m.lng)) <= 180;
       }).slice(0, 100).map(function (m, i) {
-        return { lat: Number(m.lat), lng: Number(m.lng), label: numbered(String(m.label || m.title || m.name || 'Place ' + (i + 1)), i + 1), note: m.note ? String(m.note) : '', category: m.category ? String(m.category) : '', color: m.color, photo: m.photo ? String(m.photo) : '', n: i + 1 };
+        return { lat: Number(m.lat), lng: Number(m.lng), label: numbered(String(m.label || m.title || m.name || 'Place ' + (i + 1)), i + 1), note: m.note ? String(m.note) : '', category: m.category && typeof m.category !== 'object' ? String(m.category) : '', color: m.color, photo: m.photo ? String(m.photo) : '', n: i + 1 };
       });
       const key = JSON.stringify([places, spec.route, spec.height]);
       if (box.giuMap && box.giuMap.key === key) return;
@@ -322,6 +324,11 @@
 
       const height = Math.max(180, Math.min(600, Number(spec.height) || 300));
       const kinds = places.map(function (p) { return p.category; }).filter(function (c, i, all) { return c && all.indexOf(c) === i; });
+      // A number on yellow or green is black: white would not be read.
+      const darkOn = function (c) {
+        const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c);
+        return Boolean(m) && 0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16) > 125;
+      };
       const colorOf = function (p) { return p.color || COLORS[Math.max(0, kinds.indexOf(p.category)) % COLORS.length]; };
       const hidden = {};
       const shown = function () { return places.filter(function (p) { return !hidden[p.category]; }); };
@@ -453,6 +460,7 @@
           pin.style.left = at[0] + 'px';
           pin.style.top = at[1] + 'px';
           pin.style.background = colorOf(p);
+          pin.style.color = darkOn(colorOf(p)) ? 'black' : 'white';
           pins.appendChild(pin);
         });
         info.style.display = picked && !hidden[picked.category] ? '' : 'none';

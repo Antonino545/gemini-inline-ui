@@ -163,7 +163,9 @@
   [role="button"] { cursor: pointer; }
   button { transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    /* 0s, not a tiny time: every element has "transition: all 0s", so any other duration would start
+       a transition on each change, and Mermaid would measure the sizes of before. */
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; transition-delay: 0s !important; }
   }`;
 
   T.RANGE_CSS = RANGE_CSS;

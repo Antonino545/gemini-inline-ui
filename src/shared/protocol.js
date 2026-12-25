@@ -14,6 +14,12 @@
   'use strict';
 
   // Reads a widget payload: repairs near-JSON and maps alias keys onto the canonical shape.
+  // Text for a cell or a name, whatever type Gemini gave it.
+  function textOf(v) {
+    if (lenient) return lenient.plainText(v);
+    return v === undefined || v === null ? '' : String(v);
+  }
+
   function readJson(codeText, format) {
     if (!lenient) return JSON.parse(codeText);
     try {
@@ -1097,9 +1103,9 @@
       return { ok: false, error: 'Table JSON must include a "rows" array' };
     }
 
-    const columns = parsed.columns.map((c) => String(c));
+    const columns = parsed.columns.map(textOf);
     const rows = parsed.rows.map((r) =>
-      Array.isArray(r) ? r.map((cell) => (cell === null || cell === undefined ? '' : String(cell))) : []
+      Array.isArray(r) ? r.map(textOf) : []
     );
 
     return {
@@ -1489,8 +1495,8 @@
       if (!t || typeof t !== 'object') {
         return { ok: false, error: `Table at index ${i} must be an object` };
       }
-      const name = String(t.name || t.nome || t.label || t.title || t.id || '').trim();
-      const id = String(t.id || name).trim();
+      const name = textOf(t.name || t.nome || t.label || t.title || t.id).trim();
+      const id = textOf(t.id || name).trim();
       if (!id || !name) {
         return { ok: false, error: `Table at index ${i} is missing "id" or "name"` };
       }
@@ -1504,8 +1510,8 @@
           return { name: f.trim(), key: '' };
         }
         return {
-          name: String((f && (f.name || f.nome || f.id)) || '').trim(),
-          key: String((f && (f.key || f.chiave || f.type)) || '').trim().toUpperCase()
+          name: textOf(f && (f.name || f.nome || f.id)).trim(),
+          key: textOf(f && (f.key || f.chiave || f.type)).trim().toUpperCase()
         };
       }).filter((f) => f.name.length > 0);
 
@@ -1522,8 +1528,8 @@
       ? rawLinks
           .filter((l) => l && typeof l === 'object')
           .map((l) => ({
-            from: String(l.from || l.da || l.source || '').trim(),
-            to: String(l.to || l.a || l.target || '').trim(),
+            from: textOf(l.from || l.da || l.source).trim(),
+            to: textOf(l.to || l.a || l.target).trim(),
             label: typeof (l.label || l.etichetta) === 'string' ? String(l.label || l.etichetta).trim() : ''
           }))
           .filter((l) => l.from && l.to)
@@ -1594,25 +1600,30 @@
     const params = Array.isArray(parsed.params)
       ? parsed.params
           .filter((p) => p && typeof p === 'object' && typeof p.name === 'string' && p.name.trim())
-          .map((p) => ({
-            name: p.name.trim(),
-            label: typeof p.label === 'string' && p.label.trim() ? p.label.trim() : p.name.trim(),
-            min: typeof p.min === 'number' && Number.isFinite(p.min) ? p.min : -10,
-            max: typeof p.max === 'number' && Number.isFinite(p.max) ? p.max : 10,
-            step: typeof p.step === 'number' && p.step > 0 ? p.step : 0.1,
-            value: typeof p.value === 'number' && Number.isFinite(p.value) ? p.value : 1
-          }))
+          .map((p) => {
+            const number = (v, or) => (typeof v === 'number' && Number.isFinite(v) ? v : or);
+            const value = number(p.value, 1);
+            // Ends the wrong way round are swapped, and the range reaches the value.
+            const ends = [number(p.min, Math.min(-10, value)), number(p.max, Math.max(10, value))];
+            const min = Math.min(...ends, value);
+            let max = Math.max(...ends, value);
+            if (min === max) max = min + 1;
+            return {
+              name: p.name.trim(),
+              label: typeof p.label === 'string' && p.label.trim() ? p.label.trim() : p.name.trim(),
+              min,
+              max,
+              step: typeof p.step === 'number' && p.step > 0 && p.step < max - min ? p.step : Math.min(0.1, (max - min) / 100),
+              value
+            };
+          })
       : [];
 
-    const xRange = Array.isArray(parsed.xRange) && parsed.xRange.length === 2 && parsed.xRange.every(Number.isFinite) && parsed.xRange[0] < parsed.xRange[1]
-      ? parsed.xRange
-      : [-6, 6];
-    const yRange = Array.isArray(parsed.yRange) && parsed.yRange.length === 2 && parsed.yRange.every(Number.isFinite) && parsed.yRange[0] < parsed.yRange[1]
-      ? parsed.yRange
-      : null;
-    const integral = Array.isArray(parsed.integral) && parsed.integral.length === 2 && parsed.integral.every(Number.isFinite) && parsed.integral[0] < parsed.integral[1]
-      ? parsed.integral
-      : null;
+    // Two different numbers, in either order.
+    const range = (r) => (Array.isArray(r) && r.length === 2 && r.every(Number.isFinite) && r[0] !== r[1] ? [Math.min(...r), Math.max(...r)] : null);
+    const xRange = range(parsed.xRange) || [-6, 6];
+    const yRange = range(parsed.yRange);
+    const integral = range(parsed.integral);
 
     return {
       ok: true,
@@ -1648,22 +1659,25 @@
     }
 
     const code = Array.isArray(parsed.code)
-      ? parsed.code.map((l) => String(l))
+      ? parsed.code.map(textOf)
       : typeof parsed.code === 'string'
         ? parsed.code.split(/\r?\n/)
         : [];
 
+    // In a program null is a value; a list or an object is shown as it is written.
+    const readable = (v) => (v === undefined || v === null ? 'null' : typeof v === 'object' ? JSON.stringify(v) : v);
+    const cells = (list) => (Array.isArray(list) ? list.map(readable) : null);
     const steps = parsed.steps
       .filter((s) => s && typeof s === 'object')
       .map((s) => ({
         line: typeof s.line === 'number' && Number.isInteger(s.line) ? s.line : null,
         note: typeof (s.note || s.desc || s.message) === 'string' ? String(s.note || s.desc || s.message).trim() : '',
-        array: Array.isArray(s.array) ? s.array : null,
+        array: cells(s.array),
         highlights: Array.isArray(s.highlights) ? s.highlights.filter(Number.isInteger) : [],
         pointers: s.pointers && typeof s.pointers === 'object' && !Array.isArray(s.pointers) ? s.pointers : null,
-        vars: s.vars && typeof s.vars === 'object' && !Array.isArray(s.vars) ? s.vars : null,
-        stack: Array.isArray(s.stack) ? s.stack : null,
-        queue: Array.isArray(s.queue) ? s.queue : null
+        vars: s.vars && typeof s.vars === 'object' && !Array.isArray(s.vars) ? Object.fromEntries(Object.entries(s.vars).map(([k, v]) => [k, readable(v)])) : null,
+        stack: cells(s.stack),
+        queue: cells(s.queue)
       }));
 
     if (steps.length === 0) {
@@ -1686,7 +1700,7 @@
   function placeOf(it) {
     const lat = Number(it.lat);
     const lng = Number(it.lng);
-    const given = (v) => v !== undefined && v !== null && v !== '';
+    const given = (v) => typeof v === 'number' || (typeof v === 'string' && v.trim() !== '');
     return given(it.lat) && given(it.lng) && Math.abs(lat) <= 85 && Math.abs(lng) <= 180 ? { lat, lng } : {};
   }
 
@@ -1762,7 +1776,7 @@
       spec: {
         title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : 'Travel Itinerary',
         destination: typeof parsed.destination === 'string' ? parsed.destination.trim() : '',
-        duration: typeof parsed.duration === 'string' ? parsed.duration.trim() : `${days.length} days`,
+        duration: typeof parsed.duration === 'string' ? parsed.duration.trim() : `${days.length} ${days.length === 1 ? 'day' : 'days'}`,
         budget: typeof parsed.budget === 'string' ? parsed.budget.trim() : '',
         travelers: typeof parsed.travelers === 'string' ? parsed.travelers.trim() : '',
         image,

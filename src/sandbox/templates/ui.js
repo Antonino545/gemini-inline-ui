@@ -66,6 +66,7 @@
   .ui-text a, .ui-link { color: #a78bfa; }
   .ui-text code, .ui-code { font-family: ui-monospace, monospace; font-size: 13px; background: #282a2c; border-radius: 8px; padding: 1px 5px; }
   .ui-code { display: block; padding: 10px 12px; margin: 0; overflow-x: auto; white-space: pre; color: #e3e3e3; }
+  .katex-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; }
   .ui-quote { margin: 0; border-left: 3px solid #8b5cf6; padding: 2px 0 2px 12px; }
   .ui-divider { border: 0; border-top: 1px solid #37393b; margin: 2px 0; width: 100%; }
   .ui-field { display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #c4c7c5; min-width: 0; }
@@ -73,7 +74,8 @@
   .ui-field input:is([type="date"], [type="email"], [type="tel"], [type="url"]) { background: #1b1c1d; color: #e3e3e3; border: 1px solid #37393b; border-radius: 8px; padding: 7px 10px; font-family: inherit; }
   .ui-field textarea { min-height: 72px; resize: vertical; }
   .ui-field-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-  .ui-field-top b { font-weight: 600; color: #e3e3e3; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ui-field-top > * { min-width: 0; overflow-wrap: anywhere; }
+  .ui-field-top b { flex-shrink: 0; max-width: 70%; text-align: right; font-weight: 600; color: #e3e3e3; font-variant-numeric: tabular-nums; }
   .ui-slide .ui-field-top b { font-size: 16px; }
   .ui-ends { display: flex; justify-content: space-between; gap: 12px; margin-top: -4px; font-size: 12px; color: #9aa0a6; font-variant-numeric: tabular-nums; }
   .ui-field input[type="range"] { width: 100%; margin: 0; }
@@ -103,7 +105,7 @@
   .active > .ui-mark::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: white; }
   .active > .ui-mark.box::after { width: 4px; height: 8px; border: solid white; border-width: 0 2px 2px 0; border-radius: 0; background: transparent; transform: translateY(-1px) rotate(45deg); }
   .ui-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-  .ui-tabs button { min-height: 36px; background: #1b1c1d; color: #c4c7c5; border: 1px solid transparent; border-radius: 999px; padding: 6px 16px; font: inherit; font-size: 14px; cursor: pointer; }
+  .ui-tabs button { max-width: 100%; overflow-wrap: anywhere; min-height: 36px; background: #1b1c1d; color: #c4c7c5; border: 1px solid transparent; border-radius: 999px; padding: 6px 16px; font: inherit; font-size: 14px; cursor: pointer; }
   .ui-tabs button:hover { background: #282a2c; }
   .ui-tabs button.active { background: #4a4d50; color: #e3e3e3; font-weight: 600; }
   .ui-stepper { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -112,8 +114,7 @@
   .ui-stepper button[aria-disabled="true"] { opacity: 0.4; cursor: default; background: transparent; }
   .ui-stepper > div { min-width: 0; text-align: center; font-size: 13px; color: #9aa0a6; overflow-wrap: anywhere; }
   .ui-stepper b { display: block; font-size: 20px; line-height: 1.3; font-weight: 700; color: #e3e3e3; font-variant-numeric: tabular-nums; }
-  .ui-btn { background: #282a2c; color: #e3e3e3; border: 1px solid #4a4d50; border-radius: 8px; min-height: 36px; padding: 7px 14px; font: inherit; font-size: 14px; font-weight: 600; text-align: center; cursor: pointer; }
-  .ui-codebox > .ui-btn { min-height: 0; }
+  .ui-btn { max-width: 100%; overflow-wrap: anywhere; background: #282a2c; color: #e3e3e3; border: 1px solid #4a4d50; border-radius: 8px; min-height: 36px; padding: 7px 14px; font: inherit; font-size: 14px; font-weight: 600; text-align: center; cursor: pointer; }
   .ui-col > .ui-btn, .ui-card > .ui-btn { align-self: flex-start; }
   .ui-card > .ui-btn:last-child { margin-top: auto; }
   .ui-card > :not(.ui-btn) + .ui-btn.main:last-child, form.ui-col > .ui-btn.main:last-child { align-self: stretch; }
@@ -153,6 +154,12 @@
     .ui-flow.side { flex-direction: column; }
     .ui-flow.side > :not(.ui-arrow) { flex: none; }
     .ui-flow.side > .ui-arrow > i { display: inline-block; transform: rotate(90deg); }
+  }
+  /* Six steps or more need a wide place to stand side by side. */
+  @media (max-width: 700px) {
+    .ui-flow.side:has(> :nth-child(11)) { flex-direction: column; }
+    .ui-flow.side:has(> :nth-child(11)) > :not(.ui-arrow) { flex: none; }
+    .ui-flow.side:has(> :nth-child(11)) > .ui-arrow > i { display: inline-block; transform: rotate(90deg); }
   }
   .ui-arrow > i { font-style: normal; }
   .ui-lanes { display: grid; gap: 6px 8px; align-items: stretch; min-width: 0; overflow-x: auto; }
@@ -195,7 +202,8 @@
       celebration: 'celebrate', confetti: 'celebrate', separator: 'divider', hr: 'divider', formula: 'math', youtube: 'video', iconbutton: 'button', anchor: 'link'
     };
     const typeOf = function (n) {
-      const t = String(n.type || n.component || '').toLowerCase().replace(/[-_\s]/g, '');
+      const own = n.type || n.component;
+      const t = (typeof own === 'string' ? own : '').toLowerCase().replace(/[-_\s]/g, '');
       return has(TYPES, t) ? TYPES[t] : t;
     };
     const COLORS = { green: '#34d399', red: '#f87171', amber: '#fbbf24', yellow: '#fbbf24', blue: '#60a5fa', purple: '#a78bfa', violet: '#a78bfa', cyan: '#22d3ee', pink: '#f472b6', orange: '#fb923c', teal: '#2dd4bf', gray: '#9aa0a6', grey: '#9aa0a6', good: '#34d399', bad: '#f87171', warn: '#fbbf24', info: '#60a5fa', success: '#34d399', danger: '#f87171', warning: '#fbbf24' };
@@ -312,6 +320,15 @@
       });
       return out;
     }
+    // Which component a node is, so that the next drawing finds it again (see `match` in ui-lang.js).
+    function keyed(path, v) {
+      if (v && !Array.isArray(v) && v.key === undefined) v.key = path;
+      return v;
+    }
+    function group(v) {
+      v.group = true;
+      return v;
+    }
     // A part that draws itself (chart, map…): `draw(el, data)` runs only when its data changed.
     function part(kind, data, render, className) {
       return { tag: 'div', props: { class: className || 'ui-wide' }, kids: null, kind: kind, data: data, render: render };
@@ -345,25 +362,38 @@
         }
       });
     }
+    const alike = function (o, v) {
+      return o.tag === v.tag && o.kind === v.kind && (o.text === undefined) === (v.text === undefined) && (o.props === undefined) === (v.props === undefined) &&
+        (!v.props || o.props.type === v.props.type);
+    };
+    // The question of a group the user is typing in.
+    const held = function (g) {
+      const now = document.activeElement;
+      const k = now && (g.kids || []).find(function (x) { return x.key !== undefined && x.el && x.el.contains(now); });
+      return k ? k.key : undefined;
+    };
     function patch(parent, before, after) {
+      const from = L.match(before, after, alike, held);
+      const kept = new Set(from);
+      before.forEach(function (o, i) {
+        if (kept.has(i)) return;
+        drop(o);
+        parent.removeChild(o.el);
+      });
+      // What is left is in order already: new nodes go in between.
+      let at = parent.firstChild;
       after.forEach(function (v, i) {
-        const o = before[i];
-        const alike = o && o.tag === v.tag && o.kind === v.kind && (o.text === undefined) === (v.text === undefined) && o.props === undefined === (v.props === undefined) &&
-          (!v.props || o.props.type === v.props.type);
-        let e = alike ? o.el : make(v);
+        const o = from[i] === -1 ? null : before[from[i]];
+        const e = o ? o.el : make(v);
         v.el = e;
-        if (!alike) {
-          if (o) {
-            drop(o);
-            parent.replaceChild(e, o.el);
-          } else parent.appendChild(e);
-        }
+        if (o) at = e.nextSibling;
+        else parent.insertBefore(e, at);
         if (v.text !== undefined) {
-          if (alike && o.text !== v.text) e.nodeValue = v.text;
+          if (o && o.text !== v.text) e.nodeValue = v.text;
           return;
         }
-        setProps(e, alike ? o.props : {}, v.props);
-        if (v.kids) patch(e, alike && o.kids ? o.kids : [], v.kids);
+        setProps(e, o ? o.props : {}, v.props);
+        if (v.kids) patch(e, o && o.kids ? o.kids : [], v.kids);
         if (has(v.props, 'value')) {
           const text = v.props.value === null || v.props.value === undefined ? '' : String(v.props.value);
           // While the user types "1." the number is still 1: leave the text alone.
@@ -376,10 +406,6 @@
           }
         }
       });
-      for (let i = before.length - 1; i >= after.length; i -= 1) {
-        drop(before[i]);
-        parent.removeChild(before[i].el);
-      }
     }
     function drop(v) {
       if (v.el && v.el.giuStop) v.el.giuStop();
@@ -475,11 +501,12 @@
     };
     const unitText = function (v, unit) {
       if (typeof v !== 'number' || !unit) return L.show(v);
+      if (typeof unit === 'object') return L.show(v) + ' ' + L.show(unit);
       return /^[€$£¥]$/.test(unit) ? unit + L.show(v) : L.show(v) + (unit === '%' || unit === '°' ? '' : ' ') + unit;
     };
     const optionsOf = function (n, scope) {
       const list = data(n.options === undefined ? n.values : n.options, scope);
-      return (Array.isArray(list) ? list : []).map(function (o) { return isObj(o) ? { icon: o.icon, note: o.description || o.note || o.sub, value: o.value === undefined ? o.id === undefined ? o.label : o.id : o.value, label: o.label === undefined ? o.name === undefined ? L.show(o.value) : o.name : o.label } : { value: o, label: L.show(o) }; });
+      return (Array.isArray(list) ? list : []).filter(function (o) { return o !== null && o !== undefined; }).map(function (o) { return isObj(o) ? { icon: o.icon, note: o.description || o.note || o.sub, value: o.value === undefined ? o.id === undefined ? o.label : o.id : o.value, label: o.label === undefined ? o.name === undefined ? L.show(o.value) : o.name : o.label } : { value: o, label: L.show(o) }; });
     };
 
     // Reads and writes what an input is bound to; without `bind` it keeps its own value.
@@ -543,6 +570,7 @@
       return { name: many ? ' marks' : '', marks: many, columns: columns(n, need, 8) };
     }
 
+    const numbers = {}; // the inputs that have held a number
     const C = {
       col: function (n, scope, path) { return h('div', { class: 'ui-col', style: gap(n) }, [heading(n, scope), kids(n, scope, path)]); },
       row: function (n, scope, path) {
@@ -636,8 +664,9 @@
       carousel: function (n, scope, path) { return h('div', { class: 'ui-carousel ui-wide', tabindex: '0', role: 'group', 'aria-label': val(n.label || n.title, scope) || 'Carousel' }, loose(n, scope, path)); },
       tabs: function (n, scope, path) {
         const list = (Array.isArray(n.tabs) ? n.tabs : kidsOf(n)).filter(isObj);
+        if (!list.length) return null;
         const at = binding(n, scope, path, 0);
-        const names = list.map(function (t) { return L.show(val(t.label === undefined ? t.title : t.label, scope)); });
+        const names = list.map(function (t) { return L.show(val(t.label === undefined ? t.title : t.label, scope)); }).map(function (x, k) { return x.trim() ? x : String(k + 1); });
         const now = at.get();
         let i = names.findIndex(function (x, k) { return same(now, list[k].value !== undefined ? list[k].value : x); });
         if (i === -1) i = Math.max(0, Math.min(list.length - 1, Number(now) || 0));
@@ -677,7 +706,7 @@
       },
       badge: function (n, scope) {
         const tone = color(val(n.color, scope));
-        return h('span', { class: 'giu-pill', style: tone ? { color: tone, background: tone + '26' } : {} }, [P.icon(val(n.icon, scope)), L.show(val(textOf(n), scope))]);
+        return h('span', { class: 'giu-pill', style: tone ? { color: 'color-mix(in srgb, ' + tone + ' 70%, #e3e3e3)', background: tone + '26' } : {} }, [P.icon(val(n.icon, scope)), L.show(val(textOf(n), scope))]);
       },
       link: function (n, scope) {
         const url = String(val(n.url || n.href, scope) || '');
@@ -706,10 +735,10 @@
         const timed = /^timeline$/i.test(n.type) || list.some(function (s) { return isObj(s.node) && s.node.time; });
         return h('ol', { class: 'ui-steps ui-wide' + ((n.numbered === undefined ? !timed : n.numbered) ? ' num' : '') }, list.map(function (s) {
           const x = isObj(s.node) ? s.node : { text: s.node };
-          return h('li', {}, [
+          return keyed(s.path, h('li', {}, [
             x.time ? h('div', { class: 'ui-text muted' }, rich(val(x.time, s.scope))) : null,
             x.type ? node(x, s.scope, s.path) : [heading(x, s.scope), x.badge !== undefined ? C.badge({ text: x.badge, color: x.color || 'blue' }, s.scope) : null, x.text ? h('div', { class: 'ui-text' }, blocks(val(x.text, s.scope))) : null, kids(x, s.scope, s.path)]
-          ]);
+          ]));
         }));
       },
 
@@ -724,7 +753,10 @@
       },
       input: function (n, scope, path) {
         const at = binding(n, scope, path, n.value);
-        const numeric = n.type === 'number' || n.kind === 'number' || typeof at.get() === 'number';
+        const now = at.get();
+        // Emptied, a number is null: the input stays one for numbers.
+        if (typeof now === 'number' || (has(first, n.bind) && typeof first[n.bind] === 'number')) numbers[path] = true;
+        const numeric = n.type === 'number' || n.kind === 'number' || typeof now === 'number' || ((now === null || now === undefined) && has(numbers, path));
         const enter = n.submit || n.onEnter;
         return field(n, scope, h('input', {
           type: numeric ? 'number' : /^(?:email|tel|url|password)$/.test(n.kind) && n.kind !== 'password' ? n.kind : 'text', value: at.get(), min: val(n.min, scope), max: val(n.max, scope), step: numeric ? val(n.step, scope) || 'any' : undefined,
@@ -802,7 +834,7 @@
           h('div', { class: 'ui-seg' + look.name, style: look.columns ? { 'grid-template-columns': look.columns } : {} }, list.map(function (o) {
             const on = many ? now.some(function (x) { return same(x, o.value); }) : same(now, o.value);
             return h('button', { type: 'button', class: on ? 'active' : '', 'aria-pressed': String(on), on: { click: function () { at.set(!many ? o.value : on ? now.filter(function (x) { return !same(x, o.value); }) : now.concat([o.value])); } } }, [
-              look.marks ? h('span', { class: 'ui-mark' + (many ? ' box' : ''), 'aria-hidden': 'true' }) : null, P.icon(o.icon), h('span', {}, [L.show(o.label), o.note ? h('small', {}, L.show(o.note)) : null])
+              look.marks ? h('span', { class: 'ui-mark' + (many ? ' box' : ''), 'aria-hidden': 'true' }) : null, P.icon(o.icon), h('span', {}, [L.show(o.label) || '–', o.note ? h('small', {}, L.show(o.note)) : null])
             ]);
           })),
           (function (e) { return e ? h('span', { class: 'ui-error', role: 'alert' }, e) : null; })(P.check(n, scope, now))
@@ -880,7 +912,7 @@
       table: function (n, scope, path) {
         const cols = data(n.columns, scope);
         const columns = (Array.isArray(cols) ? cols : []).map(function (c) { return isObj(c) ? c : { label: c, key: c }; });
-        const src = n.rows === undefined ? n.data : n.rows;
+        const src = [n.rows, n.data, n.items].find(function (x) { return x !== undefined && x !== null; });
         const list = Array.isArray(src) ? spread(src, scope, path) : (function (v) { return Array.isArray(v) ? v.slice(0, 500).map(function (r, i) { return { node: r, scope: scope, path: path + '.' + i, ready: true }; }) : []; })(data(src, scope));
         const cell = function (x, s, i) {
           if (isObj(x) && (x.type || x.component)) return h('td', {}, node(x, s.scope, s.path + '.' + i));
@@ -890,7 +922,7 @@
         const rows = list.map(function (s) {
           let r = s.node;
           if (isObj(r) && (r.row || r.cells)) r = r.row || r.cells;
-          return h('tr', {}, Array.isArray(r) ? r.map(function (x, i) { return cell(x, s, i); }) : columns.map(function (c, i) { return cell(isObj(r) ? r[c.key] : null, s, i); }));
+          return keyed(s.path, h('tr', {}, Array.isArray(r) ? r.map(function (x, i) { return cell(x, s, i); }) : columns.map(function (c, i) { return cell(isObj(r) ? r[c.key] : null, s, i); })));
         });
         return h('div', { class: 'giu-table-wrap ui-wide' }, h('table', { class: 'giu-table ui-table' }, [
           columns.length ? h('thead', {}, h('tr', {}, columns.map(function (c) { return h('th', {}, rich(c.label)); }))) : null, h('tbody', {}, rows)
@@ -920,7 +952,8 @@
       },
       flip: function (n, scope, path) {
         const on = Boolean(local[path]);
-        return h('button', { type: 'button', class: 'ui-flip' + (on ? ' on' : ''), 'aria-pressed': String(on), 'aria-live': 'polite', on: { click: function () { local[path] = !on; changed(); } } }, rich(val(on ? n.back : n.front, scope)));
+        const side = function (names) { return names.map(function (k) { return n[k]; }).find(function (x) { return x !== undefined && x !== null && x !== ''; }) || '…'; };
+        return h('button', { type: 'button', class: 'ui-flip' + (on ? ' on' : ''), 'aria-pressed': String(on), 'aria-live': 'polite', on: { click: function () { local[path] = !on; changed(); } } }, rich(val(side(on ? ['back', 'answer', 'definition', 'value'] : ['front', 'question', 'term', 'title', 'label', 'text']), scope)));
       },
       celebrate: function (n, scope, path) { return { tag: 'span', props: {}, kids: null, kind: 'celebrate', data: path, render: function () { if (drawn) confetti(); } }; }
     };
@@ -1021,13 +1054,13 @@
             ends.push(draw(list[i]));
             i += 1;
           }
-          out.push(h('div', { class: 'ui-ask' + (one ? ' one' : '') }, [run, ends.length ? h('div', { class: 'ui-ask-end' }, ends) : null]));
+          out.push(group(h('div', { class: 'ui-ask' + (one ? ' one' : '') }, [run, ends.length ? h('div', { class: 'ui-ask-end' }, ends) : null])));
         } else if (kindOf(list[i]) === 'kpi') {
           while (kindOf(list[i]) === 'kpi') {
             run.push(draw(list[i]));
             i += 1;
           }
-          out.push(h('div', { class: 'giu-kpis ui-wide' }, run));
+          out.push(group(h('div', { class: 'giu-kpis ui-wide' }, run)));
         } else {
           out.push(draw(list[i]));
           i += 1;
@@ -1037,16 +1070,20 @@
     }
 
     let unknown = [];
+    let faults = [];
     let depth = 0;
     let parts = 0;
     function guard(make, n, scope, path) {
       parts += 1;
-      if (depth > 40 || parts > 5000) return null;
+      if (depth > 40 || parts > 5000) {
+        faults.push(depth > 40 ? 'components nested too deeply' : 'too many components');
+        return null;
+      }
       depth += 1;
       try {
-        return make(n, scope, path);
+        return keyed(path, make(n, scope, path));
       } catch (_) {
-        return h('div', { class: 'ui-bad' }, 'This part could not be shown.');
+        return keyed(path, h('div', { class: 'ui-bad' }, 'This part could not be shown.'));
       } finally {
         depth -= 1;
       }
@@ -1058,6 +1095,7 @@
       // Unknown component: show what it holds.
       if (!has(C, type) && type) unknown.push('component "' + (n.type || n.component) + '"');
       const make = has(C, type) ? C[type] : kidsOf(n).length ? C.col : textOf(n) !== undefined ? C.text : null;
+      if (!make) faults.push('a component without a type');
       return make ? guard(make, n, scope, path) : null;
     }
 
@@ -1134,15 +1172,22 @@
       E.begin();
       parts = 0;
       unknown = [];
+      faults = [];
       const next = flat([
         spec.title || spec.subtitle ? h('div', { class: 'ui-head' }, [spec.title ? h('h2', { class: 'ui-h ui-title' }, rich(val(spec.title, null))) : null, spec.subtitle ? h('p', { class: 'ui-sub' }, rich(val(spec.subtitle, null))) : null]) : null,
         kids({ items: spec.ui }, null, 'r')
       ]);
+      if (!next.slice(spec.title || spec.subtitle ? 1 : 0).some(filled)) faults.push('no content');
       if (!streaming) next.push.apply(next, flat(problems()));
       patch(host, tree, next);
       tree = next;
       drawParts(tree);
       drawn = true;
+    }
+    // Whether there is anything to see: a text, a picture, something to press.
+    function filled(v) {
+      if (v.text !== undefined) return Boolean(v.text.trim());
+      return Boolean(v.kind) || /^(?:input|select|textarea|button|svg|img|hr)$/.test(v.tag) || (v.kids || []).some(filled);
     }
     // Gemini's mistakes, with a way to have them corrected.
     function problems() {
@@ -1151,12 +1196,13 @@
         // A name that a button sets later is not a mistake.
         return !p.name || !(new RegExp('\\b' + p.name + '\\s*(?:=[^=]|\\+=|-=)|"bind":\\s*"' + p.name + '\\b')).test(text);
       }).map(function (p) { return p.name ? 'name "' + p.name + '"' : 'function ' + p.fn + '()'; }));
-      const some = list.filter(function (x, i) { return list.indexOf(x) === i; }).slice(0, 5);
+      const once = function (all) { return all.filter(function (x, i) { return all.indexOf(x) === i; }).slice(0, 5); };
+      const some = (list.length ? ['unknown ' + once(list).join(', ')] : []).concat(once(faults));
       if (!some.length) return null;
       return h('div', { class: 'ui-row ui-fix' }, [
-        h('span', { class: 'ui-text muted' }, 'Part of this widget may not work: unknown ' + some.join(', ') + '.'),
+        h('span', { class: 'ui-text muted' }, 'Part of this widget may not work: ' + some.join('; ') + '.'),
         window.giuInsert ? h('button', { type: 'button', class: 'ui-btn plain', on: { click: function () {
-          window.giuInsert('The `ui` block' + (spec.title ? ' "' + spec.title + '"' : '') + ' has mistakes: unknown ' + some.join(', ') + '. Use only what the inline-ui skill documents and send the whole corrected block.');
+          window.giuInsert('The `ui` block' + (spec.title ? ' "' + spec.title + '"' : '') + ' has mistakes: ' + some.join('; ') + '. Use only what the inline-ui skill documents and send the whole corrected block.');
           toast('Asking Gemini…');
         } } }, 'Ask Gemini to fix it') : null
       ]);

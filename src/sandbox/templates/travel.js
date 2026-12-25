@@ -36,7 +36,7 @@
     gap: 10px;
   }
   .tv-title { font-size: 16px; font-weight: 700; color: #e3e3e3; margin: 0; overflow-wrap: anywhere; }
-  .tv-dest { font-size: 13px; color: #c4c7c5; margin-top: 2px; }
+  .tv-dest { overflow-wrap: anywhere; font-size: 13px; color: #c4c7c5; margin-top: 2px; }
   .tv-pills { display: flex; flex-wrap: wrap; gap: 6px; }
   .tv-pill {
     font-size: 12px;
@@ -108,6 +108,7 @@
   .tv-cat-sight { color: #34d399; background: rgba(52, 211, 153, 0.14); }
   .tv-cat-activity { color: #f472b6; background: rgba(244, 114, 182, 0.14); }
   .tv-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #9aa0a6; }
+  .tv-meta > span { min-width: 0; overflow-wrap: anywhere; }
   .tv-cost { color: #e3e3e3; font-weight: 600; }
   .tv-note { font-size: 12px; color: #c4c7c5; line-height: 1.45; overflow-wrap: anywhere; }
   .tv-check-list { display: flex; flex-direction: column; gap: 6px; }

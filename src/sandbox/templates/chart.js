@@ -66,6 +66,23 @@
     return chartJsType === 'line' || chartJsType === 'bar' ? { mode: 'index', intersect: false } : { mode: 'nearest', intersect: true };
   }
 
+  // A long name on an axis or in the legend leaves no room for the chart: the tooltip and the table
+  // have it whole. Embedded in the chart and kit widgets as source.
+  function shortLabel(text, max) {
+    const s = String(text === undefined || text === null ? '' : text);
+    return s.length > max ? s.slice(0, max - 1).trimEnd() + '…' : s;
+  }
+
+  // Why a chart can't be of the type asked for, and which one shows the data: {type, note}.
+  function chartFallback(type, labels, datasets) {
+    const all = datasets.reduce(function (list, d) { return list.concat(d.data); }, []);
+    const pie = type === 'pie' || type === 'doughnut';
+    if (pie && all.some(function (v) { return typeof v === 'number' && v < 0; })) return { type: 'bar', note: 'Shown as bars: a negative value can\'t be a slice.' };
+    if (pie && !all.some(function (v) { return typeof v === 'number' && v > 0; })) return { type: 'bar', note: 'Every value is 0, so there are no slices to show.' };
+    if (type === 'radar' && Math.max.apply(null, [labels.length].concat(datasets.map(function (d) { return d.data.length; }))) < 3) return { type: 'bar', note: 'Shown as bars: a radar needs at least three axes.' };
+    return { type: type, note: '' };
+  }
+
   function buildChartHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
     return `<!DOCTYPE html>
@@ -133,6 +150,7 @@ ${T.MORE_VIEWS_JS}
     </div>
     <div class="oi-kpis" id="chart-kpis" style="display:none;"></div>
     <div class="oi-canvas-wrap" id="chart-canvas-wrap"></div>
+    <p class="oi-sub" id="chart-note" hidden></p>
     <div class="oi-tbl-wrap" id="chart-table-wrap" style="display:none;">
       <table class="oi-tbl"><thead id="ct-head"></thead><tbody id="ct-body"></tbody></table>
     </div>
@@ -146,6 +164,10 @@ ${T.MORE_VIEWS_JS}
       var spec = ${serialized};
       var PALETTE = ['#8b5cf6', '#22d3ee', '#34d399', '#fbbf24', '#f472b6', '#60a5fa'];
       var currentType = spec.type || 'bar';
+      ${shortLabel.toString()}
+      ${chartFallback.toString()}
+      var fallback = chartFallback(currentType, spec.labels || [], spec.datasets);
+      currentType = fallback.type;
       var chartInstances = [];
 
       ${unitOfLabel.toString()}
@@ -165,6 +187,12 @@ ${T.MORE_VIEWS_JS}
         subEl.textContent = spec.subtitle;
       } else {
         subEl.style.display = 'none';
+      }
+
+      if (fallback.note) {
+        var noteEl = document.getElementById('chart-note');
+        noteEl.textContent = fallback.note;
+        noteEl.hidden = false;
       }
 
       function drawKpis(id, list) {
@@ -214,11 +242,9 @@ ${T.MORE_VIEWS_JS}
       var canvasWrap = document.getElementById('chart-canvas-wrap');
       var tableWrap = document.getElementById('chart-table-wrap');
 
-      // Radar-specific: detect if data looks like percentages (all values 0-100, all positive)
+      // Percentages only when the names say so: marks out of 10 are not.
       function looksLikePercent(datasets) {
-        return datasets.every(function (ds) {
-          return ds.data.every(function (v) { return typeof v === 'number' && v >= 0 && v <= 100; });
-        });
+        return datasets.every(function (ds) { return unitOfLabel(ds.label) === '%'; });
       }
 
       // Normalize each dataset so its max = 100 (for radar with dominant values)
@@ -407,7 +433,7 @@ ${T.MORE_VIEWS_JS}
                 max: radarMax,
                 grid: { color: 'rgba(255,255,255,0.12)' },
                 angleLines: { color: 'rgba(255,255,255,0.12)' },
-                pointLabels: { color: '#c4c7c5', font: { size: 11.5 } },
+                pointLabels: { color: '#c4c7c5', font: { size: 11.5 }, callback: function (l) { return shortLabel(l, 22); } },
                 ticks: {
                   showLabelBackdrop: false,
                   color: '#9aa0a6',
@@ -421,7 +447,7 @@ ${T.MORE_VIEWS_JS}
             : {
                 x: {
                   grid: { color: 'rgba(255,255,255,0.06)' },
-                  ticks: { color: '#9aa0a6', font: { size: 11 } }
+                  ticks: Object.assign({ color: '#9aa0a6', font: { size: 11 } }, chartJsType === 'scatter' ? {} : { callback: function (v) { return shortLabel(this.getLabelForValue(v), 22); } })
                 },
                 y: {
                   beginAtZero: true,
@@ -442,7 +468,17 @@ ${T.MORE_VIEWS_JS}
             interaction: hoverMode(chartJsType),
             plugins: {
               legend: {
-                labels: { color: '#e3e3e3', boxWidth: 12, padding: 14, font: { size: 12 } }
+                labels: {
+                  color: '#e3e3e3', boxWidth: 12, padding: 14, font: { size: 12 },
+                  generateLabels: function (chart) {
+                    var own = window.Chart.overrides[chartJsType];
+                    var make = (own && own.plugins && own.plugins.legend && own.plugins.legend.labels && own.plugins.legend.labels.generateLabels) || window.Chart.defaults.plugins.legend.labels.generateLabels;
+                    return make(chart).map(function (l) {
+                      l.text = shortLabel(l.text, 40);
+                      return l;
+                    });
+                  }
+                }
               },
               tooltip: {
                 backgroundColor: '#282a2c',
@@ -473,5 +509,7 @@ ${T.MORE_VIEWS_JS}
   T.groupByUnit = groupByUnit;
   T.hoverLine = hoverLine;
   T.hoverMode = hoverMode;
+  T.shortLabel = shortLabel;
+  T.chartFallback = chartFallback;
   T.buildChartHtml = buildChartHtml;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
