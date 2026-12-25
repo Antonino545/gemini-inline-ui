@@ -17,6 +17,7 @@
 <style>
   ${BASE_DARK_CSS}
   body { padding: 14px; }
+  .flow-shell { overflow-wrap: anywhere; }
   .flow-shell {
     background: #1b1c1d;
     border: 1px solid #37393b;

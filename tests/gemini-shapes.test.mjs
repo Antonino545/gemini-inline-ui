@@ -355,3 +355,24 @@ test('a styled piece of page without the gemini-ui line is still a widget', () =
   assert.equal(P.classifyCodeBlock('html', code.replace('Preview', '{{ name }}'), S).mode, 'manual-button');
   assert.equal(P.classifyCodeBlock('html', '<div style="color:red">hello</div>', S).mode, 'manual-button');
 });
+
+test('quotes left bare inside a string are read as text', () => {
+  // Seen in a real reply: "verifica che compaia `"Connected to GitHub as [username]"` e incolla".
+  const code = '{"ui":[{"type":"steps","items":[{"title":"Install","badge":"Step 1","text":"Open `github.com/apps`, then allow it."},{"title":"Import","badge":"Step 2","text":"Check that `"Connected to GitHub as [username]"` appears and paste the link."}]}]}';
+  for (const lang of ['ui', 'Code snippet', 'json']) {
+    assert.deepEqual(P.classifyCodeBlock(lang, code, S), { format: 'ui', mode: 'auto-render' }, lang);
+  }
+  const { items } = P.parseUiSpec(code).spec.ui[0];
+  assert.equal(items.length, 2);
+  assert.equal(items[1].text, 'Check that `"Connected to GitHub as [username]"` appears and paste the link.');
+  // While it streams, no part of it counts as whole.
+  for (let i = 1; i < code.length; i += 1) assert.equal(L.isWholeJson(code.slice(0, i)), false, code.slice(0, i));
+  // Before a comma, a colon, a bracket, at either end, in an expression, with other mistakes.
+  const same = (text, value) => assert.deepEqual(L.parseLooseJson(text), value, text);
+  same('{"a":"say "hi", then go","b":1}', { a: 'say "hi", then go', b: 1 });
+  same('{"a":"the "title": a word"}', { a: 'the "title": a word' });
+  same('{"a":""Yes" or "no"","b":["x "y" z"]}', { a: '"Yes" or "no"', b: ['x "y" z'] });
+  same('{"a":"{p["name"]} and {format(t, "€")}"}', { a: '{p["name"]} and {format(t, "€")}' });
+  same('{"a":"press “OK” now",}', { a: 'press "OK" now' });
+  same('{"ui":[{"text":"press "OK" now"}]', { ui: [{ text: 'press "OK" now' }] });
+});

@@ -14,7 +14,8 @@
     "build:chess": "node scripts/build-chess.mjs",
     "vendor": "node scripts/vendor.mjs",
     "dev-ext": "node scripts/build-dev-extension.mjs",
-    "replay": "node scripts/replay.mjs"
+    "replay": "node scripts/replay.mjs",
+    "stress": "node scripts/stress.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

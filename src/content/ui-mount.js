@@ -772,6 +772,8 @@
       const figure = Boolean(P && P.isFigure && P.isFigure(format, source)) || (format === 'ui' && !own);
       wrapper.classList.toggle('giu-figure', figure);
       wrapper.classList.toggle('giu-untitled', figure && !own);
+      // With something to press inside, the button sits above the widget instead of over its corner.
+      wrapper.classList.toggle('giu-pressable', figure && !own && !(P && P.isFigure && P.isFigure(format, source)));
       badge.textContent = title;
       badge.title = title;
       wrapper.setAttribute('aria-label', title);
