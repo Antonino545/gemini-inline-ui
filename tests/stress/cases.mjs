@@ -253,6 +253,12 @@ ui('flow side with 7', [{ type: 'flow', direction: 'right', items: nums(7, (i) =
 ui('lanes odd', [{ type: 'lanes', rows: [{ label: LONG, items: nums(16, (i) => `C${i}`) }, { label: 'B', items: [{ text: 'wide', span: 99 }] }, { items: [] }, null, { label: 'C', items: ['', { span: 3 }, 'x'] }] }]);
 ui('compare 7', [{ type: 'compare', title: 'T', options: nums(7, (i) => ({ title: `Option ${i} ${i % 2 ? WORD : ''}`, best: i < 3, pros: [LONG, 'b'], cons: 'one; two', value: 1000 * i })) }]);
 ui('split odd', [{ type: 'split', label: 'Zero', items: [{ label: 'a', value: 0 }, { label: 'b', value: 0 }] }, { type: 'split', label: 'Neg', items: [{ label: 'a', value: -5 }, { label: 'b', value: 10 }, { label: 'c', value: 'lots' }] }, { type: 'split', label: 'Many', items: nums(20, (i) => ({ label: `Part ${i}`, value: i })) }]);
+ui('layers flight search', [{ type: 'layers', layers: [
+  { title: 'Utente', text: 'Cerca rotta e date', color: 'blue' },
+  { title: 'Motore Skyscanner', text: 'Aggrega, deduplica e ordina i prezzi', via: 'Richiesta HTTPS' },
+  { items: [{ title: 'API dirette compagnie', text: 'Vettori low-cost e standard NDC' }, { title: 'GDS', text: 'Amadeus, Sabre, Travelport' }, { title: 'OTA', text: 'Expedia, Lastminute, eDreams' }] },
+  { boxed: true, items: [{ title: 'Browse Cache', text: 'Dati da ricerche recenti' }, { title: 'Live Polling', text: 'Chiamate parallele in tempo reale' }] }
+] }]);
 ui('layers odd', [{ type: 'layers', layers: [null, 'Text', { items: [null, { detail: 'only detail' }, 'x'] }, { type: 'arrow' }, { type: 'divider' }, {}, { title: LONG, detail: LONG }, { items: nums(11, (i) => ({ title: `Service ${i} ${i === 4 ? WORD : ''}` })) }] }]);
 ui('explore odd', [{ type: 'explore', parts: [{ name: 'Empty' }, { shapes: [{ type: 'path', d: 'bad' }] }, { name: LONG, move: 'x', shapes: [{ type: 'circle', cx: 9, cy: 9, r: 4 }] }] }], { quiet: true });
 
