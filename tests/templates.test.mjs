@@ -961,8 +961,8 @@ test('the Skill names every format it should and keeps its few limits', () => {
     assert.match(text, /Never generate AI pictures/);
   }
   // Saying only what not to use made Gemini answer "without images or widgets", in ASCII drawings.
-  assert.match(P.SKILL_MENTION, /an inline-ui code block that shows the idea/);
-  assert.match(P.SKILL_MENTION, /instead of ASCII drawings, generated images, Canvas/);
+  // The mention goes with every message: it stays short and leaves the rules on form to the Skill.
+  assert.ok(P.SKILL_MENTION.length < 160);
   assert.doesNotMatch(P.SKILL_MENTION, /do not/i);
   for (const text of [skill, P.SAVED_INFO_PROMPT]) assert.match(text, /ASCII/);
 });

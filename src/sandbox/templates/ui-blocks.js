@@ -15,39 +15,52 @@
   .ui-block-title { font-size: 16px; font-weight: 600; color: #e3e3e3; margin: 0; overflow-wrap: anywhere; }
   .ui-titled { display: flex; flex-direction: column; gap: 10px; min-width: 0; width: 100%; }
 
-  .ui-layers { padding: 12px; }
-  .ui-layer { border-radius: 8px; min-width: 0; }
-  .ui-layer-face { display: block; position: relative; width: 100%; margin: 0; border: 0; border-radius: 8px; padding: 16px 28px; background: transparent; color: #e3e3e3; font: inherit; text-align: center; overflow-wrap: anywhere; }
-  .ui-layer-face b { display: block; font-size: 16px; font-weight: 600; line-height: 1.35; }
-  .ui-layer-face b .ui-icon { margin-right: 8px; color: #c4c7c5; }
-  .ui-layer-face span.say { display: block; font-size: 13px; line-height: 1.45; color: #c4c7c5; margin-top: 3px; }
-  button.ui-layer-face { cursor: pointer; }
+  /* Plain filled blocks on one axis, joined by a line: no frame around them, no tinted bands. */
+  .ui-layers { border: 0; border-radius: 0; padding: 0; }
+  .ui-layer { border-radius: 12px; min-width: 0; overflow: hidden; background: #1b1c1d; }
+  .ui-layer.open { border-radius: 0; overflow: visible; background: transparent; }
+  .ui-layer-face { display: flex; flex-direction: column; justify-content: center; position: relative; width: 100%; margin: 0; border: 0; border-radius: 12px; padding: 14px 16px; background: transparent; color: #e3e3e3; font: inherit; text-align: center; overflow-wrap: anywhere; }
+  .ui-layer-face b { display: block; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.45; }
+  .ui-layer-face b .ui-icon { margin-right: 8px; color: #9aa0a6; }
+  .ui-layer-face span.say { display: block; min-width: 0; font-size: 13px; line-height: 1.5; color: #c4c7c5; margin-top: 2px; }
+  button.ui-layer-face { cursor: pointer; padding-left: 32px; padding-right: 32px; outline-offset: -3px; }
   button.ui-layer-face:hover { background: rgba(127, 127, 127, 0.1); }
-  button.ui-layer-face::after { content: ''; position: absolute; right: 13px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border: solid #9aa0a6; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  button.ui-layer-face::after { content: ''; position: absolute; right: 14px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border: solid #9aa0a6; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
   button.ui-layer-face[aria-expanded="true"]::after { margin-top: -1px; transform: rotate(225deg); }
   .ui-layer-more { font-size: 14px; line-height: 1.55; color: #c4c7c5; padding: 12px 16px 14px; overflow-wrap: anywhere; }
   .ui-layer-more p { margin: 0 0 6px; font-size: inherit; color: inherit; }
   .ui-layer-more > :last-child { margin-bottom: 0; }
   .ui-layer-more > strong { display: block; color: #e3e3e3; font-weight: 600; margin-bottom: 4px; }
   .ui-layer > .ui-layer-more { border-top: 1px solid #37393b; }
-  .ui-layer-name { text-align: center; font-size: 13px; color: #9aa0a6; padding: 10px 12px 2px; }
-  .ui-layer-grid { display: grid; gap: 0 8px; grid-auto-flow: dense; grid-template-columns: repeat(var(--tracks, 4), minmax(0, 1fr)); }
-  .ui-layer-grid.boxed { gap: 8px; }
-  .ui-layer-item { grid-column: var(--at, auto) / span 2; display: flex; min-width: 0; border-radius: 8px; }
-  .ui-layer-item > .ui-layer-face { padding: 12px 10px; }
-  .ui-layer-item > button.ui-layer-face { padding-right: 24px; padding-left: 24px; }
-  .ui-layer-grid.boxed > .ui-layer-item { border: 1px solid #37393b; }
-  .ui-layer-grid > .ui-layer-more { grid-column: 1 / -1; background: rgba(127, 127, 127, 0.1); border-radius: 8px; }
-  .ui-layer.tinted > .ui-layer-grid { padding: 4px 12px 12px; }
-  .ui-layer-link { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 40px; padding: 6px 0; font-size: 16px; line-height: 1; color: #c4c7c5; }
-  .ui-layer-link small { font-size: 12px; line-height: 1.3; color: #9aa0a6; overflow-wrap: anywhere; }
-  .ui-layer-line { border: 0; border-top: 1px solid #37393b; margin: 18px 0; }
+  .ui-layer-name { text-align: center; font-size: 13px; color: #9aa0a6; padding: 6px 12px 8px; }
+  .ui-layer-grid { display: grid; gap: 8px; grid-auto-flow: dense; grid-template-columns: repeat(var(--tracks, 3), minmax(0, 1fr)); }
+  .ui-layer-item { grid-column: auto / span var(--span, 1); display: flex; min-width: 0; }
+  .ui-layer-grid > * { border-radius: 12px; background: #1b1c1d; }
+  .ui-layer-grid > .ui-layer-more { grid-column: 1 / -1; }
+  .ui-layer-grid.boxed > * { background: transparent; border: 1px solid #37393b; }
+  /* The line touches both layers and stays in the middle, with or without words beside it. */
+  .ui-layer-link { display: grid; grid-template-columns: minmax(0, 1fr) 9px minmax(0, 1fr); align-items: center; column-gap: 8px; min-height: 28px; }
+  .ui-layer-way { grid-column: 2; align-self: stretch; position: relative; background: linear-gradient(#9aa0a6, #9aa0a6) center / 1px 100% no-repeat; }
+  .ui-layer-way::before, .ui-layer-way::after { position: absolute; left: 1px; width: 6px; height: 6px; border: solid #9aa0a6; }
+  .ui-layer-way:is(.down, .both)::after { content: ''; bottom: 2px; border-width: 0 1px 1px 0; transform: rotate(45deg); }
+  .ui-layer-way:is(.up, .both)::before { content: ''; top: 2px; border-width: 1px 0 0 1px; transform: rotate(45deg); }
+  /* Several parts above or below: a line for each, joined by a bar. */
+  .ui-layer-fan { position: relative; height: 14px; }
+  .ui-layer-fan.split { height: 18px; }
+  .ui-layer-fan > .ui-layer-way { position: absolute; top: 0; bottom: 0; width: 9px; margin-left: -4.5px; }
+  .ui-layer-fan > .bar { position: absolute; height: 1px; background: #9aa0a6; }
+  .ui-layer-fan.merge > .bar { bottom: 0; }
+  .ui-layer-fan.split > .bar { top: 0; }
+  .ui-layer-fan + .ui-layer-link, .ui-layer-link.forks { min-height: 14px; }
+  .ui-layer-join.slim { display: none; }
+  .ui-layer-link small { font-size: 12px; line-height: 1.3; padding: 6px 0; color: #9aa0a6; overflow-wrap: anywhere; }
+  .ui-layer-line { border: 0; border-top: 1px solid #37393b; margin: 16px 0; }
   @container (max-width: 460px) {
-    .ui-layer-face b { font-size: 14px; }
-    .ui-layer-grid { --tracks: 4 !important; }
-    .ui-layer-grid > .ui-layer-item { grid-column: auto / span 2; }
+    .ui-layer-join.wide { display: none; }
+    .ui-layer-join.slim { display: block; }
+    .ui-layer-grid { --tracks: 2 !important; }
+    .ui-layer-grid > .ui-layer-item { grid-column: auto / span 1; }
     .ui-layer-grid > .ui-layer-item.odd { grid-column: 1 / -1; }
-    .ui-layer-face { padding-left: 22px; padding-right: 22px; }
   }
 
   .ui-rows-list { margin: 0; }
@@ -185,19 +198,44 @@
 
     // ---------- layers ----------
 
-    const CALM = ['blue', 'green', 'amber', 'purple', 'teal', 'pink'];
-    const WAYS = { down: '↓', up: '↑', both: '↕', '↓': '↓', '↑': '↑', '↕': '↕', '->': '↓', '→': '↓', '<->': '↕', '↔': '↕' };
+    const WAYS = { down: 'down', up: 'up', both: 'both', '↓': 'down', '↑': 'up', '↕': 'both', '->': 'down', '→': 'down', '<->': 'both', '↔': 'both' };
     const LAYER = /^(?:|layers?|band|tier|level|section|group|box|block|card|panel|row|grid|col|column|columns|item|service)$/;
     const typeOf = function (n) { return String((isObj(n) && (n.type || n.component)) || '').toLowerCase().replace(/[-_\s]/g, ''); };
+    const dotOf = function (n, scope) {
+      const tone = color(val(n.color, scope));
+      return tone ? h('span', { class: 'ui-dot', 'aria-hidden': 'true', style: { background: tone } }) : null;
+    };
     // Title and text, centred; a button when there is a longer text to open.
     function face(n, scope, open, id, toggle, text) {
       const name = pick(n, TITLE);
       const inside = [
-        set(name) ? h('b', {}, [icon(n, scope), words(name, scope)]) : set(text) ? null : h('b', {}, 'Details'),
+        set(name) ? h('b', {}, [dotOf(n, scope), icon(n, scope), words(name, scope)]) : set(text) ? null : h('b', {}, 'Details'),
         set(text) ? h('span', { class: 'say' }, words(text, scope)) : null
       ];
       if (!set(n.detail)) return h('div', { class: 'ui-layer-face' }, inside);
       return h('button', { type: 'button', class: 'ui-layer-face', 'aria-expanded': String(open), 'aria-controls': id, on: { click: toggle } }, inside);
+    }
+
+    // The way from `above` parts to `below` parts: the lines meet, go down together and part again.
+    function join(above, below, way, via, size) {
+      const line = function (heads, at) { return h('span', { class: 'ui-layer-way ' + heads, style: at ? { left: at } : {} }); };
+      // The middle of part i of k, with the 8px gaps of the grid.
+      const mid = function (i, k) { return 'calc((100% + 8px) * ' + (i + 0.5) / k + ' - 4px)'; };
+      const up = way === 'up' || way === 'both';
+      const down = way !== 'up';
+      const fan = function (k, kind, heads) {
+        if (k < 2) return null;
+        const edge = 'calc((100% + 8px) * ' + 0.5 / k + ' - 4.5px)';
+        const lines = [];
+        for (let i = 0; i < k; i++) lines.push(line(heads, mid(i, k)));
+        return h('div', { class: 'ui-layer-fan ' + kind, 'aria-hidden': 'true' }, [h('span', { class: 'bar', style: { left: edge, right: edge } })].concat(lines));
+      };
+      const ends = up && above < 2 ? (down && below < 2 ? 'both' : 'up') : down && below < 2 ? 'down' : '';
+      return h('div', { class: 'ui-layer-join ' + size }, [
+        fan(above, 'merge', up ? 'up' : ''),
+        h('div', { class: 'ui-layer-link' + (below > 1 ? ' forks' : '') }, [h('span', { class: 'ui-layer-way ' + ends, 'aria-hidden': 'true' }), via]),
+        fan(below, 'split', down ? 'down' : '')
+      ]);
     }
 
     // ---------- components ----------
@@ -207,7 +245,6 @@
       layers: function (n, scope, path) {
         const list = nodes(pick(n, ['layers', 'items', 'children', 'rows', 'tiers', 'levels', 'content']), scope, path);
         if (!list.length) return null;
-        let bands = 0;
         // One detail is open at a time: its path, '' when the user closed it.
         function openable(x, inner, at, text) {
           const id = 'ui-more-' + at.replace(/[^\w-]/g, '-');
@@ -231,6 +268,9 @@
         })();
         function isOpen(at) { return (Object.prototype.hasOwnProperty.call(local, path) ? local[path] : first) === at; }
 
+        // How many parts the layer just built has in its first and last row: [wide, narrow].
+        const ONE = { first: [1, 1], last: [1, 1] };
+        let shape = ONE;
         function layer(s) {
           const x = isObj(s.node) ? s.node : { title: s.node };
           const src = pick(x, ITEMS);
@@ -243,34 +283,34 @@
             text = set(text) ? show(val(text, s.scope)) + '\n' + names : names;
             cells = [];
           }
-          const tone = color(val(x.color, s.scope)) || (cells.length ? '' : color(CALM[bands++ % CALM.length]));
-          const tint = tone ? { background: tone + '14' } : {};
           if (!cells.length) {
             const band = openable(x, s.scope, s.path, text);
-            return h('div', { class: 'ui-layer', style: tint }, [band.face, band.more(false)]);
+            return h('div', { class: 'ui-layer' }, [band.face, band.more(false)]);
           }
-          // Two tracks for each part, so that a shorter last row can sit in the middle.
           const many = cells.length;
           const cols = Math.max(1, Math.min(4, many, Math.round(api.num(val(x.columns || x.cols, s.scope))) || (many === 4 ? 2 : many > 6 ? 4 : 3)));
-          const over = many % cols;
+          // Enough tracks for a shorter last row to fill the width too.
+          const over = many % cols || 1;
           const grid = cells.map(function (c, i) {
             const y = isObj(c.node) ? c.node : { title: c.node };
-            const own = color(val(y.color, c.scope));
-            const style = own ? { background: own + '14' } : {};
-            if (own && boxed) style['border-color'] = own + '59';
-            if (over && i === many - over) style['--at'] = String(cols - over + 1);
+            const style = { '--span': String(many % cols && i >= many - over ? cols : over) };
             const it = openable(y, c.scope, c.path, pick(y, TEXT));
             return [h('div', { class: 'ui-layer-item' + (many % 2 && i === many - 1 ? ' odd' : ''), style: style }, it.face), it.more(true)];
           });
           const name = pick(x, TITLE);
+          shape = {
+            first: set(name) || set(x.detail) || set(text) ? [1, 1] : [Math.min(cols, many), Math.min(2, many)],
+            last: [many % cols || cols, many % 2 ? 1 : 2]
+          };
           const head = set(x.detail) || set(text) ? openable(x, s.scope, s.path, text) : null;
-          return h('div', { class: 'ui-layer' + (tone ? ' tinted' : ''), style: tint }, [
-            head ? [head.face, head.more(false)] : set(name) ? h('div', { class: 'ui-layer-name' }, [icon(x, s.scope), set(x.icon) ? ' ' : '', words(name, s.scope)]) : null,
-            h('div', { class: 'ui-layer-grid' + (boxed ? ' boxed' : ''), style: { '--tracks': String(cols * 2) } }, grid)
+          return h('div', { class: 'ui-layer open' }, [
+            head ? [head.face, head.more(false)] : set(name) ? h('div', { class: 'ui-layer-name' }, [dotOf(x, s.scope), icon(x, s.scope), set(x.icon) ? ' ' : '', words(name, s.scope)]) : null,
+            h('div', { class: 'ui-layer-grid' + (boxed ? ' boxed' : ''), style: { '--tracks': String(cols * over) } }, grid)
           ]);
         }
 
         const out = [];
+        let above = ONE;
         let link = null; // an arrow or a line of its own between two layers
         list.forEach(function (s) {
           const type = typeOf(s.node);
@@ -283,17 +323,25 @@
             return;
           }
           const x = isObj(s.node) ? s.node : {};
+          const known = type && !LAYER.test(type) && Object.prototype.hasOwnProperty.call(api.components, type);
+          shape = ONE;
+          const built = known ? h('div', { class: 'ui-layer open' }, api.kids({ items: [x] }, s.scope, s.path)) : layer(s);
           if (out.length) {
             const arrow = link ? link.arrow : x.arrow !== undefined ? x.arrow : x.divider ? false : n.arrow !== undefined ? n.arrow : n.arrows;
             const word = typeof arrow === 'string' && !WAYS[arrow] ? arrow : undefined;
             const via = link && set(link.via) ? link.via : set(x.via) ? x.via : word;
-            out.push(arrow === false && !set(via) ? h('hr', { class: 'ui-layer-line' }) : h('div', { class: 'ui-layer-link' }, [
-              h('span', { 'aria-hidden': 'true' }, WAYS[arrow] || WAYS[n.direction] || '↓'), set(via) ? h('small', {}, words(via, s.scope)) : null
-            ]));
+            if (arrow === false && !set(via)) out.push(h('hr', { class: 'ui-layer-line' }));
+            else {
+              const way = WAYS[arrow] || WAYS[n.direction] || 'down';
+              const to = shape.first;
+              out.push(h('div', {}, ['wide', 'slim'].map(function (size, i) {
+                return join(above.last[i], to[i], way, set(via) ? h('small', {}, words(via, s.scope)) : null, size);
+              })));
+            }
           }
           link = null;
-          const known = type && !LAYER.test(type) && Object.prototype.hasOwnProperty.call(api.components, type);
-          out.push(known ? h('div', { class: 'ui-layer' }, api.kids({ items: [x] }, s.scope, s.path)) : layer(s));
+          above = shape;
+          out.push(built);
         });
         const panel = h('div', { class: 'ui-block ui-layers ui-wide' }, out);
         return set(n.title) ? h('div', { class: 'ui-titled ui-wide' }, [title(n, scope), panel]) : panel;
