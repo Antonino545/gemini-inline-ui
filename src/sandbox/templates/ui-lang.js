@@ -1063,7 +1063,23 @@
       return out;
     }
 
-    return { create: create, parse: parse, parseActions: parseActions, show: show, num: num, match: match };
+    // The width a flow needs to stand side by side without squeezing its blocks: whole words, and texts
+    // of about four lines. Each block is { title, value, text, rich }; `labels` are those of the arrows.
+    // Rounded up to one of the steps the stylesheet has; 0 when no place is wide enough.
+    function sideWidth(blocks, labels) {
+      const longest = function (s) { return String(s || '').split(/\s+/).reduce(function (m, w) { return Math.max(m, w.length); }, 0); };
+      const block = blocks.reduce(function (m, b) {
+        const text = String(b.text || '').length * 6.6;
+        return Math.max(m, 26 + Math.max(longest(b.title) * 8.2, longest(b.value) * 12, longest(b.text) * 7, Math.min(text / 4 * 1.15, 200), b.rich ? 110 : 18));
+      }, 0);
+      const arrows = labels.reduce(function (sum, s) {
+        return sum + 16 + Math.max(16, longest(s) * 6.6, Math.min(String(s || '').length * 6.6, 96));
+      }, 0);
+      const need = Math.max(200, Math.ceil((block * blocks.length + arrows) / 50) * 50);
+      return need > 1400 ? 0 : need;
+    }
+
+    return { create: create, parse: parse, parseActions: parseActions, show: show, num: num, match: match, sideWidth: sideWidth };
   }
 
   T.giuUiLang = giuUiLang;

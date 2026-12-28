@@ -13,6 +13,17 @@
     return;
   }
 
+  // A flow side by side, from the width its class asks for (the steps of sideWidth in ui-lang.js).
+  const SIDE_CSS = Array.from({ length: 25 }, (_, i) => 200 + i * 50).map((w) => `  @container (min-width: ${w}px) {
+    .ui-flow.side.w${w} { flex-direction: row; align-items: stretch; gap: 8px; }
+    .ui-flow.side.w${w} > :not(.ui-arrow) { flex: 1 1 0; }
+    .ui-flow.side.w${w} > .ui-box { min-width: min-content; }
+    .ui-flow.side.w${w} > .ui-box, .ui-flow.side.w${w} > .ui-box > .ui-text { overflow-wrap: break-word; }
+    .ui-flow.side.w${w} > .ui-arrow { display: flex; flex-direction: column-reverse; align-items: center; gap: 4px; max-width: 96px; }
+    .ui-flow.side.w${w} > .ui-arrow > i { transform: none; }
+    .ui-flow.side.w${w} > .ui-arrow > small { margin: 0; line-height: 1.3; }
+  }`).join('\n');
+
   const UI_CSS = `
   .ui-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .ui-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; min-width: 0; }
@@ -148,19 +159,10 @@
   .ui-flow > * { min-width: 0; }
   .ui-arrow { color: #9aa0a6; font-size: 16px; line-height: 1; text-align: center; flex: none; align-self: center; }
   .ui-arrow small { font-size: 12px; margin-left: 6px; }
-  .ui-flow.side { flex-direction: row; align-items: stretch; gap: 8px; }
-  .ui-flow.side > :not(.ui-arrow) { flex: 1 1 0; }
-  @media (max-width: 460px) {
-    .ui-flow.side { flex-direction: column; }
-    .ui-flow.side > :not(.ui-arrow) { flex: none; }
-    .ui-flow.side > .ui-arrow > i { display: inline-block; transform: rotate(90deg); }
-  }
-  /* Six steps or more need a wide place to stand side by side. */
-  @media (max-width: 700px) {
-    .ui-flow.side:has(> :nth-child(11)) { flex-direction: column; }
-    .ui-flow.side:has(> :nth-child(11)) > :not(.ui-arrow) { flex: none; }
-    .ui-flow.side:has(> :nth-child(11)) > .ui-arrow > i { display: inline-block; transform: rotate(90deg); }
-  }
+  /* Side by side only where its blocks have room (sideWidth in ui-lang.js), else one under the other. */
+  .ui-flow-fit { container-type: inline-size; min-width: 0; }
+  .ui-flow.side > .ui-arrow > i { display: inline-block; transform: rotate(90deg); }
+${SIDE_CSS}
   .ui-arrow > i { font-style: normal; }
   .ui-lanes { display: grid; gap: 6px 8px; align-items: stretch; min-width: 0; overflow-x: auto; }
   .ui-lanes > .ui-lane { align-self: center; justify-self: start; grid-column: 1; font-size: 13px; }
@@ -631,11 +633,20 @@
         const src = kidsOf(n).length ? kidsOf(n) : n.steps;
         const way = /^(?:right|left|horizontal|row)$/.test(n.direction) ? (n.direction === 'left' ? 'left' : 'right') : n.direction === 'up' ? 'up' : 'down';
         const out = [];
+        const blocks = [];
+        const labels = [];
         spread(typeof src === 'string' ? data(src, scope) : src, scope, path).forEach(function (s, i) {
-          if (i) out.push(C.arrow({ direction: way, text: isObj(s.node) ? s.node.via : undefined }, s.scope));
+          const x = isObj(s.node) ? s.node : { text: s.node };
+          const read = function (v) { return v === undefined || v === null || typeof v === 'object' ? '' : L.show(val(v, s.scope)); };
+          blocks.push({ title: read(x.title === undefined ? x.label : x.title), value: read(x.value), text: [x.text, x.note].map(read).join(' ').trim(), rich: Boolean(kidsOf(x).length || (x.type || x.component || 'box') !== 'box') });
+          if (i) {
+            labels.push(read(x.via));
+            out.push(C.arrow({ direction: way, text: x.via }, s.scope));
+          }
           out.push(isObj(s.node) && (s.node.type || s.node.component) ? node(s.node, s.scope, s.path) : C.box(isObj(s.node) ? s.node : { text: s.node }, s.scope, s.path));
         });
-        return h('div', { class: 'ui-flow ui-wide' + (way === 'left' || way === 'right' ? ' side' : '') }, out);
+        if (way !== 'left' && way !== 'right') return h('div', { class: 'ui-flow ui-wide' }, out);
+        return h('div', { class: 'ui-flow-fit ui-wide' }, h('div', { class: 'ui-flow side w' + L.sideWidth(blocks, labels) }, out));
       },
       // Rows of blocks after a label, in columns that line up: what belongs to what, before/after.
       lanes: function (n, scope, path) {

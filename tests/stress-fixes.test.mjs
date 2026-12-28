@@ -158,3 +158,15 @@ test('the ⋯ button of an untitled tool sits above it, not over its corner', ()
   assert.match(css, /\.giu-pressable[^{]*\.giu-toolbar \{\s*top: -34px;/);
   assert.match(css, /\.giu-pressable[^{]*\{\s*overflow: visible;/);
 });
+
+test('ui: a flow stands side by side only where its words and texts have room', () => {
+  const { sideWidth } = T.giuUiLang();
+  const salmon = [['1. Uova e avannotti', 'Acqua dolce a terra · 10–14 mesi fino a 80–120 g'], ['2. Smoltificazione', 'Luce controllata per preparare i reni al sale'], ['3. Gabbie in mare', 'Reti circolari fino a 160 m di circonferenza · 14–22 mesi'], ['4. Raccolta', 'Peso 4–6 kg · raffreddamento rapido e filettatura']].map(([title, text]) => ({ title, text }));
+  const need = sideWidth(salmon, ['trasferimento', 'navi cisterna', '']);
+  assert.ok(need > 720 && need <= 1000, String(need));
+  assert.ok(sideWidth(['A1', 'A2', 'A3', 'A4'].map((text) => ({ text })), ['', '', '']) <= 300);
+  assert.equal(sideWidth([{ text: 'x'.repeat(300) }, { text: 'b' }], ['']), 0);
+  // Every width it can ask for is in the stylesheet.
+  const html = T.buildUiHtml(spec(P.parseUiSpec, { ui: [{ type: 'flow', direction: 'right', items: ['A', 'B'] }] }));
+  for (let w = 200; w <= 1400; w += 50) assert.ok(html.includes(`.ui-flow.side.w${w} {`), String(w));
+});

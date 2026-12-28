@@ -250,6 +250,13 @@ ui('network odd', [{ type: 'network', nodes: [{ id: 'A', x: 0, y: 0 }, { id: 'A'
 ui('network same place', [{ type: 'network', nodes: [{ id: 'A', x: 10, y: 10 }, { id: 'B', x: 10, y: 10 }], edges: [['A', 'B', 1]] }], { shows: ['A', 'B'] });
 ui('network 40 nodes', [{ type: 'network', nodes: nums(40, (i) => `N${i}`), edges: nums(39, (i) => [`N${i}`, `N${i + 1}`, i]) }], { allow: ['overlap'] });
 ui('flow side with 7', [{ type: 'flow', direction: 'right', items: nums(7, (i) => ({ title: `Stage ${i}`, text: 'Words words', via: 'then' })) }]);
+ui('flow side with long words', [{ type: 'flow', direction: 'right', items: [
+  { title: '1. Uova e avannotti', text: 'Acqua dolce a terra · 10–14 mesi fino a 80–120 g', color: 'blue' },
+  { title: '2. Smoltificazione', text: 'Luce controllata per preparare i reni al sale', color: 'cyan', via: 'trasferimento' },
+  { title: '3. Gabbie in mare', text: 'Reti circolari fino a 160 m di circonferenza · 14–22 mesi', color: 'teal', via: 'navi cisterna' },
+  { title: '4. Raccolta', text: 'Peso 4–6 kg · raffreddamento rapido e filettatura', color: 'green' }
+] }]);
+ui('flow side short', [{ type: 'flow', direction: 'right', items: [{ title: 'Uova', text: 'Acqua dolce' }, { title: 'Gabbie', text: 'In mare', via: 'navi' }, { title: 'Raccolta', text: '4–6 kg' }] }, { type: 'flow', direction: 'left', items: ['A1', 'A2', 'A3', 'A4'] }, { type: 'flow', direction: 'right', items: ['x', WORD] }]);
 ui('lanes odd', [{ type: 'lanes', rows: [{ label: LONG, items: nums(16, (i) => `C${i}`) }, { label: 'B', items: [{ text: 'wide', span: 99 }] }, { items: [] }, null, { label: 'C', items: ['', { span: 3 }, 'x'] }] }]);
 ui('compare 7', [{ type: 'compare', title: 'T', options: nums(7, (i) => ({ title: `Option ${i} ${i % 2 ? WORD : ''}`, best: i < 3, pros: [LONG, 'b'], cons: 'one; two', value: 1000 * i })) }]);
 ui('split odd', [{ type: 'split', label: 'Zero', items: [{ label: 'a', value: 0 }, { label: 'b', value: 0 }] }, { type: 'split', label: 'Neg', items: [{ label: 'a', value: -5 }, { label: 'b', value: 10 }, { label: 'c', value: 'lots' }] }, { type: 'split', label: 'Many', items: nums(20, (i) => ({ label: `Part ${i}`, value: i })) }]);
