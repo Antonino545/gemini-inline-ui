@@ -220,8 +220,17 @@
   // a long subscript counts only in an equation. Null when there is nothing to change.
   // Embedded in html widgets as source.
   function plainMath(text) {
-    // Before the symbol: a gap, a sign, or the d of "dx_s/dt"; "1/x_s" but not a path like a/b_c.
-    const RE = /(^d?|[^\p{L}\p{N}_.$\\/@-]d?|[-+−ΔΣ∂]d?|[\d)]\/)([A-Za-zΑ-Ωα-ω][′']?)_(?:\{([^{}]{1,24})\}|([A-Za-z0-9Α-Ωα-ω]{1,12}(?:,[A-Za-z0-9]{1,3})?))(?![\p{L}\p{N}_])|([A-Za-zΑ-Ωα-ω0-9)\]])\^(?:\{([^{}]{1,16})\}|([-−+]?\d{1,3}|[A-Za-z*])(?![\p{L}\p{N}]))/gu;
+    if (!/[_^]/.test(text)) return null;
+    // Before the symbol: a gap, a sign or an operator, then maybe a coefficient or the d of "dx_s/dt".
+    const BEFORE = '(^|[^\\p{L}\\p{M}\\p{N}_.$\\\\/@-]|[-+−ΔΣ∂∇]|[\\d)]\\/|\\/)((?:\\d{1,4}|[d∂∇][²³]?|[Α-Ωα-ω])?)';
+    const SYMBOL = "([\\p{Script=Latin}\\p{Script=Greek}ℓ]\\p{M}*['′]{0,3})";
+    // Operators and usual names, only with a short or braced script: max_x, log_2, ∑_i, CO_2.
+    const NAMED = '(?<![\\p{L}\\p{N}_])((?:arg)?(?:max|min)|log|lim|sup|inf|CO|NO|SO|NH)|([∑∏∫∮⋃⋂‖|)\\]])';
+    const SUB = '_(?:\\{([^{}]{1,24})\\}|([A-Za-z0-9Α-Ωα-ωℓ]{1,12}(?:,[A-Za-z0-9]{1,3})?|∞))(?![\\p{L}\\p{N}_])';
+    const SUP = "\\^(?:\\{([^{}]{1,16})\\}|([-−+]?\\d{1,3}|[-−+]?[A-Za-zΑ-Ωα-ω]|[-−+][A-Za-zα-ω]{2}|[*∞])(?![\\p{L}\\p{N}]))";
+    const RE = new RegExp('(?:' + BEFORE + SYMBOL + '|' + NAMED + ')' + SUB + "|([\\p{L}\\p{M}\\p{N})\\]|‖'′])" + SUP, 'gu');
+    // A power right after a subscript, or the other way round: x_s^2, ∫_0^1.
+    const NEXT = { sub: new RegExp(SUP, 'uy'), sup: new RegExp(SUB, 'uy') };
     // Spelled-out signs, only where a formula follows.
     text = String(text).replace(/\bsum(?=_[{A-Za-z]|\s+[A-Za-zΑ-Ωα-ω]_)/g, 'Σ').replace(/\bprod(?=_[{A-Za-z])/g, 'Π')
       .replace(/(_\{[^{}]*?) in (?=[A-Z])/g, '$1 ∈ ');
@@ -229,13 +238,30 @@
     const out = [];
     let last = 0;
     for (let m = RE.exec(text); m; m = RE.exec(text)) {
-      const raised = m[5] !== undefined;
-      const script = raised ? m[6] || m[7] : m[3] || m[4];
-      if (!raised && script.length > 3 && !equation) continue;
-      const base = raised ? m[5] : m[1] + m[2];
-      out.push({ kind: '', text: text.slice(last, m.index) + base }, { kind: raised ? 'sup' : 'sub', text: script });
-      last = m.index + m[0].length;
-      RE.lastIndex = last;
+      const raised = m[8] !== undefined;
+      const named = m[4] || m[5];
+      let script = raised ? m[9] || m[10] : m[6] || m[7];
+      if (!raised && script.length > 3 && !equation && !(named && m[6])) continue;
+      if (named && m[7] && m[7].length > 2) continue;
+      // "y_l/c_l", "∂L/∂x_i" and "dU/dx_s", but not the path a/b_c.
+      if (m[1] === '/' && !(out.length && m.index === last) && !/^[∂∇]/.test(m[2]) && !(m[2] === 'd' && /(?:^|[^\p{L}\p{N}])d\p{L}$/u.test(text.slice(0, m.index)))) continue;
+      let end = m.index + m[0].length;
+      // H_2O: the letters after the number are the next symbol.
+      const atoms = !raised && /^(\d+)[A-Z][A-Za-z]?$/.exec(m[7] || '');
+      if (atoms) {
+        end -= script.length - atoms[1].length;
+        script = atoms[1];
+      }
+      const base = raised ? m[8] : named || m[1] + m[2] + m[3];
+      const kind = raised ? 'sup' : 'sub';
+      out.push({ kind: '', text: text.slice(last, m.index) + base }, { kind: kind, text: script });
+      NEXT[kind].lastIndex = end;
+      const more = NEXT[kind].exec(text);
+      if (more) {
+        out.push({ kind: raised ? 'sub' : 'sup', text: more[1] || more[2] });
+        end += more[0].length;
+      }
+      last = RE.lastIndex = end;
     }
     if (!out.length) return null;
     if (last < text.length) out.push({ kind: '', text: text.slice(last) });
@@ -276,7 +302,7 @@
         if (piece.kind) {
           const dy = piece.kind === 'sub' ? 0.24 : -0.36;
           span.setAttribute('font-size', '0.75em');
-          span.setAttribute('dy', dy / 0.75 + 'em');
+          span.setAttribute('dy', (shift + dy) / 0.75 + 'em');
           shift = -dy;
         } else if (shift) {
           span.setAttribute('dy', shift + 'em');

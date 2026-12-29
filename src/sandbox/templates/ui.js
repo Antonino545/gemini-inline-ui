@@ -56,6 +56,7 @@
   .ui-h.small { font-size: 14px; }
   .ui-sub { font-size: 13px; color: #9aa0a6; margin: 2px 0 0; }
   .ui-text { font-size: 14px; color: #c4c7c5; overflow-wrap: anywhere; min-width: 0; }
+  .ui-script { font-size: 0.72em; line-height: 0; }
   .ui-text.muted { font-size: 12px; color: #9aa0a6; }
   .ui-text.big { font-size: 20px; font-weight: 700; color: #e3e3e3; }
   .ui-text.muted + .ui-text.big, .ui-text.big + .ui-text.muted { margin-top: -8px; }
@@ -161,7 +162,8 @@
   .ui-arrow small { font-size: 12px; margin-left: 6px; }
   /* Side by side only where its blocks have room (sideWidth in ui-lang.js), else one under the other. */
   .ui-flow-fit { container-type: inline-size; min-width: 0; }
-  .ui-flow.side > .ui-arrow > i { display: inline-block; transform: rotate(90deg); }
+  .ui-flow > .ui-arrow.turn > i { display: inline-block; transform: rotate(90deg); }
+  .ui-arrow.sign > i { font-size: 20px; font-weight: 600; color: #c4c7c5; vertical-align: middle; }
 ${SIDE_CSS}
   .ui-arrow > i { font-style: normal; }
   .ui-lanes { display: grid; gap: 6px 8px; align-items: stretch; min-width: 0; overflow-x: auto; }
@@ -435,7 +437,8 @@ ${SIDE_CSS}
     // ---------- text ----------
 
     const MATH = /(\$\$[\s\S]+?\$\$|\$(?:[^\s$][^$\n]*?[^\s$]|[^\s$])\$(?!\d))/;
-    const INLINE = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|\[[^\]]+\]\(https:\/\/[^)\s]+\))/;
+    // The star of x* or a*b is no italic mark.
+    const INLINE = /(\*\*[^*]+\*\*|(?<![\p{L}\p{N}*)\]}])\*[^*\s](?:[^*]*[^*\s])?\*(?![\p{L}\p{N}*])|`[^`]+`|\[[^\]]+\]\(https:\/\/[^)\s]+\))/u;
     function anchor(text, url, className) {
       return h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: className }, text);
     }
@@ -448,19 +451,28 @@ ${SIDE_CSS}
       v.props = {};
       return v;
     }
+    // Formulas written as plain text (x_s, B_l(y), x^2) with real sub- and superscripts. One element,
+    // so that in a flex row the pieces stay together.
+    function scripts(text) {
+      const pieces = L.plainMath && /[_^]/.test(text) ? L.plainMath(text) : null;
+      if (!pieces) return text;
+      return h('span', {}, pieces.map(function (p) {
+        return p.kind ? h(p.kind, { class: 'ui-script' }, scripts(p.text)) : p.text;
+      }));
+    }
     // **bold**, *italic*, `code`, [links](https://…) and formulas, as elements: never markup.
     function rich(value) {
       const text = L.show(value);
       return text.split(MATH).map(function (piece, i) {
         if (i % 2) return window.giuRenderMath ? tex(piece) : piece;
         return piece.split(INLINE).map(function (s, j) {
-          if (j % 2 === 0) return s;
+          if (j % 2 === 0) return scripts(s);
           if (s[0] === '`') return h('code', {}, s.slice(1, -1));
           if (s[0] === '[') {
             const m = /^\[([^\]]+)\]\((.+)\)$/.exec(s);
-            return anchor(m[1], m[2]);
+            return anchor(scripts(m[1]), m[2]);
           }
-          return s.startsWith('**') ? h('strong', {}, s.slice(2, -2)) : h('em', {}, s.slice(1, -1));
+          return s.startsWith('**') ? h('strong', {}, scripts(s.slice(2, -2))) : h('em', {}, scripts(s.slice(1, -1)));
         });
       });
     }
@@ -626,23 +638,40 @@ ${SIDE_CSS}
       arrow: function (n, scope) {
         const way = { left: '←', right: '→', up: '↑', down: '↓', both: '↔' }[n.direction || n.to] || '↓';
         const label = textOf(n);
-        return h('div', { class: 'ui-arrow' }, [h('i', {}, way), label ? h('small', {}, rich(val(label, scope))) : null]);
+        const own = L.show(val(n.sign, scope)).trim();
+        const sign = L.operator(own) || own.slice(0, 12);
+        // One that points sideways turns when the blocks are one under the other.
+        return h('div', { class: 'ui-arrow' + (sign ? ' sign' : '') + (/^[←→↔⇐⇒⇔⟵⟶⟷]$/.test(sign || way) ? ' turn' : '') }, [h('i', {}, sign || way), label ? h('small', {}, rich(val(label, scope))) : null]);
       },
-      // Blocks with an arrow between each two: down, or side by side ("right"/"left").
+      // Blocks with an arrow between each two: down, or side by side ("right"/"left"). `sign` puts another symbol there.
       flow: function (n, scope, path) {
         const src = kidsOf(n).length ? kidsOf(n) : n.steps;
         const way = /^(?:right|left|horizontal|row)$/.test(n.direction) ? (n.direction === 'left' ? 'left' : 'right') : n.direction === 'up' ? 'up' : 'down';
         const out = [];
         const blocks = [];
         const labels = [];
-        spread(typeof src === 'string' ? data(src, scope) : src, scope, path).forEach(function (s, i) {
+        const list = spread(typeof src === 'string' ? data(src, scope) : src, scope, path);
+        let between = null; // an item that is only a sign, waiting for the next block
+        list.forEach(function (s, i) {
           const x = isObj(s.node) ? s.node : { text: s.node };
           const read = function (v) { return v === undefined || v === null || typeof v === 'object' ? '' : L.show(val(v, s.scope)); };
-          blocks.push({ title: read(x.title === undefined ? x.label : x.title), value: read(x.value), text: [x.text, x.note].map(read).join(' ').trim(), rich: Boolean(kidsOf(x).length || (x.type || x.component || 'box') !== 'box') });
-          if (i) {
-            labels.push(read(x.via));
-            out.push(C.arrow({ direction: way, text: x.via }, s.scope));
+          const arrow = typeOf(x) === 'arrow';
+          if (blocks.length && !between && i < list.length - 1 && (arrow || !kidsOf(x).length)) {
+            const names = [x.title === undefined ? x.label : x.title, x.value, x.text, x.note].map(read).filter(Boolean);
+            const sign = arrow ? read(x.sign) : L.operator(names[0]);
+            if (arrow || sign) {
+              between = { sign: sign, text: (arrow ? names : names.slice(1)).join(' ') };
+              return;
+            }
           }
+          if (blocks.length) {
+            const sign = read(x.sign) || (between && between.sign) || read(n.sign);
+            const label = read(x.via) || (between ? between.text : '');
+            labels.push(sign.length > label.length ? sign : label);
+            out.push(C.arrow({ direction: way, sign: sign, text: label }, s.scope));
+          }
+          between = null;
+          blocks.push({ title: read(x.title === undefined ? x.label : x.title), value: read(x.value), text: [x.text, x.note].map(read).join(' ').trim(), rich: Boolean(kidsOf(x).length || (x.type || x.component || 'box') !== 'box') });
           out.push(isObj(s.node) && (s.node.type || s.node.component) ? node(s.node, s.scope, s.path) : C.box(isObj(s.node) ? s.node : { text: s.node }, s.scope, s.path));
         });
         if (way !== 'left' && way !== 'right') return h('div', { class: 'ui-flow ui-wide' }, out);
@@ -684,7 +713,7 @@ ${SIDE_CSS}
         const open = list[i];
         return h('div', { class: 'ui-col ui-wide' }, [
           h('div', { class: 'ui-tabs' }, names.map(function (name, k) {
-            return h('button', { type: 'button', class: k === i ? 'active' : '', 'aria-pressed': String(k === i), on: { click: function () { at.set(list[k].value !== undefined ? list[k].value : n.bind ? name : k); } } }, name);
+            return h('button', { type: 'button', class: k === i ? 'active' : '', 'aria-pressed': String(k === i), on: { click: function () { at.set(list[k].value !== undefined ? list[k].value : n.bind ? name : k); } } }, scripts(name));
           })),
           open ? h('div', { class: 'ui-col' }, open.type && !kidsOf(open).length ? node(open, scope, path + '.' + i) : kids(open, scope, path + '.' + i)) : null
         ]);
@@ -717,7 +746,7 @@ ${SIDE_CSS}
       },
       badge: function (n, scope) {
         const tone = color(val(n.color, scope));
-        return h('span', { class: 'giu-pill', style: tone ? { color: 'color-mix(in srgb, ' + tone + ' 70%, #e3e3e3)', background: tone + '26' } : {} }, [P.icon(val(n.icon, scope)), L.show(val(textOf(n), scope))]);
+        return h('span', { class: 'giu-pill', style: tone ? { color: 'color-mix(in srgb, ' + tone + ' 70%, #e3e3e3)', background: tone + '26' } : {} }, [P.icon(val(n.icon, scope)), scripts(L.show(val(textOf(n), scope)))]);
       },
       link: function (n, scope) {
         const url = String(val(n.url || n.href, scope) || '');
@@ -760,7 +789,7 @@ ${SIDE_CSS}
         return h('button', {
           type: 'button', class: 'ui-btn' + kind, title: n.title ? L.show(val(n.title, scope)) : undefined, 'aria-label': label ? undefined : L.show(val(n.title || n.icon, scope)), disabled: n.disabled !== undefined && test(n.disabled, scope),
           on: { click: function () { run(n.do || n.action || n.onClick, scope); } }
-        }, [pic, label]);
+        }, [pic, scripts(label)]);
       },
       input: function (n, scope, path) {
         const at = binding(n, scope, path, n.value);
@@ -845,7 +874,7 @@ ${SIDE_CSS}
           h('div', { class: 'ui-seg' + look.name, style: look.columns ? { 'grid-template-columns': look.columns } : {} }, list.map(function (o) {
             const on = many ? now.some(function (x) { return same(x, o.value); }) : same(now, o.value);
             return h('button', { type: 'button', class: on ? 'active' : '', 'aria-pressed': String(on), on: { click: function () { at.set(!many ? o.value : on ? now.filter(function (x) { return !same(x, o.value); }) : now.concat([o.value])); } } }, [
-              look.marks ? h('span', { class: 'ui-mark' + (many ? ' box' : ''), 'aria-hidden': 'true' }) : null, P.icon(o.icon), h('span', {}, [L.show(o.label) || '–', o.note ? h('small', {}, L.show(o.note)) : null])
+              look.marks ? h('span', { class: 'ui-mark' + (many ? ' box' : ''), 'aria-hidden': 'true' }) : null, P.icon(o.icon), h('span', {}, [scripts(L.show(o.label)) || '–', o.note ? h('small', {}, scripts(L.show(o.note))) : null])
             ]);
           })),
           (function (e) { return e ? h('span', { class: 'ui-error', role: 'alert' }, e) : null; })(P.check(n, scope, now))
@@ -1275,7 +1304,7 @@ ${math ? `${T.KATEX_HEAD}\n${T.KATEX_RENDER_JS}` : ''}
         ui.local.media = true;
         if (window.giuState) window.giuState.save({ state: ui.state, local: ui.local });
       });
-      ui = (${giuUi.toString()})(window, document, spec, (${T.giuUiLang.toString()})(), window.giu, media, ${T.giuUiParts.toString()}, ${T.giuUiBlocks.toString()}, ${streaming});
+      ui = (${giuUi.toString()})(window, document, spec, Object.assign((${T.giuUiLang.toString()})(), { plainMath: ${T.plainMath.toString()} }), window.giu, media, ${T.giuUiParts.toString()}, ${T.giuUiBlocks.toString()}, ${streaming});
       window.giuUpdate = ui.update;
     })();
   </script>

@@ -387,7 +387,7 @@
         let back = 0;
         (plainMath(text) || [{ kind: '', text: text }]).forEach(function (piece) {
           const dy = piece.kind === 'sub' ? 0.24 : piece.kind === 'sup' ? -0.36 : 0;
-          const span = make('tspan', el, piece.kind ? { 'font-size': '0.75em', dy: dy / 0.75 + 'em' } : back ? { dy: back + 'em' } : {});
+          const span = make('tspan', el, piece.kind ? { 'font-size': '0.75em', dy: (back + dy) / 0.75 + 'em' } : back ? { dy: back + 'em' } : {});
           span.textContent = piece.text;
           back = -dy;
         });

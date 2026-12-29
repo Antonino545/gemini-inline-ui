@@ -342,7 +342,8 @@
               continue;
             }
             if (i > from) out.push(s.slice(from, i));
-            out.push(node);
+            // x_{ij}, e^{-kt}: a script, unless it reads a name the widget has (see resolve).
+            out.push(/[_^]/.test(s[i - 1] || '') ? { t: 'script', node: node, raw: s.slice(i, end + 1) } : node);
             from = i = end + 1;
           }
           if (from < s.length) out.push(s.slice(from));
@@ -962,7 +963,7 @@
       // string without braces as an expression too.
       function resolve(value, scope, bare, depth) {
         if (typeof value === 'string') {
-          const parts = pieces(value);
+          const parts = pieces(value).map(function (p) { return p.t !== 'script' ? p : reads(p.node, scope) ? p.node : p.raw; });
           if (bare && !parts.some(function (p) { return typeof p !== 'string'; })) {
             try { return ev(parse(value), scope); } catch (_) { return value; }
           }
@@ -977,6 +978,10 @@
           return out;
         }
         return value;
+      }
+      function reads(node, scope) {
+        if (!node || typeof node !== 'object') return false;
+        return (node.t === 'id' && knows(node.v, scope)) || Object.keys(node).some(function (k) { return reads(node[k], scope); });
       }
       function safe(node, scope) {
         try { return ev(node, scope); } catch (_) { return null; }
@@ -1079,7 +1084,14 @@
       return need > 1400 ? 0 : need;
     }
 
-    return { create: create, parse: parse, parseActions: parseActions, show: show, num: num, match: match, sideWidth: sideWidth };
+    // The sign a text is, when it is nothing else: "-" -> "−", "vs" and names -> ''.
+    function operator(text) {
+      const s = String(text === null || text === undefined ? '' : text).trim();
+      const usual = { '-': '−', '–': '−', '*': '×', '/': '÷', '->': '→', '-->': '→', '<-': '←', '<->': '↔', '=>': '⇒', '<=': '≤', '>=': '≥', '!=': '≠', '==': '=' }[s];
+      return usual || (/^[+−×·÷=≠≈≡≤≥<>±∪∩∧∨⊕⊗∘←→↔↑↓⇐⇒⇔⟵⟶⟷]$/.test(s) ? s : '');
+    }
+
+    return { create: create, parse: parse, parseActions: parseActions, show: show, num: num, match: match, sideWidth: sideWidth, operator: operator };
   }
 
   T.giuUiLang = giuUiLang;

@@ -166,7 +166,31 @@ test('ui: a flow stands side by side only where its words and texts have room', 
   assert.ok(need > 720 && need <= 1000, String(need));
   assert.ok(sideWidth(['A1', 'A2', 'A3', 'A4'].map((text) => ({ text })), ['', '', '']) <= 300);
   assert.equal(sideWidth([{ text: 'x'.repeat(300) }, { text: 'b' }], ['']), 0);
+  const { operator } = T.giuUiLang();
+  assert.deepEqual(['-', '−', '*', '=', '->', ' + '].map(operator), ['−', '−', '×', '=', '→', '+']);
+  assert.deepEqual(['vs', '', undefined, '-5', 'A', '?', '…'].map(operator), ['', '', '', '', '', '', '']);
   // Every width it can ask for is in the stylesheet.
   const html = T.buildUiHtml(spec(P.parseUiSpec, { ui: [{ type: 'flow', direction: 'right', items: ['A', 'B'] }] }));
   for (let w = 200; w <= 1400; w += 50) assert.ok(html.includes(`.ui-flow.side.w${w} {`), String(w));
+});
+
+test('ui: formulas written as plain text get real subscripts', () => {
+  const show = (t) => (T.plainMath(t) || [{ kind: '', text: t }]).map((p) => (p.kind ? `<${p.kind}>${p.text}</${p.kind}>` : p.text)).join('');
+  [
+    ["U'_s(x_s)", "U'<sub>s</sub>(x<sub>s</sub>)"], ['∑ f_l(y_l)', '∑ f<sub>l</sub>(y<sub>l</sub>)'], ['∑ x_s ≤ α·c_l', '∑ x<sub>s</sub> ≤ α·c<sub>l</sub>'],
+    ['dx_s/dt = k_s (v_s − q_s)', 'dx<sub>s</sub>/dt = k<sub>s</sub> (v<sub>s</sub> − q<sub>s</sub>)'],
+    ['ẋ_s = k_s', 'ẋ<sub>s</sub> = k<sub>s</sub>'], ['x̂_i', 'x̂<sub>i</sub>'], ['ΣU_s − ΣB_l', 'ΣU<sub>s</sub> − ΣB<sub>l</sub>'],
+    ['x_s^2', 'x<sub>s</sub><sup>2</sup>'], ['x_i^*', 'x<sub>i</sub><sup>*</sup>'], ['∫_0^1 x dx', '∫<sub>0</sub><sup>1</sup> x dx'], ['∑_s U_s', '∑<sub>s</sub> U<sub>s</sub>'],
+    ['max_x f', 'max<sub>x</sub> f'], ['log_2(n)', 'log<sub>2</sub>(n)'], ['||x||_2', '||x||<sub>2</sub>'], ['2x_1 + 3x_2', '2x<sub>1</sub> + 3x<sub>2</sub>'],
+    ['y_l/c_l', 'y<sub>l</sub>/c<sub>l</sub>'], ['∂L/∂x_i', '∂L/∂x<sub>i</sub>'], ['dU/dx_s', 'dU/dx<sub>s</sub>'], ['d²x_s/dt²', 'd²x<sub>s</sub>/dt²'],
+    ['e^-λt', 'e<sup>-λt</sup>'], ['H_2O, CO_2', 'H<sub>2</sub>O, CO<sub>2</sub>']
+  ].forEach(([text, want]) => assert.equal(show(text), want));
+  for (const t of ['max_iter = 3', 'min_len', 'log_file', 'v2_x', 'docs/a_b/c_d', 'f(x)_name', 'user_id = 3']) assert.equal(T.plainMath(t), null, t);
+  // Braces after _ and ^ are a script, unless they read a name of the widget.
+  const E = T.giuUiLang().create({ i: 3 }, {}, {});
+  assert.equal(E.resolve('x_{ij} e^{-kt} x_{i} {i + 1}'), 'x_{ij} e^{-kt} x_3 4');
+  assert.deepEqual(E.problems(), []);
+  const html = T.buildUiHtml(spec(P.parseUiSpec, { ui: [{ type: 'box', title: 'q_s' }] }));
+  assert.ok(html.includes('plainMath: function plainMath('));
+  assert.ok(html.includes("class: 'ui-script'"));
 });

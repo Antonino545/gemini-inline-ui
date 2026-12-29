@@ -256,6 +256,21 @@ ui('flow side with long words', [{ type: 'flow', direction: 'right', items: [
   { title: '3. Gabbie in mare', text: 'Reti circolari fino a 160 m di circonferenza · 14–22 mesi', color: 'teal', via: 'navi cisterna' },
   { title: '4. Raccolta', text: 'Peso 4–6 kg · raffreddamento rapido e filettatura', color: 'green' }
 ] }]);
+ui('plain formulas', [
+  { type: 'grid', columns: 2, items: [{ type: 'box', title: 'Marginal Utility v_s(x_s)', value: "U'_s(x_s)", text: 'Extra satisfaction from 1 more unit of bandwidth (local to source s).', color: 'blue' }, { type: 'box', title: 'Path Price q_s', value: '∑ f_l(y_l)', text: 'Total congestion toll summed over every link l on route R_s.', color: 'amber' }] },
+  { type: 'flow', direction: 'right', items: [{ title: 'Hard Constraint', text: '∑ x_s ≤ α·c_l (needs global coordinator)', color: 'red' }, { title: 'Penalty Function', text: 'B_l(y) rises sharply near capacity', color: 'amber', via: 'relax' }, { title: 'Concave Objective', text: 'W(x) = Utility − Congestion Cost', color: 'green', via: 'unique x*' }] },
+  { type: 'flow', direction: 'right', items: [{ title: '1. Source s', text: 'Sends at rate x_s(t) along R_s', color: 'blue' }, { title: '2. Links l', text: 'Measure load y_l, apply price p_l = f_l(y_l)', color: 'amber', via: 'data' }, { title: '3. Path Feedback', text: 'Aggregates q_s = ∑ p_l via ACKs/ECN', color: 'red', via: 'marks' }, { title: '4. Update Rule', text: 'dx_s/dt = k_s (v_s − q_s)', color: 'green', via: 'q_s' }] },
+  { type: 'row', items: [{ type: 'badge', text: 'x_s', color: 'blue' }, { type: 'button', label: 'Raise x_s', do: 'reset()' }, { type: 'text', text: '**x_s^2** in `x_s` and file_name' }] },
+  { type: 'flow', direction: 'right', items: [{ title: '1. Relax Objective', text: 'W(x) = ΣU_s − ΣB_l', color: 'blue' }, { title: '2. Equilibrium', text: 'v_s(x*) = q_s(x*)', color: 'amber', via: '∇W = 0' }, { title: '3. Control Loop', text: 'ẋ_s = k_s(v_s − q_s)', color: 'green', via: 'primal ascent' }, { title: '4. Stability', text: 'V̇(x) < 0', color: 'purple', via: 'Lyapunov' }] },
+  { type: 'text', text: 'x_{ij}^2 · e^{-kt} · ∫_0^1 f(x) dx · ∑_{l∈R_s} p_l · max_x U_s · y_l/c_l · *italic* · a*b*c' }
+], { lacks: ['ẋ_', 'x_{', '∑_', 'v_s', "U'_s", 'f_l', 'R_s', 'c_l', 'B_l', 'q_s', 'dx_s'], shows: ['file_name', '(x*)', 'a*b*c'] });
+ui('flow signs', [
+  { type: 'flow', direction: 'right', items: [{ title: 'Σ U_s(x_s)', text: 'Quanto guadagnano gli utenti andando veloci', color: 'green' }, { title: '−', text: 'sottrai', color: 'gray' }, { title: 'Σ B_l(carico)', text: 'Quanto soffrono i link per il traffico', color: 'red' }, { title: 'W(x)', text: 'Più è alto, meglio funziona la rete', color: 'blue', via: 'risultato' }] },
+  { type: 'flow', direction: 'right', items: ['a', { text: 'b', sign: '+' }, { text: 'c', sign: '=' }] },
+  { type: 'flow', direction: 'right', sign: 'vs', items: ['Treno', 'Aereo'] },
+  { type: 'flow', sign: '⇒', items: ['Su', 'Giù'] },
+  { type: 'flow', direction: 'right', items: ['+', 'x', '-', '-', 'y', { type: 'arrow', text: 'poi' }, 'z', '='] }
+], { shows: ['sottrai', 'risultato', 'vs', 'poi'] });
 ui('flow side short', [{ type: 'flow', direction: 'right', items: [{ title: 'Uova', text: 'Acqua dolce' }, { title: 'Gabbie', text: 'In mare', via: 'navi' }, { title: 'Raccolta', text: '4–6 kg' }] }, { type: 'flow', direction: 'left', items: ['A1', 'A2', 'A3', 'A4'] }, { type: 'flow', direction: 'right', items: ['x', WORD] }]);
 ui('lanes odd', [{ type: 'lanes', rows: [{ label: LONG, items: nums(16, (i) => `C${i}`) }, { label: 'B', items: [{ text: 'wide', span: 99 }] }, { items: [] }, null, { label: 'C', items: ['', { span: 3 }, 'x'] }] }]);
 ui('compare 7', [{ type: 'compare', title: 'T', options: nums(7, (i) => ({ title: `Option ${i} ${i % 2 ? WORD : ''}`, best: i < 3, pros: [LONG, 'b'], cons: 'one; two', value: 1000 * i })) }]);
