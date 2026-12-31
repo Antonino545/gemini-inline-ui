@@ -870,6 +870,14 @@ test('runtime-shim.js: generated shim reports state, resize, render ok, errors a
     t.mock.timers.tick(350);
     assert.equal(posted.some((m) => m.type === 'STATE_SAVE' && m.state.tab === 'day-2'), true);
 
+    // The kit's values and the page's own never erase each other, in either order.
+    win.giuState.keep({ giuStep: 2 });
+    win.giuState.save({ done: true });
+    win.giuState.keep({ giuInputs: { a: 3 } });
+    t.mock.timers.tick(350);
+    const last = posted.filter((m) => m.type === 'STATE_SAVE').pop().state;
+    assert.deepEqual(JSON.parse(JSON.stringify(last)), { done: true, giuStep: 2, giuInputs: { a: 3 } });
+
     // Load -> RENDER_OK + RESIZE
     winListeners.load.forEach((fn) => fn());
     t.mock.timers.tick(900);

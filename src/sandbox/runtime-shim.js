@@ -45,15 +45,28 @@
 
   // Persistence API for widgets: read giuState.initial on start, call giuState.save(obj)
   // whenever progress changes. Saves are debounced and stored by the extension per widget.
+  // The giu kit stores its own values with keep(), so a page that also calls save()
+  // never loses them, and they never overwrite what the page saved.
   var saveTimer = null;
+  var initial = ${safeState};
+  var current = Object.assign({}, initial);
+  var kept = {};
+  ['giuInputs', 'giuStep'].forEach(function (key) { if (key in current) kept[key] = current[key]; });
+  function store(next) {
+    var snapshot;
+    try { snapshot = JSON.parse(JSON.stringify(next)); } catch (_) { return; }
+    current = snapshot;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () { post({ type: 'STATE_SAVE', state: current }); }, 300);
+  }
   window.giuState = {
-    initial: ${safeState},
+    initial: initial,
     save: function (state) {
-      if (!state || typeof state !== 'object') return;
-      var snapshot;
-      try { snapshot = JSON.parse(JSON.stringify(state)); } catch (_) { return; }
-      if (saveTimer) clearTimeout(saveTimer);
-      saveTimer = setTimeout(function () { post({ type: 'STATE_SAVE', state: snapshot }); }, 300);
+      if (state && typeof state === 'object') store(Object.assign({}, state, kept));
+    },
+    keep: function (patch) {
+      Object.assign(kept, patch);
+      store(Object.assign({}, current, kept));
     }
   };
 

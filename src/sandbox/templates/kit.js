@@ -146,6 +146,7 @@
     function remember(patch) {
       const state = window.giuState;
       if (!state || !state.save) return;
+      if (state.keep) return state.keep(patch);
       stored = Object.assign({}, stored || state.initial, patch);
       state.save(stored);
     }
