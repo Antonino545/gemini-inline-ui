@@ -85,41 +85,24 @@
   }
 
   // Built-in formats: LLM output is data (JSON/markdown/diagram text) rendered by our own template.
-  // Canvas and SVG can't hold KaTeX: their texts get formulas as plain symbols (x₁, Σ, √).
-  const text = (v) => templates.mathToText(v);
-  const each = (list, fn) => (Array.isArray(list) ? list.map(fn) : list);
-  const mathChart = (spec) => Object.assign({}, spec, {
-    title: text(spec.title), subtitle: text(spec.subtitle),
-    labels: each(spec.labels, text),
-    datasets: each(spec.datasets, (d) => Object.assign({}, d, { label: text(d.label) }))
-  });
-  const mathPlot = (spec) => Object.assign({}, spec, {
-    title: text(spec.title),
-    functions: each(spec.functions, (f) => Object.assign({}, f, { label: text(f.label) })),
-    params: each(spec.params, (p) => Object.assign({}, p, { label: text(p.label) }))
-  });
-  // SVG labels: plain TeX, and the template turns x_1 into a real subscript.
-  const plain = (v) => (typeof v === 'string' ? v.replace(/\$\$([^$]+)\$\$|\$([^$\n]+)\$/g, (_, a, b) => templates.texToPlain(a || b)) : v);
-  const mathGraph = (spec) => Object.assign({}, spec, {
-    title: plain(spec.title),
-    nodes: each(spec.nodes, (n) => Object.assign({}, n, { label: plain(n.label), info: plain(n.info) })),
-    edges: each(spec.edges, (e) => Object.assign({}, e, { label: plain(e.label) }))
-  });
-  const mathDiagram = (code) => (/^\s*gantt\b/m.test(code) ? code : plain(code));
-  const mathOutline = (code) => code.split('\n').map(text).join('\n');
+  // Mermaid and the outline parser read their source themselves: TeX becomes plain text first.
+  // Everything else is drawn by addRichText, on the finished widget.
+  const untex = (v) => globalThis.GeminiInlineUIRichText.untexAll(v);
+  const mathDiagram = (code) => (/^\s*gantt\b/m.test(code) ? code : untex(code));
+  const mathOutline = (code) => code.split('\n').map(untex).join('\n');
 
   const BUILDERS = {
     flashcards: (code) => fromParsed(parseFlashcards(code), 'cards', templates.buildFlashcardsHtml),
     markmap: (code) => ({ ok: true, html: templates.buildMarkmapHtml(mathOutline(code)) }),
     mermaid: (code) => ({ ok: true, html: templates.buildMermaidHtml(mathDiagram(code)) }),
-    chart: (code) => fromParsed(parseChartSpec(code), 'spec', (spec) => templates.buildChartHtml(mathChart(spec))),
-    graph: (code) => fromParsed(parseGraphSpec(code), 'spec', (spec) => templates.buildGraphHtml(mathGraph(spec))),
+    chart: (code) => fromParsed(parseChartSpec(code), 'spec', (spec) => templates.buildChartHtml(spec)),
+    graph: (code) => fromParsed(parseGraphSpec(code), 'spec', (spec) => templates.buildGraphHtml(spec)),
     table: (code) => fromParsed(parseTableSpec(code), 'spec', templates.buildTableHtml),
     flow: (code) => fromParsed(parseFlowSpec(code), 'spec', templates.buildFlowHtml),
     metrics: (code) => fromParsed(parseMetricsSpec(code), 'spec', templates.buildMetricsHtml),
     quiz: (code) => fromParsed(parseQuizSpec(code), 'spec', templates.buildQuizHtml),
     schema: (code) => fromParsed(parseSchemaSpec(code), 'spec', templates.buildSchemaHtml),
-    plot: (code) => fromParsed(parsePlotSpec(code), 'spec', (spec) => templates.buildPlotHtml(mathPlot(spec))),
+    plot: (code) => fromParsed(parsePlotSpec(code), 'spec', (spec) => templates.buildPlotHtml(spec)),
     trace: (code) => fromParsed(parseTraceSpec(code), 'spec', templates.buildTraceHtml),
     travel: (code) => fromParsed(parseTravelSpec(code), 'spec', templates.buildTravelHtml),
     recipe: (code) => fromParsed(parseRecipeSpec(code), 'spec', templates.buildRecipeHtml),
@@ -156,8 +139,7 @@
       if (templates.usesKit(code)) {
         const insert = runtimeShim.insertIntoFullDocument;
         const kitPage = templates.addKit(code, insert);
-        // Formulas first: what the other parts add must not look like the page's own.
-        const mathPage = templates.htmlHasMath(code) ? templates.addHtmlMath(kitPage, insert) : kitPage;
+        const mathPage = templates.addRichText(kitPage, insert, code);
         const kitDoc = theme.applyTheme(templates.addTidy(mathPage, insert), {
           theme: payload.theme,
           palette: payload.palette,
@@ -165,7 +147,7 @@
         });
         return { ok: true, html: vendor.localize(injectShimIntoHtml(embedded(kitDoc, payload), instanceId, payload.savedState), vendorBase), standalone: kitDoc };
       }
-      const page = templates.addTidy(templates.addHtmlMath(code, runtimeShim.insertIntoFullDocument), runtimeShim.insertIntoFullDocument);
+      const page = templates.addTidy(templates.addRichText(code, runtimeShim.insertIntoFullDocument, code), runtimeShim.insertIntoFullDocument);
       const withShim = injectShimIntoHtml(page, instanceId, payload.savedState);
       return {
         ok: true,
@@ -178,11 +160,8 @@
     if (!built.ok) {
       return built;
     }
-    // Formulas in the data of templates that draw HTML. `ui` draws its own, and SVG drawings
-    // (mermaid, graph, markmap) handle their labels themselves.
-    if (['ui', 'svg', 'mermaid', 'graph', 'markmap'].indexOf(payload.format) === -1) {
-      built.html = templates.addTemplateMath(built.html, runtimeShim.insertIntoFullDocument, templates.htmlHasTex(code));
-    }
+    // A `ui` block still being written may gain a formula later.
+    built.html = templates.addRichText(built.html, runtimeShim.insertIntoFullDocument, payload.streaming ? '"math"' : code);
     if (payload.format !== 'svg') built.html = templates.addA11y(built.html, runtimeShim.insertIntoFullDocument);
     const themed = theme.applyTheme(built.html, {
       theme: payload.theme,

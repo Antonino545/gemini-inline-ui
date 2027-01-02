@@ -161,14 +161,14 @@
     background: #1b1c1d; border: 1px solid #37393b; border-radius: 12px;
   }
   .pl-param { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #c4c7c5; }
-  .pl-param-row { display: flex; justify-content: space-between; font-family: ui-monospace, monospace; }
+  .pl-param-row { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
   .pl-param input[type="range"] { width: 100%; accent-color: #8b5cf6; cursor: pointer; }
   .pl-canvas-wrap { position: relative; width: 100%; height: 320px; background: #131314; border: 1px solid #37393b; border-radius: 12px; overflow: hidden; }
   .pl-canvas-wrap.bode { height: 360px; }
   canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
   .pl-readout {
     display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
-    margin-top: 10px; font-size: 12px; color: #9aa0a6; font-family: ui-monospace, monospace;
+    margin-top: 10px; font-size: 12px; color: #9aa0a6; font-variant-numeric: tabular-nums;
   }
   .pl-legend { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
   .pl-leg-item { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #e3e3e3; }

@@ -5,7 +5,7 @@
   if (!T) {
     return;
   }
-  const { BASE_DARK_CSS, KATEX_HEAD, KATEX_RENDER_JS } = T;
+  const { BASE_DARK_CSS } = T;
 
   // Reads every cell as a number, or null. "1.234" is one thousand or one and a bit depending
   // on the language, so the decimal separator comes from unambiguous cells: first in the same
@@ -204,7 +204,6 @@
   .sheet-value { font-size: 14px; line-height: 1.55; color: #e3e3e3; overflow-wrap: anywhere; }
   .sheet-value .katex-display { margin: 4px 0; overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
 </style>
-${KATEX_HEAD}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
 ${T.MORE_VIEWS_JS}
 </head>
@@ -236,7 +235,6 @@ ${T.MORE_VIEWS_JS}
       <canvas id="tbl-chart"></canvas>
     </div>
   </div>
-  ${KATEX_RENDER_JS}
   <script>
     (function () {
       var spec = ${serialized};
@@ -513,7 +511,6 @@ ${T.MORE_VIEWS_JS}
           trHead.appendChild(th);
         });
         headEl.appendChild(trHead);
-        if (window.giuRenderMath) window.giuRenderMath(headEl);
 
         var filtered = spec.rows.map(function (_, i) { return i; }).filter(function (i) {
           if (!query) return true;
@@ -558,7 +555,6 @@ ${T.MORE_VIEWS_JS}
             });
             sheetEl.appendChild(card);
           });
-          if (window.giuRenderMath) window.giuRenderMath(sheetEl);
           return;
         }
         bodyEl.textContent = '';
@@ -580,7 +576,6 @@ ${T.MORE_VIEWS_JS}
           });
           bodyEl.appendChild(tr);
         });
-        if (window.giuRenderMath) window.giuRenderMath(bodyEl);
         updateFade();
       }
 

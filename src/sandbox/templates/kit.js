@@ -866,9 +866,7 @@ ${options && options.chart === false ? '' : CHART_JS}
 <script>
 (function () {
 ${T.sceneSource()}
-${T.texToPlain.toString()}
-${T.unicodeScripts.toString()}
-${T.mathToText.toString()}
+var plainMath = window.giuText.pieces, texToPlain = window.giuText.untex, mathToText = window.giuText.toPlain;
 window.giu = (${giuKit.toString()})(window, document, ${T.unitOfLabel.toString()}, ${T.groupByUnit.toString()}, ${T.hoverLine.toString()}, ${T.hoverMode.toString()}, {
   text: mathToText, short: ${T.shortLabel.toString()}, layout: sceneLayout, fit: sceneFit, draw: sceneDraw, bounds: sceneBounds, wrap: graphWrap, place: graphPlaceLabels, plainMath: plainMath
 });

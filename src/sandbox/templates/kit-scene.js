@@ -401,7 +401,7 @@
 
   T.SCENE_CSS = SCENE_CSS;
   T.sceneSource = function () {
-    return [T.graphWrap, T.graphPlaceLabels, T.plainMath, T.texToPlain].concat(FUNCTIONS).map(function (f) { return f.toString(); }).join('\n');
+    return [T.graphWrap, T.graphPlaceLabels].concat(FUNCTIONS).map(function (f) { return f.toString(); }).join('\n');
   };
   Object.assign(T, { sceneText, sceneBounds, sceneLayout, sceneFit, sceneDraw });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

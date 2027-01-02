@@ -650,13 +650,13 @@ test('the Auto-UI mention is about how to show the answer, not what to answer', 
 
 test('widgetTitle: the title for the toolbar, and whether the widget draws it too', () => {
   const { widgetTitle } = protocol;
-  assert.deepEqual(widgetTitle('chart', '{"title":"Sales  2025","labels":["a"],"datasets":[{"label":"x","data":[1]}]}'), { text: 'Sales 2025', math: false, ownTitle: true });
-  assert.deepEqual(widgetTitle('table', '{"title":"Roots of $x^2$","columns":["a"],"rows":[["1"]]}'), { text: '', math: true, ownTitle: false });
+  assert.deepEqual(widgetTitle('chart', '{"title":"Sales  2025","labels":["a"],"datasets":[{"label":"x","data":[1]}]}'), { text: 'Sales 2025', ownTitle: true });
+  assert.deepEqual(widgetTitle('table', '{"title":"Roots of $x^2$","columns":["a"],"rows":[["1"]]}'), { text: 'Roots of $x^2$', ownTitle: true });
   assert.equal(widgetTitle('table', 'not json').text, '');
   assert.equal(widgetTitle('mermaid', 'gantt\n  title Exam plan\n  section A').text, 'Exam plan');
   assert.equal(widgetTitle('mermaid', 'graph TD; A-->B;').text, '');
-  assert.deepEqual(widgetTitle('html', "<script>giu.app({ title: 'Free fall' })</script>"), { text: 'Free fall', math: false, ownTitle: true });
-  assert.deepEqual(widgetTitle('html', '<title>My app</title><h1>Hi</h1>'), { text: 'My app', math: false, ownTitle: false });
+  assert.deepEqual(widgetTitle('html', "<script>giu.app({ title: 'Free fall' })</script>"), { text: 'Free fall', ownTitle: true });
+  assert.deepEqual(widgetTitle('html', '<title>My app</title><h1>Hi</h1>'), { text: 'My app', ownTitle: false });
   assert.equal(widgetTitle('html', '<title>Document</title>').text, '');
 });
 

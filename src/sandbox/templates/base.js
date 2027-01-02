@@ -1,3 +1,4 @@
+/* global require */
 // Shared pieces for the widget templates. Loaded first; each format file in this folder
 // adds its build<Format>Html builder to root.GeminiInlineTemplates.
 (function (root) {
@@ -103,273 +104,32 @@
     '<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>'
   ].join('\n');
 
-  // Safe DOM-based $...$ and $$...$$ KaTeX renderer (never uses innerHTML on untrusted text).
-  const KATEX_RENDER_JS = `<script>
-    // A closing $ followed by a digit is a price range ("$899-$999"), not math.
-    function restoreTex(tex) {
-      return tex.replace(/[\\t\\f\\v](?=[a-z]|$)/g, function (c) {
-        return '\\\\' + (c === '\\t' ? 't' : c === '\\f' ? 'f' : 'v');
-      });
-    }
-    window.giuRenderMath = function (rootEl) {
-      if (!rootEl || !window.katex) return;
-      var MATH_RE = /\\$\\$([\\s\\S]+?)\\$\\$|\\$([^\\s$\\n][^$\\n]*?[^\\s$\\n]|[^\\s$\\n])\\$(?!\\d)/g;
-      var walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
-      var nodes = [];
-      var cur;
-      while ((cur = walker.nextNode())) {
-        if (!cur.nodeValue || cur.nodeValue.indexOf('$') === -1) continue;
-        var p = cur.parentElement;
-        if (p && p.closest('script, style, code, pre, textarea, option, svg, [contenteditable], .katex')) continue;
-        nodes.push(cur);
-      }
-      nodes.forEach(function (node) {
-        // A TeX command written with one backslash in a string arrives as a tab and "ext".
-        var text = node.nodeValue.replace(/\\$[\\t\\f\\v](?=[a-z])/g, restoreTex);
-        MATH_RE.lastIndex = 0;
-        var m = MATH_RE.exec(text);
-        if (!m) return;
-        var frag = document.createDocumentFragment();
-        var last = 0;
-        while (m) {
-          if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
-          var display = m[1] !== undefined;
-          var tex = restoreTex(display ? m[1] : m[2]);
-          var span = document.createElement('span');
-          try {
-            window.katex.render(tex, span, { throwOnError: false, errorColor: '#f87171', displayMode: display });
-          } catch (_) {
-            span.textContent = m[0];
-          }
-          frag.appendChild(span);
-          last = m.index + m[0].length;
-          m = MATH_RE.exec(text);
-        }
-        if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
-        if (node.parentNode) node.parentNode.replaceChild(frag, node);
-      });
-    };
-  </script>`;
-
-  // TeX as plain text, for places that can't hold KaTeX (canvas, SVG, outlines):
-  // "\frac{1}{x_s} \le \sqrt{2}" -> "1/x_s ≤ √2". Scripts stay for plainMath / unicodeScripts.
-  function texToPlain(tex) {
-    const SYMBOLS = {
-      alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ',
-      vartheta: 'ϑ', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ',
-      phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω', Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ',
-      Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
-      sum: 'Σ', prod: 'Π', int: '∫', oint: '∮', partial: '∂', nabla: '∇', infty: '∞', cdot: '·', times: '×',
-      div: '÷', pm: '±', mp: '∓', le: '≤', leq: '≤', ge: '≥', geq: '≥', neq: '≠', ne: '≠', approx: '≈', sim: '∼',
-      equiv: '≡', propto: '∝', in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆', cup: '∪', cap: '∩', forall: '∀',
-      exists: '∃', to: '→', rightarrow: '→', leftarrow: '←', Rightarrow: '⇒', implies: '⇒', iff: '⇔',
-      Leftrightarrow: '⇔', mapsto: '↦', ldots: '…', cdots: '⋯', dots: '…', circ: '∘', deg: '°', star: '⋆'
-    };
-    let s = String(tex === undefined || tex === null ? '' : tex);
-    const simple = function (x) { return /^[\w.]+$/.test(x) ? x : '(' + x + ')'; };
-    for (let i = 0; i < 4; i += 1) {
-      s = s.replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, function (_, a, b) { return simple(a) + '/' + simple(b); })
-        .replace(/\\sqrt\{([^{}]*)\}/g, function (_, a) { return '√' + simple(a); })
-        .replace(/\\(?:text|mathrm|mathbf|mathit|operatorname|textbf|boldsymbol|vec|hat|bar|tilde)\{([^{}]*)\}/g, '$1')
-        .replace(/\\dot\{?([A-Za-z])\}?/g, '$1̇');
-    }
-    return s
-      .replace(/\\left|\\right|\\big|\\Big|\\bigg/g, '')
-      .replace(/\\[,;:! ]|\\quad|\\qquad|~/g, ' ')
-      .replace(/\\([A-Za-z]+)/g, function (all, name) { return SYMBOLS[name] || name; })
-      .replace(/\\([{}%$&#_])/g, '$1')
-      .replace(/\s+/g, ' ')
-      .trim();
-  }
-
-  // x_1 -> x₁, x^2 -> x² where Unicode has the characters; otherwise the text stays.
-  function unicodeScripts(text) {
-    const SUB = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎',
-      a: 'ₐ', e: 'ₑ', h: 'ₕ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', l: 'ₗ', m: 'ₘ', n: 'ₙ', o: 'ₒ', p: 'ₚ', r: 'ᵣ', s: 'ₛ', t: 'ₜ', u: 'ᵤ', v: 'ᵥ', x: 'ₓ', ',': ',' };
-    const SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾',
-      n: 'ⁿ', i: 'ⁱ', T: 'ᵀ', '*': '*', "'": '′' };
-    const swap = function (script, table) {
-      const chars = Array.from(script);
-      return chars.every(function (c) { return table[c] !== undefined; }) ? chars.map(function (c) { return table[c]; }).join('') : null;
-    };
-    const pieces = plainMath(text);
-    if (!pieces) return text;
-    return pieces.map(function (p) {
-      if (!p.kind) return p.text;
-      const done = swap(p.text, p.kind === 'sub' ? SUB : SUP);
-      return done !== null ? done : (p.kind === 'sub' ? '_' : '^') + (p.text.length > 1 ? '{' + p.text + '}' : p.text);
-    }).join('')
-      // A power right after a subscript (x_2^2): its symbol was taken by the subscript.
-      .replace(/([₀-₉ₐ-ₜᵢ-ᵥⱼ])\^(\{([^{}]+)\}|[-+]?\d{1,3})/g, function (all, before, _, inner) {
-        const done = swap(inner || all.slice(2), SUP);
-        return done !== null ? before + done : all;
-      });
-  }
-
-  // Text with formulas for canvas and outlines: "$\frac{1}{x_1}$ (Mbps)" -> "1/x₁ (Mbps)".
-  function mathToText(value) {
-    if (typeof value !== 'string') return value;
-    const plain = /\$|\\[A-Za-z]/.test(value)
-      ? value.replace(/\$\$([^$]+)\$\$|\$([^$\n]+)\$/g, function (_, a, b) { return texToPlain(a || b); })
-      : value;
-    return unicodeScripts(plain);
-  }
-
-  // Formulas written as plain text: "f_d = μ_d·m·g" in pieces of text, subscript ("sub") and
-  // superscript ("sup"). One-letter symbols only, so file_name or snake_case stay as they are;
-  // a long subscript counts only in an equation. Null when there is nothing to change.
-  // Embedded in html widgets as source.
-  function plainMath(text) {
-    if (!/[_^]/.test(text)) return null;
-    // Before the symbol: a gap, a sign or an operator, then maybe a coefficient or the d of "dx_s/dt".
-    const BEFORE = '(^|[^\\p{L}\\p{M}\\p{N}_.$\\\\/@-]|[-+−ΔΣ∂∇]|[\\d)]\\/|\\/)((?:\\d{1,4}|[d∂∇][²³]?|[Α-Ωα-ω])?)';
-    // Script letters too (ℛ, ℒ, 𝒜): Unicode files them under no alphabet.
-    const SYMBOL = "([\\p{Script=Latin}\\p{Script=Greek}ℂ-ℴ\\u{1D400}-\\u{1D7FF}]\\p{M}*['′]{0,3})";
-    // Operators and usual names, only with a short or braced script: max_x, log_2, ∑_i, CO_2.
-    const NAMED = '(?<![\\p{L}\\p{N}_])((?:arg)?(?:max|min)|log|lim|sup|inf|CO|NO|SO|NH)|([∑∏∫∮⋃⋂‖|)\\]])';
-    const SUB = '_(?:\\{([^{}]{1,24})\\}|([A-Za-z0-9Α-Ωα-ωℓ]{1,12}(?:,[A-Za-z0-9]{1,3})?|∞))(?![\\p{L}\\p{N}_])';
-    const SUP = "\\^(?:\\{([^{}]{1,16})\\}|([-−+]?\\d{1,3}|[-−+]?[A-Za-zΑ-Ωα-ω]|[-−+][A-Za-zα-ω]{2}|[*∞])(?![\\p{L}\\p{N}]))";
-    const RE = new RegExp('(?:' + BEFORE + SYMBOL + '|' + NAMED + ')' + SUB + "|([\\p{L}\\p{M}\\p{N})\\]|‖'′])" + SUP, 'gu');
-    // A power right after a subscript, or the other way round: x_s^2, ∫_0^1.
-    const NEXT = { sub: new RegExp(SUP, 'uy'), sup: new RegExp(SUB, 'uy') };
-    // Spelled-out signs, only where a formula follows.
-    text = String(text).replace(/\bsum(?=_[{A-Za-z]|\s+[A-Za-zΑ-Ωα-ω]_)/g, 'Σ').replace(/\bprod(?=_[{A-Za-z])/g, 'Π')
-      .replace(/(_\{[^{}]*?) in (?=[A-Z])/g, '$1 ∈ ');
-    const equation = /[=≈≤≥<>]/.test(text);
-    const out = [];
-    let last = 0;
-    for (let m = RE.exec(text); m; m = RE.exec(text)) {
-      const raised = m[8] !== undefined;
-      const named = m[4] || m[5];
-      let script = raised ? m[9] || m[10] : m[6] || m[7];
-      // A braced condition under a sum is one even without an equation: Σ_{s: l ∈ R_s}.
-      if (!raised && script.length > 3 && !equation && !(m[6] && (named || m[3] === 'Σ' || m[3] === 'Π'))) continue;
-      if (named && m[7] && m[7].length > 2) continue;
-      // "y_l/c_l", "∂L/∂x_i" and "dU/dx_s", but not the path a/b_c.
-      if (m[1] === '/' && !(out.length && m.index === last) && !/^[∂∇]/.test(m[2]) && !(m[2] === 'd' && /(?:^|[^\p{L}\p{N}])d\p{L}$/u.test(text.slice(0, m.index)))) continue;
-      let end = m.index + m[0].length;
-      // H_2O: the letters after the number are the next symbol.
-      const atoms = !raised && /^(\d+)[A-Z][A-Za-z]?$/.exec(m[7] || '');
-      if (atoms) {
-        end -= script.length - atoms[1].length;
-        script = atoms[1];
-      }
-      const base = raised ? m[8] : named || m[1] + m[2] + m[3];
-      const kind = raised ? 'sup' : 'sub';
-      out.push({ kind: '', text: text.slice(last, m.index) + base }, { kind: kind, text: script });
-      NEXT[kind].lastIndex = end;
-      const more = NEXT[kind].exec(text);
-      if (more) {
-        out.push({ kind: raised ? 'sub' : 'sup', text: more[1] || more[2] });
-        end += more[0].length;
-      }
-      last = RE.lastIndex = end;
-    }
-    if (!out.length) return null;
-    if (last < text.length) out.push({ kind: '', text: text.slice(last) });
-    return out;
-  }
-
-  // Draws plainMath's pieces in a page: <sub>/<sup>, or shifted tspans inside SVG text.
-  // \`skipCode\`: text in a monospace font is an identifier (user_id, a_i), not a formula.
-  function renderPlainMath(root, skipCode) {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
-    const found = [];
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      if (!n.nodeValue || !/[_^]/.test(n.nodeValue)) continue;
-      const p = n.parentElement;
-      if (!p || p.closest('script, style, code, pre, textarea, option, title, [contenteditable], .katex')) continue;
-      if (skipCode && /mono/i.test(getComputedStyle(p).fontFamily)) continue;
-      const pieces = plainMath(n.nodeValue);
-      if (pieces) found.push({ node: n, pieces: pieces, svg: p.namespaceURI === 'http://www.w3.org/2000/svg' });
-    }
-    found.forEach(function (f) {
-      const frag = document.createDocumentFragment();
-      let shift = 0; // back to the line after a script, in em of the text
-      f.pieces.forEach(function (piece) {
-        if (!f.svg) {
-          const el = piece.kind ? document.createElement(piece.kind) : null;
-          if (el) {
-            // A script may have a script of its own: l ∈ R_k under a sum.
-            (plainMath(piece.text) || [{ kind: '', text: piece.text }]).forEach(function (inner) {
-              const part = inner.kind ? document.createElement(inner.kind) : null;
-              if (part) part.textContent = inner.text;
-              el.appendChild(part || document.createTextNode(inner.text));
-            });
-            el.style.cssText = 'font-size:0.72em;line-height:0';
-          }
-          frag.appendChild(el || document.createTextNode(piece.text));
-          return;
-        }
-        const span = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
-        span.textContent = piece.text;
-        if (piece.kind) {
-          const dy = piece.kind === 'sub' ? 0.24 : -0.36;
-          span.setAttribute('font-size', '0.75em');
-          span.setAttribute('dy', (shift + dy) / 0.75 + 'em');
-          shift = -dy;
-        } else if (shift) {
-          span.setAttribute('dy', shift + 'em');
-          shift = 0;
-        }
-        frag.appendChild(span);
-      });
-      // In a flex or grid box every piece would become a column of its own.
-      const box = !f.svg && /flex|grid/.test(getComputedStyle(f.node.parentNode).display) ? document.createElement('span') : null;
-      if (box) box.appendChild(frag);
-      f.node.parentNode.replaceChild(box || frag, f.node);
-    });
-  }
-
-  // Draws formulas in a page, also in text its scripts add later: $...$ with KaTeX when the page
-  // has it, and the ones written as plain text (x_s, f^2) as sub/superscripts.
-  function watchMath(skipCode) {
-    return `<style>.katex-display { overflow-x: auto; overflow-y: hidden; padding: 6px 0; }</style>
-  <script>
-    (function () {
-      ${plainMath.toString()}
-      ${renderPlainMath.toString()}
-      function draw() {
-        if (window.giuRenderMath) window.giuRenderMath(document.body);
-        renderPlainMath(document.body, ${Boolean(skipCode)});
-      }
-      function start() {
-        var watcher = new MutationObserver(function () {
-          draw();
-          watcher.takeRecords(); // our own changes
-        });
-        draw();
-        watcher.observe(document.body, { childList: true, subtree: true, characterData: true });
-      }
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
-      else start();
-    })();
-  </script>`;
-  }
-
-  // Every widget our templates draw as HTML from data: its texts may hold formulas in either form.
-  function addTemplateMath(html, insert, tex) {
-    const katex = tex && !/giuRenderMath\(/.test(html) ? [KATEX_HEAD, KATEX_RENDER_JS] : [];
-    return insert(html, katex.concat(watchMath(true)).join('\n'));
-  }
+  // Formulas: one module does all of it (shared/rich-text.js), here and inside every widget.
+  const R = root.GeminiInlineUIRichText || require('../../shared/rich-text.js');
+  const plainMath = R.pieces;
+  const texToPlain = R.untex;
+  const mathToText = R.toPlain;
 
   // TeX between dollars, not prices and not the \${...} of a template literal.
   function htmlHasTex(code) {
     return /\$\$[^$`]+\$\$|(?<!\\)\$(?![{\s\d])[^$\n`]*[\\^_=][^$\n`]*\$(?![{\d])/.test(code);
   }
 
-  // Pages that bring their own KaTeX or MathJax are left alone.
-  function htmlHasMath(code) {
-    const text = String(code || '');
-    if (/katex|mathjax/i.test(text)) return false;
-    return htmlHasTex(text) || plainMath(text) !== null;
-  }
-
-  // `insert` puts a snippet in a full document's head (runtimeShim.insertIntoFullDocument).
-  function addHtmlMath(code, insert) {
-    if (!htmlHasMath(code)) return code;
-    const head = (htmlHasTex(code) ? [KATEX_HEAD, KATEX_RENDER_JS] : []).concat(watchMath(false)).join('\n');
-    return /<!doctype\s+html|<html[\s>]/i.test(code) ? insert(code, head) : head + '\n' + code;
+  // The one place formulas are switched on, in every widget document: it draws them in HTML, SVG
+  // and canvas, also in text added later. KaTeX comes along when the source has TeX. Pages with
+  // their own KaTeX or MathJax keep their dollars. `insert` is runtimeShim.insertIntoFullDocument.
+  function addRichText(html, insert, source) {
+    const own = /katex|mathjax/i.test(String(source || ''));
+    const tex = !own && (htmlHasTex(String(source || '')) || /\$(?:[^\s$"][^$"\n]*?[^\s$"]|[^\s$"])\$(?!\d)|\\\\[([]|"(?:math|formula)"/.test(String(source || '')));
+    const head = (tex && !/katex\.min\.js/.test(html) ? [KATEX_HEAD] : []).concat(`<style>.katex-display { overflow-x: auto; overflow-y: hidden; padding: 6px 0; }</style>
+<script>
+(function () {
+window.giuText = (${R.source()})(window);
+window.giuText.install({ keepTex: ${own} });
+window.giuRenderMath = function (el) { window.giuText.render(el, { keepTex: ${own} }); };
+})();
+</script>`).join('\n');
+    return /<!doctype\s+html|<html[\s>]/i.test(html) ? insert(html, head) : head + '\n' + html;
   }
 
   const PHOTO_BANNER_CSS = `
@@ -723,15 +483,10 @@
     BASE_DARK_CSS,
     KATEX_HEAD,
     plainMath,
-    renderPlainMath,
     texToPlain,
-    unicodeScripts,
     mathToText,
-    htmlHasMath,
     htmlHasTex,
-    addTemplateMath,
-    addHtmlMath,
-    KATEX_RENDER_JS,
+    addRichText,
     PHOTO_BANNER_CSS,
     PHOTO_BANNER_JS,
     checkImageAddress,

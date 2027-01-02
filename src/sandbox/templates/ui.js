@@ -313,8 +313,19 @@ ${SIDE_CSS}
 
     // ---------- page: a small tree of {tag, props, kids} patched into the document ----------
 
+    // Every element of a composed tool is made here, so here its text gets its formulas: the shared
+    // pass then finds nothing to change in nodes that `patch` keeps.
+    const AS_WRITTEN = /^(?:code|pre|textarea|option)$/;
     function h(tag, props, kids) {
-      return { tag: tag, props: props || {}, kids: flat(kids) };
+      const list = flat(kids);
+      return { tag: tag, props: props || {}, kids: AS_WRITTEN.test(tag) ? list : list.map(function (k) { return k.text === undefined ? k : scripts(k.text) || k; }) };
+    }
+    // x_s, B_l(y), w_{v1,v2} as elements, or null. One element, so that in a flex row the pieces stay
+    // together.
+    function scripts(text) {
+      const parts = L.plainMath && /[_^]/.test(text) ? L.plainMath(text) : null;
+      if (!parts) return null;
+      return { tag: 'span', props: {}, kids: parts.map(function (p) { return p.kind ? h(p.kind, { class: 'ui-script' }, p.text) : { text: p.text }; }) };
     }
     function flat(list) {
       const out = [];
@@ -451,28 +462,19 @@ ${SIDE_CSS}
       v.props = {};
       return v;
     }
-    // Formulas written as plain text (x_s, B_l(y), x^2) with real sub- and superscripts. One element,
-    // so that in a flex row the pieces stay together.
-    function scripts(text) {
-      const pieces = L.plainMath && /[_^]/.test(text) ? L.plainMath(text) : null;
-      if (!pieces) return text;
-      return h('span', {}, pieces.map(function (p) {
-        return p.kind ? h(p.kind, { class: 'ui-script' }, scripts(p.text)) : p.text;
-      }));
-    }
-    // **bold**, *italic*, `code`, [links](https://…) and formulas, as elements: never markup.
+    // **bold**, *italic*, `code` and [links](https://…) as elements: never markup.
     function rich(value) {
       const text = L.show(value);
       return text.split(MATH).map(function (piece, i) {
         if (i % 2) return window.giuRenderMath ? tex(piece) : piece;
         return piece.split(INLINE).map(function (s, j) {
-          if (j % 2 === 0) return scripts(s);
+          if (j % 2 === 0) return s;
           if (s[0] === '`') return h('code', {}, s.slice(1, -1));
           if (s[0] === '[') {
             const m = /^\[([^\]]+)\]\((.+)\)$/.exec(s);
-            return anchor(scripts(m[1]), m[2]);
+            return anchor(m[1], m[2]);
           }
-          return s.startsWith('**') ? h('strong', {}, scripts(s.slice(2, -2))) : h('em', {}, scripts(s.slice(1, -1)));
+          return s.startsWith('**') ? h('strong', {}, s.slice(2, -2)) : h('em', {}, s.slice(1, -1));
         });
       });
     }
@@ -713,7 +715,7 @@ ${SIDE_CSS}
         const open = list[i];
         return h('div', { class: 'ui-col ui-wide' }, [
           h('div', { class: 'ui-tabs' }, names.map(function (name, k) {
-            return h('button', { type: 'button', class: k === i ? 'active' : '', 'aria-pressed': String(k === i), on: { click: function () { at.set(list[k].value !== undefined ? list[k].value : n.bind ? name : k); } } }, scripts(name));
+            return h('button', { type: 'button', class: k === i ? 'active' : '', 'aria-pressed': String(k === i), on: { click: function () { at.set(list[k].value !== undefined ? list[k].value : n.bind ? name : k); } } }, name);
           })),
           open ? h('div', { class: 'ui-col' }, open.type && !kidsOf(open).length ? node(open, scope, path + '.' + i) : kids(open, scope, path + '.' + i)) : null
         ]);
@@ -746,7 +748,7 @@ ${SIDE_CSS}
       },
       badge: function (n, scope) {
         const tone = color(val(n.color, scope));
-        return h('span', { class: 'giu-pill', style: tone ? { color: 'color-mix(in srgb, ' + tone + ' 70%, #e3e3e3)', background: tone + '26' } : {} }, [P.icon(val(n.icon, scope)), scripts(L.show(val(textOf(n), scope)))]);
+        return h('span', { class: 'giu-pill', style: tone ? { color: 'color-mix(in srgb, ' + tone + ' 70%, #e3e3e3)', background: tone + '26' } : {} }, [P.icon(val(n.icon, scope)), L.show(val(textOf(n), scope))]);
       },
       link: function (n, scope) {
         const url = String(val(n.url || n.href, scope) || '');
@@ -789,7 +791,7 @@ ${SIDE_CSS}
         return h('button', {
           type: 'button', class: 'ui-btn' + kind, title: n.title ? L.show(val(n.title, scope)) : undefined, 'aria-label': label ? undefined : L.show(val(n.title || n.icon, scope)), disabled: n.disabled !== undefined && test(n.disabled, scope),
           on: { click: function () { run(n.do || n.action || n.onClick, scope); } }
-        }, [pic, scripts(label)]);
+        }, [pic, label]);
       },
       input: function (n, scope, path) {
         const at = binding(n, scope, path, n.value);
@@ -874,7 +876,7 @@ ${SIDE_CSS}
           h('div', { class: 'ui-seg' + look.name, style: look.columns ? { 'grid-template-columns': look.columns } : {} }, list.map(function (o) {
             const on = many ? now.some(function (x) { return same(x, o.value); }) : same(now, o.value);
             return h('button', { type: 'button', class: on ? 'active' : '', 'aria-pressed': String(on), on: { click: function () { at.set(!many ? o.value : on ? now.filter(function (x) { return !same(x, o.value); }) : now.concat([o.value])); } } }, [
-              look.marks ? h('span', { class: 'ui-mark' + (many ? ' box' : ''), 'aria-hidden': 'true' }) : null, P.icon(o.icon), h('span', {}, [scripts(L.show(o.label)) || '–', o.note ? h('small', {}, scripts(L.show(o.note))) : null])
+              look.marks ? h('span', { class: 'ui-mark' + (many ? ' box' : ''), 'aria-hidden': 'true' }) : null, P.icon(o.icon), h('span', {}, [L.show(o.label) || '–', o.note ? h('small', {}, L.show(o.note)) : null])
             ]);
           })),
           (function (e) { return e ? h('span', { class: 'ui-error', role: 'alert' }, e) : null; })(P.check(n, scope, now))
@@ -1279,7 +1281,6 @@ ${SIDE_CSS}
     // What comes later in the stream may need any of the libraries.
     const streaming = Boolean(options && options.streaming);
     const icons = streaming || /"icon"|"glyph"/i.test(json);
-    const math = streaming || /\$[^$"]+\$|"(?:math|formula)"/i.test(json);
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1288,7 +1289,6 @@ ${SIDE_CSS}
 ${T.kitHead({ chart: streaming || /"chart"/i.test(json) })}
 <style>${T.PHOTO_BANNER_CSS} ${T.MEDIA_CSS} ${UI_CSS} ${T.UI_PARTS_CSS} ${T.UI_BLOCKS_CSS}</style>
 ${icons ? LUCIDE_TAG : ''}
-${math ? `${T.KATEX_HEAD}\n${T.KATEX_RENDER_JS}` : ''}
 </head>
 <body data-giu-fit>
   <div id="ui-root" class="ui-col"></div>
@@ -1304,7 +1304,7 @@ ${math ? `${T.KATEX_HEAD}\n${T.KATEX_RENDER_JS}` : ''}
         ui.local.media = true;
         if (window.giuState) window.giuState.save({ state: ui.state, local: ui.local });
       });
-      ui = (${giuUi.toString()})(window, document, spec, Object.assign((${T.giuUiLang.toString()})(), { plainMath: ${T.plainMath.toString()} }), window.giu, media, ${T.giuUiParts.toString()}, ${T.giuUiBlocks.toString()}, ${streaming});
+      ui = (${giuUi.toString()})(window, document, spec, Object.assign((${T.giuUiLang.toString()})(), { plainMath: window.giuText && window.giuText.pieces }), window.giu, media, ${T.giuUiParts.toString()}, ${T.giuUiBlocks.toString()}, ${streaming});
       window.giuUpdate = ui.update;
     })();
   </script>

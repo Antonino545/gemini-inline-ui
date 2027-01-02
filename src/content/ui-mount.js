@@ -774,9 +774,12 @@
       wrapper.classList.toggle('giu-untitled', figure && !own);
       // With something to press inside, the button sits above the widget instead of over its corner.
       wrapper.classList.toggle('giu-pressable', figure && !own && !(P && P.isFigure && P.isFigure(format, source)));
+      const rich = globalThis.GeminiInlineUIRichText;
+      const plain = rich ? rich.toPlain(title) : title;
       badge.textContent = title;
-      badge.title = title;
-      wrapper.setAttribute('aria-label', title);
+      if (rich && /[_^$\\]/.test(title)) rich.render(badge);
+      badge.title = plain;
+      wrapper.setAttribute('aria-label', plain);
     }
 
     const toolbar = document.createElement('div');

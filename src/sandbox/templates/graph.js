@@ -378,8 +378,6 @@
         return PALETTE[(idx >= 0 ? idx : 0) % PALETTE.length];
       }
 
-      ${T.plainMath.toString()}
-      ${T.renderPlainMath.toString()}
       ${graphWrap.toString()}
       ${graphRanks.toString()}
       ${graphLayers.toString()}
@@ -599,7 +597,6 @@
         });
       });
 
-      renderPlainMath(document.getElementById('graph-svg'));
 
       function update() {
         route();

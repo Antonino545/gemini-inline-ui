@@ -2038,9 +2038,8 @@
       if (/^(?:document|untitled|page|title)$/i.test(raw.trim())) raw = '';
     }
     const text = raw.replace(/\s+/g, ' ').trim().slice(0, 120);
-    // The toolbar shows plain text only, so a title with a formula (TeX or x_s) stays in the widget.
-    const math = /\$[^$]+\$|\\[a-z]+|(?<![\p{L}\p{N}_])\p{L}(?:_[\p{L}\p{N}{]|\^[\p{L}\p{N}{(+-])/iu.test(text);
-    return { text: math ? '' : text, math, ownTitle: !math && (format !== 'html' || KIT_TITLE_RE.test(src)) };
+    // The toolbar draws formulas too (shared/rich-text.js).
+    return { text: text, ownTitle: format !== 'html' || KIT_TITLE_RE.test(src) };
   }
 
   /** A `ui` block with nothing to press or change: a small picture inside an explanation. */

@@ -5,7 +5,7 @@
   if (!T) {
     return;
   }
-  const { BASE_DARK_CSS, KATEX_HEAD, KATEX_RENDER_JS, PHOTO_BANNER_CSS, PHOTO_BANNER_JS } = T;
+  const { BASE_DARK_CSS, PHOTO_BANNER_CSS, PHOTO_BANNER_JS } = T;
 
   function buildFlowHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
@@ -98,12 +98,10 @@
   }
   ${PHOTO_BANNER_CSS}
 </style>
-${KATEX_HEAD}
 </head>
 <body>
   <div class="flow-shell" id="flow-root"></div>
   ${PHOTO_BANNER_JS}
-  ${KATEX_RENDER_JS}
   <script>
     (function () {
       var spec = ${serialized};
@@ -266,7 +264,6 @@ ${KATEX_HEAD}
         root.appendChild(card);
       });
       window.giuPhotosChanged();
-      if (window.giuRenderMath) window.giuRenderMath(root);
     })();
   </script>
 </body>

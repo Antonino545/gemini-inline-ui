@@ -191,6 +191,6 @@ test('ui: formulas written as plain text get real subscripts', () => {
   assert.equal(E.resolve('x_{ij} e^{-kt} x_{i} {i + 1}'), 'x_{ij} e^{-kt} x_3 4');
   assert.deepEqual(E.problems(), []);
   const html = T.buildUiHtml(spec(P.parseUiSpec, { ui: [{ type: 'box', title: 'q_s' }] }));
-  assert.ok(html.includes('plainMath: function plainMath('));
+  assert.ok(html.includes('plainMath: window.giuText && window.giuText.pieces'));
   assert.ok(html.includes("class: 'ui-script'"));
 });

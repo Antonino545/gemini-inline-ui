@@ -624,8 +624,6 @@
       ${ganttTopics.toString()}
       ${ganttRuleFor.toString()}
       ${decorateGantt.toString()}
-      ${T.plainMath.toString()}
-      ${T.renderPlainMath.toString()}
       ${T.planSource()}
 
       // A label without room on either side is shortened; the hover box has the full name.
@@ -833,7 +831,9 @@
           // script's failed promises: without an error of our own the box would stay empty.
           throw new Error(String((err && err.message) || err));
         }
-        stage.innerHTML = out.svg;
+        // A gantt is laid out from its text's width: its formulas become characters, not shifted spans.
+          if (isGantt) stage.setAttribute('data-giu-plain', '');
+          stage.innerHTML = out.svg;
         var svg = stage.querySelector('svg');
         var box = svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width ? svg.viewBox.baseVal : svg.getBBox();
         svgW = Math.ceil(box.width);
@@ -879,7 +879,6 @@
         }
         // Labels are laid out by now: scripts only make them a little narrower.
         if (!isGantt) {
-          renderPlainMath(svg);
           // Narrower text stays in the middle of the place Mermaid measured for it.
           Array.prototype.forEach.call(svg.querySelectorAll('foreignObject'), function (box) {
             if (box.firstElementChild && box.querySelector('sub, sup')) {

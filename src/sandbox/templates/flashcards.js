@@ -5,7 +5,7 @@
   if (!T) {
     return;
   }
-  const { BASE_DARK_CSS, KATEX_HEAD, KATEX_RENDER_JS } = T;
+  const { BASE_DARK_CSS } = T;
 
   function buildFlashcardsHtml(cards) {
     const serialized = JSON.stringify(cards).replace(/</g, '\\u003c');
@@ -58,7 +58,6 @@
   button.sm-btn { padding: 4px 9px; font-size: 12px; }
   button.sm-btn.active { background: rgba(139,92,246,0.24); border-color: #8b5cf6; color: #ede9fe; }
 </style>
-${KATEX_HEAD}
 </head>
 <body data-giu-fit>
   <div class="deck-shell" tabindex="0" role="group" aria-label="Flashcards" id="deck-shell">
@@ -98,7 +97,6 @@ ${KATEX_HEAD}
       </div>
     </div>
   </div>
-  ${KATEX_RENDER_JS}
   <script>
     (function () {
       var cards = ${serialized};
@@ -152,10 +150,6 @@ ${KATEX_HEAD}
         var rev = status.filter(function (s) { return s === 'rev'; }).length;
         gotCount.textContent = 'Got it: ' + got;
         revCount.textContent = 'Review: ' + rev;
-        if (window.giuRenderMath) {
-          window.giuRenderMath(frontText);
-          window.giuRenderMath(backText);
-        }
         store.save({ idx: cardIdx, status: status });
       }
 

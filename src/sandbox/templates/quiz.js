@@ -5,7 +5,7 @@
   if (!T) {
     return;
   }
-  const { BASE_DARK_CSS, KATEX_HEAD, KATEX_RENDER_JS } = T;
+  const { BASE_DARK_CSS } = T;
 
   function buildQuizHtml(spec) {
     const serialized = JSON.stringify(spec).replace(/</g, '\\u003c');
@@ -61,11 +61,9 @@
   .q-summary { text-align: center; padding: 14px 8px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
   .q-big { font-size: 20px; font-weight: 700; color: #34d399; }
 </style>
-${KATEX_HEAD}
 </head>
 <body data-giu-fit>
   <div class="q-shell" id="q-root"></div>
-  ${KATEX_RENDER_JS}
   <script>
     (function () {
       var spec = ${serialized};
@@ -217,7 +215,6 @@ ${KATEX_HEAD}
             prefix += 'Answer: ' + item.answer + '. ';
           }
           feedbackBox.textContent = prefix + (item.explanation || '');
-          if (window.giuRenderMath) window.giuRenderMath(feedbackBox);
           nextBtn.style.display = 'inline-block';
         }
 
@@ -313,7 +310,6 @@ ${KATEX_HEAD}
         actions.appendChild(document.createElement('span'));
         actions.appendChild(nextBtn);
         root.appendChild(actions);
-        if (window.giuRenderMath) window.giuRenderMath(root);
       }
 
       render();

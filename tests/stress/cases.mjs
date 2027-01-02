@@ -50,7 +50,11 @@ chart('two units', { type: 'bar', labels: ['A', 'B'], datasets: [{ label: 'Price
 
 // ---------- formulas written as plain text, in every format that draws HTML ----------
 const F = 'Σ_{s: l ∈ ℛ_s} x_s';
-const formulas = (id, lang, spec) => add('formulas', id, lang, spec, { lacks: ['x_s', 'y_l', 'ℛ_s'] });
+const formulas = (id, lang, spec) => add('formulas', id, lang, spec, { lacks: ['x_s', 'y_l', 'ℛ_s', '_{', 'N^('] });
+add('formulas', 'gantt', 'diagram', 'gantt\n  title Queue w_{v1,v2}\n  dateFormat YYYY-MM-DD\n  section Load y_l\n  Study x_s :a1, 2026-01-01, 5d\n  Review N^(5/2) :after a1, 3d', { allow: ['clipped'], lacks: ['x_s', 'y_l', '_{'] });
+formulas('matching table', 'table', { columns: ['Feature', 'MSM', 'MWM'], rows: [['Edge weight', '1 for every queue', 'w_{v1,v2} (e.g., queue length)'], ['Objective', 'max Σ X_{v1,v2}', 'max Σ w_{v1,v2} · X_{v1,v2}'], ['Core property', 'O(N^(5/2)) in P', 'weights ∝ lengths']] });
+formulas('chart braces', 'chart', { type: 'bar', title: 'O(N^(5/2))', labels: ['w_{v1,v2}', 'q_{total}'], datasets: [{ label: 'X_{v1,v2}', data: [1, 2] }] });
+formulas('graph', 'graph', { layout: 'dag', nodes: [{ id: 'a', label: 'queue w_{v1,v2}' }, { id: 'b', label: 'O(N^(5/2))' }], edges: [{ from: 'a', to: 'b', label: 'X_{v1,v2}' }] });
 formulas('table', 'table', { title: 'Link load y_l', columns: ['Symbol x_s', 'Meaning'], rows: [['U_s(x_s)', 'Utility at rate x_s'], ['ℛ_s', 'Route'], [F, 'Load y_l'], ['B_l(·)', '$B_l(y_l)$']] });
 formulas('metrics', 'metrics', { title: 'Rates', kpis: [{ label: 'Rate x_s', value: 3, sub: F }], bars: [{ label: 'Load y_l', value: 5, max: 10 }] });
 formulas('flow', 'flow', { title: 'Steps for x_s', steps: [{ title: 'Load y_l', desc: F }, 'Rate x_s'] });
@@ -297,5 +301,24 @@ ui('layers flight search', [{ type: 'layers', layers: [
 ] }]);
 ui('layers odd', [{ type: 'layers', layers: [null, 'Text', { items: [null, { detail: 'only detail' }, 'x'] }, { type: 'arrow' }, { type: 'divider' }, {}, { title: LONG, detail: LONG }, { items: nums(11, (i) => ({ title: `Service ${i} ${i === 4 ? WORD : ''}` })) }] }]);
 ui('explore odd', [{ type: 'explore', parts: [{ name: 'Empty' }, { shapes: [{ type: 'path', d: 'bad' }] }, { name: LONG, move: 'x', shapes: [{ type: 'circle', cx: 9, cy: 9, r: 4 }] }] }], { quiet: true });
+
+// ---------- a formula in every text ----------
+// Every case above written as JSON runs again with a formula after each human text: none may stay
+// as typed, in any format or component. A new format is covered as soon as it has a case.
+const CANARY = ' Z_{k1,k2} N^(5/2)';
+const TEXT_KEY = /^(?:title|subtitle|label|labels|desc|description|text|note|notes|explanation|question|q|options|front|back|columns|rows|items|steps|ingredients|tips|info|sub|caption|unit|placeholder|badge|value)$/;
+const withCanary = (v, key) => {
+  if (typeof v === 'string') return TEXT_KEY.test(key) && /^[^{}$<>=]*[A-Za-z]{3}[^{}$<>=]*$/.test(v) && v.includes(' ') ? v + CANARY : v;
+  if (Array.isArray(v)) return v.map((x) => withCanary(x, key));
+  if (v && v.type === 'code') return v; // code stays as written
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, /^(?:state|computed|do|code|array|vars|pointers)$/.test(k) ? x : withCanary(x, k)]));
+  return v;
+};
+cases.filter((c) => c.expect === 'ok' && !c.shows).forEach((c) => {
+  let spec;
+  try { spec = JSON.parse(c.code); } catch { return; }
+  const code = JSON.stringify(withCanary(spec, ''));
+  if (code.includes(CANARY)) cases.push(Object.assign({}, c, { id: `canary/${c.id}`, group: 'canary', code, lacks: ['Z_{', 'N^('] }));
+});
 
 export { cases, LONG, WORD, NASTY };

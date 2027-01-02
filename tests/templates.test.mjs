@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const P = require('../src/shared/protocol.js');
+const R = require('../src/shared/rich-text.js');
 globalThis.GeminiInlineUIProtocol = P;
 // Same load order as sandbox.html: base.js first, then every format file.
 const TEMPLATE_DIR = new URL('../src/sandbox/templates/', import.meta.url);
@@ -220,11 +221,6 @@ test('template table: charts use real values, one column at a time when sizes di
   assert.equal(same.charts.at(-1).data.datasets.length, 2);
 });
 
-test('template table: the math helper is defined before the first render', () => {
-  const html = DOCS.table();
-  assert.ok(html.indexOf('window.giuRenderMath = function') < html.indexOf('var spec ='));
-});
-
 test('template table: backtick spans become code elements', () => {
   const t = runTable({ columns: ['a', 'b'], rows: [['`x` + `y`', 'plain ` tick']] });
   const [a, b] = t.ids['tbl-body'].children[0].children;
@@ -233,11 +229,9 @@ test('template table: backtick spans become code elements', () => {
 });
 
 test('math rendering leaves price ranges alone', () => {
-  const src = DOCS.table().match(/var MATH_RE = \/(.+)\/g;/)[1];
-  const found = (s) => [...s.matchAll(new RegExp(src, 'g'))].map((m) => m[0]);
-  assert.deepEqual(found('$899-$999'), []);
-  assert.deepEqual(found('US$5/US$10'), []);
-  assert.deepEqual(found('$O(n)$ average, $n > 1{,}000$'), ['$O(n)$', '$n > 1{,}000$']);
+  assert.equal(R.toPlain('$899-$999'), '$899-$999');
+  assert.equal(R.toPlain('US$5/US$10'), 'US$5/US$10');
+  assert.equal(R.toPlain('$O(n)$ average, $n > 1{,}000$'), 'O(n) average, n > 1{,}000');
 });
 
 test('template quiz: whitespace-normalizing regex keeps its backslash', () => {
@@ -450,6 +444,7 @@ function kitDom() {
   const live = new Set();
   const updates = [];
   const window = {
+    giuText: R,
     Chart: function Chart(_, cfg) { Object.assign(this, cfg, { update: () => updates.push(this), destroy: () => live.delete(this) }); live.add(this); }
   };
   const document = { body, createElement: make, createElementNS: (_, tag) => make(tag), createTextNode: (t) => { const n = make('#text'); n.textContent = t; return n; }, getElementById: () => null, querySelector: () => null };
@@ -967,18 +962,17 @@ test('the Skill names every format it should and keeps its few limits', () => {
   for (const text of [skill, P.SAVED_INFO_PROMPT]) assert.match(text, /ASCII/);
 });
 
-test('html widgets with formulas get KaTeX; prices and template literals do not', () => {
-  const has = T.htmlHasMath;
-  assert.equal(has('<p>($v_0 = 1\\\\text{ m/s}$)</p>'), true);
-  assert.equal(has('<p>$$x^2$$</p>'), true);
-  assert.equal(has('<p>From $899 to $999, about $5_000</p>'), false);
-  // Code may only get the light script, which looks at visible text: never KaTeX.
-  assert.doesNotMatch(T.addHtmlMath('<script>el.textContent = `${a_b} and ${c_d}`;</script>', null), /katex@/);
-  assert.equal(has('<script src="https://x/katex.min.js"></script><p>$x^2$</p>'), false);
+test('every widget document gets the formula renderer; KaTeX only for TeX', () => {
   const insert = (html, head) => html.replace('<head>', () => `<head>${head}`);
-  assert.equal(T.addHtmlMath('<p>hi</p>', insert), '<p>hi</p>');
-  assert.match(T.addHtmlMath('<p>$x^2$</p>', insert), /^<link[\s\S]*katex[\s\S]*<p>\$x\^2\$<\/p>$/);
-  assert.match(T.addHtmlMath('<!doctype html><html><head></head><body>$x^2$</body></html>', insert), /<head><link[\s\S]*<\/head>/);
+  const add = (code) => T.addRichText(code, insert, code);
+  assert.match(add('<p>hi</p>'), /giuText\.install\(\{ keepTex: false \}\)[\s\S]*<p>hi<\/p>$/);
+  assert.match(add('<p>($v_0 = 1\\text{ m/s}$)</p>'), /katex\.min\.js/);
+  assert.match(add('<p>$$x^2$$</p>'), /katex\.min\.js/);
+  assert.doesNotMatch(add('<p>From $899 to $999, about $5_000</p>'), /katex\.min\.js/);
+  assert.match(add('<!doctype html><html><head></head><body>$x^2$</body></html>'), /<head><link[\s\S]*<\/head>/);
+  const own = add('<script src="https://x/katex.min.js"></script><p>$x^2$</p>');
+  assert.match(own, /keepTex: true/);
+  assert.doesNotMatch(own, /cdn\.jsdelivr/);
 });
 
 test('plain-text formulas become sub and superscripts; names do not', () => {
@@ -1211,8 +1205,8 @@ test('giu kit: the author’s SVG colours and sizes win over the kit', () => {
 
 test('html pages: formulas still work on a kit page with a drawing', () => {
   const code = '<svg class="giu-svg"><text>f_d = 2</text></svg>';
-  const page = T.addTidy(T.addHtmlMath(T.addKit(code, insert), insert), insert);
-  assert.match(page, /renderPlainMath/);
+  const page = T.addTidy(T.addRichText(T.addKit(code, insert), insert, code), insert);
+  assert.ok(page.indexOf('window.giuText =') < page.indexOf('window.giu ='), 'before the kit that uses it');
   assert.match(page, /labelMoves/);
 });
 
@@ -1227,6 +1221,40 @@ test('plain-text formulas as Gemini writes them in diagrams', () => {
   assert.equal(show('Σ_{s: l ∈ ℛ_s} x_s'), 'Σ<sub>s: l ∈ ℛ_s</sub> x<sub>s</sub>');
   assert.equal(show('ℛ_s'), 'ℛ<sub>s</sub>');
   for (const t of ['src/a_b', 'the sum in_total', 'id_x', 'add_x = 1']) assert.equal(T.plainMath(t), null, t);
+});
+
+test('braces and brackets are always a formula, whatever their length', () => {
+  const show = (t) => (T.plainMath(t) || [{ kind: '', text: t }]).map((p) => (p.kind ? `<${p.kind}>${p.text}</${p.kind}>` : p.text)).join('');
+  assert.equal(show('w_{v1,v2} (e.g., queue length)'), 'w<sub>v1,v2</sub> (e.g., queue length)');
+  assert.equal(show('max Σ X_{v1,v2}'), 'max Σ X<sub>v1,v2</sub>');
+  assert.equal(show('max Σ w_{v1,v2} · X_{v1,v2}'), 'max Σ w<sub>v1,v2</sub> · X<sub>v1,v2</sub>');
+  assert.equal(show('O(N^(5/2)) in P'), 'O(N<sup>5/2</sup>) in P');
+  assert.equal(show('f^(n)(x)'), 'f<sup>(n)</sup>(x)');
+  assert.equal(show('x_{i}^2 + e^{-(a+b)}'), 'x<sub>i</sub><sup>2</sup> + e<sup>-(a+b)</sup>');
+  for (const t of ['a | ^(x)', 'https://x.it/a_{b}', 'x_{', 'N^()']) assert.equal(T.plainMath(t), null, t);
+});
+
+test('canvas text gets real sub- and superscripts, and is measured as drawn', () => {
+  const drawn = [];
+  function Ctx() { this.font = '12px sans-serif'; this.textAlign = 'center'; this.direction = 'ltr'; }
+  Ctx.prototype = {
+    fillText(text, x, y) { drawn.push([text, Math.round(x), Math.round(y * 10) / 10, this.font]); },
+    strokeText() {},
+    measureText(text) { return { width: text.length * parseFloat(this.font) / 2 }; },
+    save() {}, restore() {}, translate(x, y) { drawn.push(['translate', x, y]); }, scale() {}
+  };
+  const win = { CanvasRenderingContext2D: Ctx, document: { readyState: 'loading', addEventListener() {} } };
+  new Function('window', `(${R.source()})(window).install({})`)(win);
+  const ctx = new Ctx();
+  const width = ctx.measureText('w_{ij}').width;
+  assert.ok(Math.abs(width - (6 + 2 * 4.32)) < 0.01);
+  ctx.fillText('w_{ij}', 100, 50);
+  assert.deepEqual(drawn[0], ['translate', 100 - width / 2, 50]);
+  assert.deepEqual(drawn.slice(1).map((d) => d.slice(0, 3)), [['w', 0, 0], ['ij', 6, 2.6]]);
+  assert.match(drawn[2][3], /^8\.6/);
+  drawn.length = 0;
+  ctx.fillText('plain', 1, 2);
+  assert.deepEqual(drawn, [['plain', 1, 2, '12px sans-serif']]);
 });
 
 test('table: formula sheets open as cards, data tables stay tables', () => {
@@ -1244,8 +1272,6 @@ test('table: a simplex tableau gets formulas in its headers and no charts', () =
   assert.equal(T.tableIsMath(tableau), true);
   assert.equal(T.tableIsMath({ columns: ['Laptop', 'Price (€)', 'Weight (kg)'], rows: [['A', 899, 1.2]] }), false);
   assert.equal(T.tableIsSheet(tableau), false, 'still a table');
-  const html = T.buildTableHtml(tableau);
-  assert.match(html, /giuRenderMath\(headEl\)/);
 });
 
 test('formulas as text for canvas and outlines', () => {
@@ -1254,7 +1280,9 @@ test('formulas as text for canvas and outlines', () => {
   assert.equal(T.mathToText('$x_1$ vs $x_2^2$ (Mbps)'), 'x₁ vs x₂² (Mbps)');
   assert.equal(T.mathToText('Price (€)'), 'Price (€)');
   assert.equal(T.mathToText('file_name'), 'file_name');
-  assert.equal(T.mathToText('$q_{total}$'), 'q_{total}', 'no Unicode for every letter: kept readable');
+  assert.equal(T.mathToText('$q_{total}$'), 'qₜₒₜₐₗ');
+  assert.equal(T.mathToText('q_{queue}'), 'q_queue', 'no Unicode for every letter: kept readable');
+  assert.equal(T.mathToText('w_{v1,v2} N^(5/2) e^{-x}'), 'wᵥ₁,ᵥ₂ N^(5/2) e^(-x)');
   assert.equal(T.mathToText(12), 12);
 });
 
