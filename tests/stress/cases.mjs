@@ -48,6 +48,20 @@ chart('nasty text', { type: 'bar', title: NASTY, labels: [NASTY, MIXED], dataset
 chart('data as object', { type: 'bar', title: 'T', data: { Rome: 3, Paris: 5 } }, { expect: 'handled' });
 chart('two units', { type: 'bar', labels: ['A', 'B'], datasets: [{ label: 'Price (€)', data: [1000, 2000] }, { label: 'Rate (%)', data: [1, 2] }] });
 
+// ---------- formulas written as plain text, in every format that draws HTML ----------
+const F = 'Σ_{s: l ∈ ℛ_s} x_s';
+const formulas = (id, lang, spec) => add('formulas', id, lang, spec, { lacks: ['x_s', 'y_l', 'ℛ_s'] });
+formulas('table', 'table', { title: 'Link load y_l', columns: ['Symbol x_s', 'Meaning'], rows: [['U_s(x_s)', 'Utility at rate x_s'], ['ℛ_s', 'Route'], [F, 'Load y_l'], ['B_l(·)', '$B_l(y_l)$']] });
+formulas('metrics', 'metrics', { title: 'Rates', kpis: [{ label: 'Rate x_s', value: 3, sub: F }], bars: [{ label: 'Load y_l', value: 5, max: 10 }] });
+formulas('flow', 'flow', { title: 'Steps for x_s', steps: [{ title: 'Load y_l', desc: F }, 'Rate x_s'] });
+formulas('quiz', 'quiz', { questions: [{ q: 'What is x_s?', options: ['A rate x_s', 'A load y_l'], answer: 0 }] });
+formulas('flashcards', 'flashcards', [{ front: 'x_s', back: F }]);
+formulas('schema', 'schema', { title: 'x_s', tables: [{ id: 'a', name: 'links', fields: [{ name: 'user_id', key: 'PK' }] }], links: [] });
+add('formulas', 'trace', 'trace', { title: 'Rate x_s', code: ['x_s = 1'], steps: [{ line: 0, note: F, array: [1] }] }, { lacks: ['ℛ_s'], shows: ['x_s = 1'] }); // code stays as written
+formulas('travel', 'travel', { title: 'Trip x_s', days: [{ title: 'Day y_l', stops: [{ name: 'Rome', note: F }] }] });
+formulas('recipe', 'recipe', { title: 'Dough x_s', ingredients: [{ name: 'Flour y_l', amount: 100, unit: 'g' }], steps: [F] });
+formulas('chart', 'chart', { type: 'bar', title: 'Rate x_s', labels: ['x_s', 'y_l'], datasets: [{ label: 'x_s', data: [1, 2] }] });
+
 // ---------- table ----------
 const table = (id, spec, more) => add('table', id, 'table', spec, more);
 table('no rows', { columns: ['A', 'B'], rows: [] }, { expect: 'handled' });

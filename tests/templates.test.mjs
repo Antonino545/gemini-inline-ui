@@ -1224,6 +1224,8 @@ test('plain-text formulas as Gemini writes them in diagrams', () => {
   assert.equal(show('y_l = sum_{k: l in R_k} x_k'), 'y<sub>l</sub> = Σ<sub>k: l ∈ R_k</sub> x<sub>k</sub>');
   assert.equal(show('Total path toll q_s = sum p_l'), 'Total path toll q<sub>s</sub> = Σ p<sub>l</sub>');
   assert.equal(show('v = 1/x_s'), 'v = 1/x<sub>s</sub>');
+  assert.equal(show('Σ_{s: l ∈ ℛ_s} x_s'), 'Σ<sub>s: l ∈ ℛ_s</sub> x<sub>s</sub>');
+  assert.equal(show('ℛ_s'), 'ℛ<sub>s</sub>');
   for (const t of ['src/a_b', 'the sum in_total', 'id_x', 'add_x = 1']) assert.equal(T.plainMath(t), null, t);
 });
 

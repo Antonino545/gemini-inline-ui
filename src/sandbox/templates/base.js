@@ -223,7 +223,8 @@
     if (!/[_^]/.test(text)) return null;
     // Before the symbol: a gap, a sign or an operator, then maybe a coefficient or the d of "dx_s/dt".
     const BEFORE = '(^|[^\\p{L}\\p{M}\\p{N}_.$\\\\/@-]|[-+−ΔΣ∂∇]|[\\d)]\\/|\\/)((?:\\d{1,4}|[d∂∇][²³]?|[Α-Ωα-ω])?)';
-    const SYMBOL = "([\\p{Script=Latin}\\p{Script=Greek}ℓ]\\p{M}*['′]{0,3})";
+    // Script letters too (ℛ, ℒ, 𝒜): Unicode files them under no alphabet.
+    const SYMBOL = "([\\p{Script=Latin}\\p{Script=Greek}ℂ-ℴ\\u{1D400}-\\u{1D7FF}]\\p{M}*['′]{0,3})";
     // Operators and usual names, only with a short or braced script: max_x, log_2, ∑_i, CO_2.
     const NAMED = '(?<![\\p{L}\\p{N}_])((?:arg)?(?:max|min)|log|lim|sup|inf|CO|NO|SO|NH)|([∑∏∫∮⋃⋂‖|)\\]])';
     const SUB = '_(?:\\{([^{}]{1,24})\\}|([A-Za-z0-9Α-Ωα-ωℓ]{1,12}(?:,[A-Za-z0-9]{1,3})?|∞))(?![\\p{L}\\p{N}_])';
@@ -241,7 +242,8 @@
       const raised = m[8] !== undefined;
       const named = m[4] || m[5];
       let script = raised ? m[9] || m[10] : m[6] || m[7];
-      if (!raised && script.length > 3 && !equation && !(named && m[6])) continue;
+      // A braced condition under a sum is one even without an equation: Σ_{s: l ∈ R_s}.
+      if (!raised && script.length > 3 && !equation && !(m[6] && (named || m[3] === 'Σ' || m[3] === 'Π'))) continue;
       if (named && m[7] && m[7].length > 2) continue;
       // "y_l/c_l", "∂L/∂x_i" and "dU/dx_s", but not the path a/b_c.
       if (m[1] === '/' && !(out.length && m.index === last) && !/^[∂∇]/.test(m[2]) && !(m[2] === 'd' && /(?:^|[^\p{L}\p{N}])d\p{L}$/u.test(text.slice(0, m.index)))) continue;
@@ -269,13 +271,15 @@
   }
 
   // Draws plainMath's pieces in a page: <sub>/<sup>, or shifted tspans inside SVG text.
-  function renderPlainMath(root) {
+  // \`skipCode\`: text in a monospace font is an identifier (user_id, a_i), not a formula.
+  function renderPlainMath(root, skipCode) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
     const found = [];
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (!n.nodeValue || !/[_^]/.test(n.nodeValue)) continue;
       const p = n.parentElement;
       if (!p || p.closest('script, style, code, pre, textarea, option, title, [contenteditable], .katex')) continue;
+      if (skipCode && /mono/i.test(getComputedStyle(p).fontFamily)) continue;
       const pieces = plainMath(n.nodeValue);
       if (pieces) found.push({ node: n, pieces: pieces, svg: p.namespaceURI === 'http://www.w3.org/2000/svg' });
     }
@@ -310,20 +314,24 @@
         }
         frag.appendChild(span);
       });
-      f.node.parentNode.replaceChild(frag, f.node);
+      // In a flex or grid box every piece would become a column of its own.
+      const box = !f.svg && /flex|grid/.test(getComputedStyle(f.node.parentNode).display) ? document.createElement('span') : null;
+      if (box) box.appendChild(frag);
+      f.node.parentNode.replaceChild(box || frag, f.node);
     });
   }
 
-  // Formulas in an html widget, which Gemini writes as one page: without KaTeX, $v_0 = 1$ would
-  // stay as raw text. Text drawn later by the page's own scripts is watched too.
-  const HTML_MATH_JS = `<style>.katex-display { overflow-x: auto; overflow-y: hidden; padding: 6px 0; }</style>
+  // Draws formulas in a page, also in text its scripts add later: $...$ with KaTeX when the page
+  // has it, and the ones written as plain text (x_s, f^2) as sub/superscripts.
+  function watchMath(skipCode) {
+    return `<style>.katex-display { overflow-x: auto; overflow-y: hidden; padding: 6px 0; }</style>
   <script>
     (function () {
       ${plainMath.toString()}
       ${renderPlainMath.toString()}
       function draw() {
         if (window.giuRenderMath) window.giuRenderMath(document.body);
-        renderPlainMath(document.body);
+        renderPlainMath(document.body, ${Boolean(skipCode)});
       }
       function start() {
         var watcher = new MutationObserver(function () {
@@ -337,27 +345,12 @@
       else start();
     })();
   </script>`;
+  }
 
-  // KaTeX for pages drawn by our templates from data (schema, trace, travel, recipe): text with
-  // $...$ is rendered, also when it is drawn later.
-  const KATEX_WATCH_JS = `<script>
-    (function () {
-      function start() {
-        var watcher = new MutationObserver(function () {
-          if (window.giuRenderMath) window.giuRenderMath(document.body);
-          watcher.takeRecords();
-        });
-        if (window.giuRenderMath) window.giuRenderMath(document.body);
-        watcher.observe(document.body, { childList: true, subtree: true, characterData: true });
-      }
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
-      else start();
-    })();
-  </script>`;
-
-  function addTemplateMath(html, insert) {
-    if (/giuRenderMath\(/.test(html)) return html;
-    return insert(html, [KATEX_HEAD, KATEX_RENDER_JS, KATEX_WATCH_JS].join('\n'));
+  // Every widget our templates draw as HTML from data: its texts may hold formulas in either form.
+  function addTemplateMath(html, insert, tex) {
+    const katex = tex && !/giuRenderMath\(/.test(html) ? [KATEX_HEAD, KATEX_RENDER_JS] : [];
+    return insert(html, katex.concat(watchMath(true)).join('\n'));
   }
 
   // TeX between dollars, not prices and not the \${...} of a template literal.
@@ -375,7 +368,7 @@
   // `insert` puts a snippet in a full document's head (runtimeShim.insertIntoFullDocument).
   function addHtmlMath(code, insert) {
     if (!htmlHasMath(code)) return code;
-    const head = (htmlHasTex(code) ? [KATEX_HEAD, KATEX_RENDER_JS] : []).concat(HTML_MATH_JS).join('\n');
+    const head = (htmlHasTex(code) ? [KATEX_HEAD, KATEX_RENDER_JS] : []).concat(watchMath(false)).join('\n');
     return /<!doctype\s+html|<html[\s>]/i.test(code) ? insert(code, head) : head + '\n' + code;
   }
 

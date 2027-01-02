@@ -178,9 +178,10 @@
     if (!built.ok) {
       return built;
     }
-    // Templates drawn from data as HTML get KaTeX when their data has formulas.
-    if (['schema', 'trace', 'travel', 'recipe'].indexOf(payload.format) !== -1 && templates.htmlHasTex(code)) {
-      built.html = templates.addTemplateMath(built.html, runtimeShim.insertIntoFullDocument);
+    // Formulas in the data of templates that draw HTML. `ui` draws its own, and SVG drawings
+    // (mermaid, graph, markmap) handle their labels themselves.
+    if (['ui', 'svg', 'mermaid', 'graph', 'markmap'].indexOf(payload.format) === -1) {
+      built.html = templates.addTemplateMath(built.html, runtimeShim.insertIntoFullDocument, templates.htmlHasTex(code));
     }
     if (payload.format !== 'svg') built.html = templates.addA11y(built.html, runtimeShim.insertIntoFullDocument);
     const themed = theme.applyTheme(built.html, {

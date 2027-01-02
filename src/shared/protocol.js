@@ -2038,7 +2038,8 @@
       if (/^(?:document|untitled|page|title)$/i.test(raw.trim())) raw = '';
     }
     const text = raw.replace(/\s+/g, ' ').trim().slice(0, 120);
-    const math = /\$[^$]+\$|\\[a-z]+/i.test(text);
+    // The toolbar shows plain text only, so a title with a formula (TeX or x_s) stays in the widget.
+    const math = /\$[^$]+\$|\\[a-z]+|(?<![\p{L}\p{N}_])\p{L}(?:_[\p{L}\p{N}{]|\^[\p{L}\p{N}{(+-])/iu.test(text);
     return { text: math ? '' : text, math, ownTitle: !math && (format !== 'html' || KIT_TITLE_RE.test(src)) };
   }
 
